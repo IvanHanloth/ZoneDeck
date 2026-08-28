@@ -366,7 +366,7 @@ fn monitor_lines(rect: RECT, out: &mut Vec<Line>) {
     let work = mi.monitorInfo.rcWork;
     let primary = mi.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
     let name = String::from_utf16_lossy(&mi.szDevice)
-        .trim_end_matches(' ')
+        .trim_end_matches('\0')
         .to_string();
 
     out.push(Line::Section("显示器".into()));

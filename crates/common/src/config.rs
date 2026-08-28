@@ -173,6 +173,20 @@ pub struct Hotkey {
     /// 循环切换热键是否不传递给其他程序。
     #[serde(default)]
     pub deck_cycle_intercept: bool,
+    /// 把当前开着的窗口一键收进当前工作区的热键；空串关闭。
+    #[serde(default)]
+    pub capture_windows_hotkey: String,
+    #[serde(default)]
+    pub capture_windows_hook: bool,
+    #[serde(default)]
+    pub capture_windows_intercept: bool,
+    /// 按当前窗口布局新建一个工作区并切过去的热键；空串关闭。
+    #[serde(default)]
+    pub capture_deck_hotkey: String,
+    #[serde(default)]
+    pub capture_deck_hook: bool,
+    #[serde(default)]
+    pub capture_deck_intercept: bool,
 }
 
 impl Default for Hotkey {
@@ -196,6 +210,12 @@ impl Default for Hotkey {
             deck_cycle_hotkey: String::new(),
             deck_cycle_hook: false,
             deck_cycle_intercept: false,
+            capture_windows_hotkey: String::new(),
+            capture_windows_hook: false,
+            capture_windows_intercept: false,
+            capture_deck_hotkey: String::new(),
+            capture_deck_hook: false,
+            capture_deck_intercept: false,
         }
     }
 }
@@ -214,6 +234,11 @@ impl Hotkey {
                 self.hide_foreground_intercept,
             ),
             (&mut self.deck_cycle_hook, self.deck_cycle_intercept),
+            (
+                &mut self.capture_windows_hook,
+                self.capture_windows_intercept,
+            ),
+            (&mut self.capture_deck_hook, self.capture_deck_intercept),
         ] {
             *hook |= intercept;
         }
@@ -753,6 +778,54 @@ macro_rules! deck_scope {
                 $(setting.$s = self.$s.clone();)*
             }
         }
+
+        /// 一个工作区对全局配置的逐项覆盖。
+        ///
+        /// 稀疏：`None` 表示这一项沿用全局配置，改回全局即把它置回 `None`。
+        /// 只有被改过的项才写进文件，故全局配置日后调整时，没覆盖过的工作区
+        /// 会自动跟着变——这正是「使用全局配置」该有的样子。
+        #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+        pub struct DeckOverrides {
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $h: Option<$ht>,
+            )*
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $s: Option<$st>,
+            )*
+        }
+
+        impl DeckOverrides {
+            /// 全局配置叠上本工作区的覆盖项，得到它实际生效的那一套。
+            pub fn resolve(&self, global: &DeckScope) -> DeckScope {
+                DeckScope {
+                    $($h: self.$h.clone().unwrap_or_else(|| global.$h.clone()),)*
+                    $($s: self.$s.clone().unwrap_or_else(|| global.$s.clone()),)*
+                }
+            }
+
+            /// 把一套值并进覆盖项：与当前生效值不同的记为覆盖，相同的保持原状
+            /// （本来用全局的继续用全局，本来已覆盖的保留覆盖）。
+            ///
+            /// 刻意不按「与全局相同就收回」来判定：用户显式设的值可能恰好等于
+            /// 全局，那样会被静默降级，此后全局一变它就跟着漂走。「改回全局」
+            /// 是一个明确动作，见 [`Self::clear`]。
+            pub fn merge_changes(&mut self, scope: &DeckScope, effective: &DeckScope) {
+                $(if scope.$h != effective.$h { self.$h = Some(scope.$h.clone()); })*
+                $(if scope.$s != effective.$s { self.$s = Some(scope.$s.clone()); })*
+            }
+
+            /// 把所有项改回使用全局配置。
+            pub fn clear(&mut self) {
+                *self = Self::default();
+            }
+
+            /// 有没有任何一项走的是工作区级配置。
+            pub fn is_empty(&self) -> bool {
+                true $(&& self.$h.is_none())* $(&& self.$s.is_none())*
+            }
+        }
     };
 }
 
@@ -852,6 +925,10 @@ pub struct Config {
     /// 当前启用的工作区 id；[`Config::normalize`] 保证指向 `decks` 中的有效条目。
     #[serde(default)]
     pub active_deck: String,
+    /// 全局配置：所有工作区的基准。工作区没单独覆盖的项都用它，
+    /// 因而改全局会即时影响所有「使用全局配置」的工作区。
+    #[serde(default)]
+    pub global_scope: DeckScope,
     /// 白名单：逐进程声明忽略隐藏 / 冻结 / 静音，见 [`Config::whitelist`]。
     /// `None` 表示文件里没有这个键，由 [`Config::normalize`] 播种默认项；
     /// 归一后恒为 `Some`。
@@ -880,6 +957,7 @@ impl Default for Config {
                 ..Deck::default()
             }],
             active_deck: DEFAULT_DECK_ID.to_string(),
+            global_scope: DeckScope::default(),
             whitelist: Some(default_whitelist()),
             hide_binding: Vec::new(),
         }
@@ -993,13 +1071,14 @@ impl Config {
     /// 并把顶层规则回灌当前启用的工作区（顶层是它的权威副本，核心与旧界面
     /// 继续读写顶层，规则改动由此同步进工作区条目）。幂等。
     fn normalize_decks(&mut self) {
-        // 旧配置迁移：顶层规则与作用域设置一并收进「默认工作区」。
+        // 旧配置迁移：用户手上这套设置成为全局配置的起点，规则收进「默认工作区」。
+        // 默认工作区一项都不覆盖——它就是全局配置本身。
         if self.decks.is_empty() {
+            self.global_scope = DeckScope::capture(&self.hotkey, &self.setting);
             self.decks.push(Deck {
                 id: DEFAULT_DECK_ID.to_string(),
                 window_rules: self.window_rules.clone(),
                 process_rules: self.process_rules.clone(),
-                scope: DeckScope::capture(&self.hotkey, &self.setting),
                 ..Deck::default()
             });
             self.active_deck = DEFAULT_DECK_ID.to_string();
@@ -1021,18 +1100,54 @@ impl Config {
         if !self.decks.iter().any(|d| d.id == self.active_deck) {
             self.active_deck = self.decks[0].id.clone();
         }
-        // 未启用的工作区也得存合法值，切过去时界面才不会显示空档。
-        for deck in &mut self.decks {
-            deck.scope.normalize();
+
+        // 按 order 排好并重排成 0,1,2…；文件里的空隙与重复到此为止。
+        // 排序稳定，order 相同的保持原有先后。
+        self.decks.sort_by_key(|d| d.order);
+        for (i, deck) in self.decks.iter_mut().enumerate() {
+            deck.order = i as i32;
         }
+
+        self.global_scope.normalize();
+        let global = self.global_scope.clone();
+
+        // 顶层是「当前工作区实际生效的配置」，核心只读它：
+        // 全局配置叠上当前工作区的覆盖项，再走一遍各自的归一。
         let active = self
             .decks
-            .iter_mut()
+            .iter()
             .find(|d| d.id == self.active_deck)
             .expect("active_deck 刚被归一为有效 id");
-        active.window_rules = self.window_rules.clone();
-        active.process_rules = self.process_rules.clone();
-        active.scope = DeckScope::capture(&self.hotkey, &self.setting);
+        let effective = active.overrides.resolve(&global);
+        let (window_rules, process_rules) =
+            (active.window_rules.clone(), active.process_rules.clone());
+        effective.apply(&mut self.hotkey, &mut self.setting);
+        self.hotkey.normalize();
+        self.setting.normalize();
+        self.window_rules = window_rules;
+        self.process_rules = process_rules;
+    }
+
+    /// 把顶层配置此刻的值记回当前工作区的覆盖项：与全局一致的收回，不一致的记下。
+    ///
+    /// 顶层是「全局 + 当前工作区覆盖」算出来的，所以直接改顶层（如托盘里切换
+    /// 自动隐藏）之后必须调用它，否则下一次归一会把那次改动算回去。
+    pub fn capture_active_overrides(&mut self) {
+        let scope = DeckScope::capture(&self.hotkey, &self.setting);
+        let effective = self.effective_scope(&self.active_deck.clone());
+        let active = self.active_deck.clone();
+        if let Some(deck) = self.decks.iter_mut().find(|d| d.id == active) {
+            deck.overrides.merge_changes(&scope, &effective);
+        }
+    }
+
+    /// 某个工作区实际生效的那一套配置：全局叠上它自己的覆盖项。
+    pub fn effective_scope(&self, deck_id: &str) -> DeckScope {
+        self.decks
+            .iter()
+            .find(|d| d.id == deck_id)
+            .map(|d| d.overrides.resolve(&self.global_scope))
+            .unwrap_or_else(|| self.global_scope.clone())
     }
 
     /// 当前生效的白名单；未归一的配置回落空表。
@@ -1985,7 +2100,10 @@ mod tests {
         assert_eq!(c.decks.len(), 1);
         assert_eq!(c.decks[0].id, DEFAULT_DECK_ID);
         assert_eq!(c.active_deck, DEFAULT_DECK_ID);
-        assert_eq!(c.decks[0].window_rules, c.window_rules, "顶层规则迁入默认工作区");
+        assert_eq!(
+            c.decks[0].window_rules, c.window_rules,
+            "顶层规则迁入默认工作区"
+        );
         assert_eq!(c.decks[0].process_rules, c.process_rules);
         assert!(c.decks[0].name.is_empty(), "默认工作区名由界面按语言显示");
     }
@@ -2009,8 +2127,14 @@ mod tests {
             "active_deck": "default"
         }"#;
         let c = Config::from_json(json).unwrap();
-        assert_eq!(c.decks[0].window_rules, c.window_rules, "启用工作区以顶层为准");
-        assert_eq!(c.decks[1].window_rules[0].title, "B", "未启用工作区保持原样");
+        assert_eq!(
+            c.decks[0].window_rules, c.window_rules,
+            "启用工作区以顶层为准"
+        );
+        assert_eq!(
+            c.decks[1].window_rules[0].title, "B",
+            "未启用工作区保持原样"
+        );
     }
 
     #[test]
@@ -2025,17 +2149,21 @@ mod tests {
         assert!(ids.iter().all(|id| !id.is_empty()));
         let unique: std::collections::HashSet<_> = ids.iter().collect();
         assert_eq!(unique.len(), 3, "id 必须唯一: {ids:?}");
-        assert_eq!(c.active_deck, c.decks[0].id, "无效的 active_deck 回落到第一个");
+        assert_eq!(
+            c.active_deck, c.decks[0].id,
+            "无效的 active_deck 回落到第一个"
+        );
     }
 
     #[test]
-    fn old_config_migrates_scoped_settings_into_default_deck() {
+    fn old_config_migrates_its_settings_into_the_global_scope() {
+        // 用户手上那套设置成为全局配置；默认工作区一项都不覆盖，它就是全局本身。
         let c = Config::from_json(sample_json()).unwrap();
-        let scope = &c.decks[0].scope;
-        assert_eq!(scope.hide_hotkey, c.hotkey.hide_hotkey);
-        assert_eq!(scope.freeze_after_hide, c.setting.freeze_after_hide);
-        assert_eq!(scope.auto_hide_time, c.setting.auto_hide_time);
-        assert_eq!(scope.mouse, c.setting.mouse);
+        assert_eq!(c.global_scope, DeckScope::capture(&c.hotkey, &c.setting));
+        assert!(
+            c.decks[0].overrides.is_empty(),
+            "迁移出的工作区不该带覆盖项"
+        );
     }
 
     #[test]
@@ -2080,35 +2208,161 @@ mod tests {
         assert_eq!(hotkey.deck_cycle_hotkey, "Ctrl+Tab", "循环切换键全局共享");
     }
 
+    /// 没覆盖的项一律跟着全局走——这正是「使用全局配置」的含义。
     #[test]
-    fn a_decks_stored_scope_is_normalized_at_rest() {
-        let json = r#"{
-            "decks": [
-                {"id": "default"},
-                {"id": "work", "scope": {"power_scope": "既不是也不对", "mouse": {"middle": {"clicks": 99}}}}
-            ],
-            "active_deck": "default"
-        }"#;
-        let c = Config::from_json(json).unwrap();
-        let scope = &c.decks[1].scope;
-        assert_eq!(scope.power_scope, POWER_SCOPE_SELF, "非法作用范围回落默认值");
-        assert_eq!(scope.mouse.middle.clicks, MAX_CLICKS, "连击次数夹到合法范围");
+    fn a_deck_without_overrides_follows_the_global_scope() {
+        let global = DeckScope {
+            hide_hotkey: "Ctrl+G".to_string(),
+            freeze_after_hide: true,
+            ..DeckScope::default()
+        };
+        assert_eq!(DeckOverrides::default().resolve(&global), global);
     }
 
     #[test]
-    fn a_partial_scope_falls_back_to_program_defaults() {
-        // 手改配置只写了一个字段，其余不该变成空热键 / 全零。
-        // 用未启用的工作区：启用中的那个恒以顶层为准，写什么都会被顶层覆盖。
+    fn an_override_wins_over_the_global_scope_field_by_field() {
+        let global = DeckScope {
+            hide_hotkey: "Ctrl+G".to_string(),
+            freeze_after_hide: true,
+            ..DeckScope::default()
+        };
+        let overrides = DeckOverrides {
+            hide_hotkey: Some("Ctrl+9".to_string()),
+            ..DeckOverrides::default()
+        };
+        let got = overrides.resolve(&global);
+        assert_eq!(got.hide_hotkey, "Ctrl+9", "覆盖过的用自己的");
+        assert!(got.freeze_after_hide, "其余仍跟着全局");
+    }
+
+    /// 「改回使用全局配置」是显式动作；值恰好等于全局不算。
+    #[test]
+    fn an_override_that_happens_to_equal_global_is_still_an_override() {
+        let mut global = DeckScope {
+            freeze_after_hide: false,
+            ..DeckScope::default()
+        };
+        let overrides = DeckOverrides {
+            freeze_after_hide: Some(false),
+            ..DeckOverrides::default()
+        };
+        assert!(
+            !overrides.is_empty(),
+            "显式设过就是工作区级，哪怕值与全局相同"
+        );
+
+        // 全局改了，显式覆盖过的这一项不该跟着漂。
+        global.freeze_after_hide = true;
+        assert!(!overrides.resolve(&global).freeze_after_hide);
+    }
+
+    #[test]
+    fn clearing_overrides_hands_every_field_back_to_global() {
+        let global = DeckScope {
+            freeze_after_hide: true,
+            ..DeckScope::default()
+        };
+        let mut overrides = DeckOverrides {
+            freeze_after_hide: Some(false),
+            ..DeckOverrides::default()
+        };
+        overrides.clear();
+        assert!(overrides.is_empty());
+        assert!(
+            overrides.resolve(&global).freeze_after_hide,
+            "改回全局后跟着全局"
+        );
+    }
+
+    #[test]
+    fn merge_changes_records_only_what_actually_changed() {
+        let global = DeckScope::default();
+        let mut overrides = DeckOverrides::default();
+        let effective = overrides.resolve(&global);
+
+        let mut scope = effective.clone();
+        scope.freeze_after_hide = !effective.freeze_after_hide;
+        overrides.merge_changes(&scope, &effective);
+
+        assert_eq!(overrides.freeze_after_hide, Some(scope.freeze_after_hide));
+        assert_eq!(overrides.hide_hotkey, None, "没动过的项仍旧用全局");
+    }
+
+    /// 没动过的项不该因为一次回写就被钉成覆盖，否则全局从此改不动它。
+    #[test]
+    fn merge_changes_leaves_untouched_fields_following_global() {
+        let mut global = DeckScope::default();
+        let mut overrides = DeckOverrides::default();
+        let effective = overrides.resolve(&global);
+        overrides.merge_changes(&effective, &effective);
+        assert!(overrides.is_empty(), "一项都没变就不该产生覆盖");
+
+        global.hide_hotkey = "Ctrl+G".to_string();
+        assert_eq!(overrides.resolve(&global).hide_hotkey, "Ctrl+G");
+    }
+
+    /// 顶层是算出来的：核心直接改了它之后，须记回当前工作区才不会被算掉。
+    #[test]
+    fn capturing_active_overrides_survives_the_next_normalize() {
+        let mut c = Config::from_json(sample_json()).unwrap();
+        let before = c.setting.auto_hide_enabled;
+        c.setting.auto_hide_enabled = !before;
+        c.capture_active_overrides();
+        c.normalize();
+        assert_eq!(
+            c.setting.auto_hide_enabled, !before,
+            "改动记进覆盖项后应当留得住"
+        );
+    }
+
+    #[test]
+    fn a_top_level_change_that_is_not_captured_is_recomputed_away() {
+        // 反证上一条：不记回去就会被全局值算回来。
+        let mut c = Config::from_json(sample_json()).unwrap();
+        let before = c.setting.auto_hide_enabled;
+        c.setting.auto_hide_enabled = !before;
+        c.normalize();
+        assert_eq!(
+            c.setting.auto_hide_enabled, before,
+            "顶层不是权威，会被算回去"
+        );
+    }
+
+    #[test]
+    fn a_hand_edited_global_scope_is_normalized() {
+        let json = r#"{"decks": [{"id": "a"}], "active_deck": "a",
+            "global_scope": {"power_scope": "乱写的"}}"#;
+        let c = Config::from_json(json).unwrap();
+        assert_eq!(c.global_scope.power_scope, POWER_SCOPE_SELF);
+    }
+
+    #[test]
+    fn decks_are_sorted_by_order_and_renumbered() {
         let json = r#"{
-            "decks": [{"id": "a"}, {"id": "b", "scope": {"freeze_after_hide": true}}],
+            "decks": [
+                {"id": "c", "order": 9},
+                {"id": "a", "order": 1},
+                {"id": "b", "order": 5}
+            ],
             "active_deck": "a"
         }"#;
         let c = Config::from_json(json).unwrap();
-        let scope = &c.decks[1].scope;
-        assert!(scope.freeze_after_hide);
-        assert_eq!(scope.hide_hotkey, DEFAULT_HIDE_HOTKEY, "缺的字段回落程序默认值");
-        assert_eq!(scope.auto_hide_time, DEFAULT_AUTO_HIDE_TIME);
-        assert!(scope.hide_current);
+        let ids: Vec<_> = c.decks.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b", "c"], "按 order 排好");
+        let orders: Vec<_> = c.decks.iter().map(|d| d.order).collect();
+        assert_eq!(orders, vec![0, 1, 2], "重排成连续序号，文件里的空隙无所谓");
+    }
+
+    #[test]
+    fn decks_without_an_order_keep_their_file_order() {
+        // order 全为 0 时排序须稳定，否则每次加载顺序都可能变。
+        let json = r#"{
+            "decks": [{"id": "x"}, {"id": "y"}, {"id": "z"}],
+            "active_deck": "x"
+        }"#;
+        let c = Config::from_json(json).unwrap();
+        let ids: Vec<_> = c.decks.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, vec!["x", "y", "z"]);
     }
 
     #[test]

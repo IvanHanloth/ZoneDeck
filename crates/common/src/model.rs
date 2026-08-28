@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::NO_TITLE;
-use crate::config::DeckScope;
+use crate::config::DeckOverrides;
 
 fn default_title() -> String {
     NO_TITLE.to_string()
@@ -321,9 +321,14 @@ pub struct Deck {
     pub window_rules: Vec<WindowRule>,
     #[serde(default)]
     pub process_rules: Vec<ProcessRule>,
-    /// 该工作区的隐藏行为、能效控制与热键鼠标设置，见 [`DeckScope`]。
+    /// 本工作区对全局配置的逐项覆盖，见 [`DeckOverrides`]。
+    /// 没覆盖的项沿用全局配置，全局改了它也跟着变。
     #[serde(default)]
-    pub scope: DeckScope,
+    pub overrides: DeckOverrides,
+    /// 在首页与托盘菜单里的排列次序，小的在前。
+    /// `Config::normalize` 会按它排序并重排为 0,1,2…，故文件里的空隙无所谓。
+    #[serde(default)]
+    pub order: i32,
 }
 
 #[cfg(test)]

@@ -388,6 +388,8 @@ mod tests {
             task_name: "ZoneDeckTest_NoSuchLegacyTask_77",
             marker_subkey: r"Software\ZoneDeckTest\Marker",
         };
+        // 同 RegCleanup：上一轮若被中断，残留会让这条断言无端失败。
+        signals.clear();
         assert!(!signals.present(), "初始不应报告残留");
 
         registry_write(
@@ -410,14 +412,32 @@ mod tests {
         );
     }
 
+    /// 用例前后各清一次注册表值。
+    ///
+    /// 只在 Drop 里清不够：上一轮跑到一半被中断（Ctrl+C、超时、别的用例
+    /// panic 掉整个进程）时 Drop 不会执行，残留值会让下一轮的「初始应为空」
+    /// 断言无端失败，然后又被自己清掉——变成一次查不出原因的偶发红。
     struct RegCleanup(&'static str);
+    impl RegCleanup {
+        fn new(value_name: &'static str) -> Self {
+            registry_delete(TEST_SUBKEY, value_name);
+            Self(value_name)
+        }
+    }
     impl Drop for RegCleanup {
         fn drop(&mut self) {
             registry_delete(TEST_SUBKEY, self.0);
         }
     }
 
+    /// 同 [`RegCleanup`]，作用于计划任务。
     struct TaskCleanup(&'static str);
+    impl TaskCleanup {
+        fn new(task_name: &'static str) -> Self {
+            task_delete(task_name);
+            Self(task_name)
+        }
+    }
     impl Drop for TaskCleanup {
         fn drop(&mut self) {
             task_delete(self.0);
@@ -427,7 +447,7 @@ mod tests {
     #[test]
     fn registry_helpers_round_trip_on_neutral_key() {
         let name = "RegRoundTrip";
-        let _guard = RegCleanup(name);
+        let _guard = RegCleanup::new(name);
 
         assert!(registry_read(TEST_SUBKEY, name).is_none());
         assert!(
@@ -445,7 +465,7 @@ mod tests {
     #[test]
     fn status_detects_registry_entry_with_and_without_quotes() {
         let name = "StatusQuotes";
-        let _guard = RegCleanup(name);
+        let _guard = RegCleanup::new(name);
 
         let auto = Autostart {
             task_name: "ZoneDeckTest_NoSuchTask".to_string(),
@@ -471,8 +491,8 @@ mod tests {
     fn enable_then_disable_round_trip() {
         let reg_name = "EnableDisable";
         let task_name = "ZoneDeckTest_EnableDisableTask";
-        let _guard1 = RegCleanup(reg_name);
-        let _guard2 = TaskCleanup(task_name);
+        let _guard1 = RegCleanup::new(reg_name);
+        let _guard2 = TaskCleanup::new(task_name);
 
         let auto = Autostart {
             task_name: task_name.to_string(),
@@ -573,7 +593,7 @@ mod tests {
     fn xml_task_registers_and_deletes_via_schtasks() {
         // 用 LeastPrivilege 验证 XML 能被 schtasks 接受；HighestAvailable 需要管理员。
         let task_name = "ZoneDeckTest_XmlRegistration";
-        let _guard = TaskCleanup(task_name);
+        let _guard = TaskCleanup::new(task_name);
 
         let exe = std::env::current_exe().unwrap();
         let user = current_user().expect("测试环境应能取到当前用户");

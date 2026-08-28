@@ -76,15 +76,23 @@ pub(super) fn log_show(trigger: Trigger, outcome: ShowOutcome) {
     } else {
         String::new()
     };
+    let foreign = if outcome.foreign > 0 {
+        format!(
+            "；{} 个窗口在隐藏期间被改回可见，已不再由本程序摆布",
+            outcome.foreign
+        )
+    } else {
+        String::new()
+    };
     let lost = outcome.stale.saturating_sub(outcome.refound);
     if lost > 0 {
         logging::warn(&format!(
-            "{trigger}触发恢复：显示 {} 个窗口；{} 条记录的句柄已失效，其中 {} 个已按进程与标题找回，{lost} 个未能找回{skipped}",
+            "{trigger}触发恢复：显示 {} 个窗口；{} 条记录的句柄已失效，其中 {} 个已按进程与标题找回，{lost} 个未能找回{skipped}{foreign}",
             outcome.shown, outcome.stale, outcome.refound
         ));
     } else {
         logging::debug(&format!(
-            "{trigger}触发恢复显示 {} 个窗口{skipped}",
+            "{trigger}触发恢复显示 {} 个窗口{skipped}{foreign}",
             outcome.shown
         ));
     }

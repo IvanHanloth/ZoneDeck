@@ -34,7 +34,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 use zonedeck_common::ipc::{Command, Response};
-use zonedeck_common::{APP_NAME, ARG_ABOUT, ARG_RESTORE, Config, IgnoreMode, Setting, WindowInfo};
+use zonedeck_common::matching::{capturable_windows, window_rule_covers};
+use zonedeck_common::{
+    APP_NAME, ARG_ABOUT, ARG_RESTORE, Config, Deck, DeckOverrides, IgnoreMode, Setting, WindowInfo,
+    WindowRule,
+};
 
 use crate::effects::WinEffects;
 use crate::effects_worker::{AsyncEffects, EffectsWorker};
@@ -66,6 +70,10 @@ const HK_SHOW_ONLY: i32 = 4;
 const HK_HIDE_FOREGROUND: i32 = 5;
 /// 循环切换到下一个工作区。
 const HK_DECK_CYCLE: i32 = 6;
+/// 一键把当前窗口收进当前工作区。
+const HK_CAPTURE_WINDOWS: i32 = 7;
+/// 按当前窗口布局新建工作区。
+const HK_CAPTURE_DECK: i32 = 8;
 /// 工作区直达热键的 ID 起点：第 i 个工作区占 `HK_DECK_BASE + i`。
 /// 与上面几个固定 ID 拉开距离，便于从 ID 反推是哪个工作区。
 const HK_DECK_BASE: i32 = 100;
@@ -81,6 +89,9 @@ const MENU_AUTOSTART: usize = 1004;
 const MENU_RESTORE: usize = 1005;
 const MENU_ABOUT: usize = 1006;
 const MENU_AUTO_HIDE: usize = 1007;
+/// 托盘菜单里工作区条目的 ID 起点：第 i 个工作区占 `MENU_DECK_BASE + i`。
+/// 与上面几项留出足够间距，加菜单项时不必回头挪。
+const MENU_DECK_BASE: usize = 1100;
 
 const AUTO_QUIT_TIMER_ID: usize = 10;
 const AUTO_HIDE_TIMER_ID: usize = 11;
@@ -221,6 +232,9 @@ struct AgentState {
     monitoring: bool,
     /// 热键当前是否已注册（避免重复 RegisterHotKey）。
     hotkeys_armed: bool,
+    /// 本轮真正 RegisterHotKey 成功的 ID。工作区直达键的 ID 随工作区数量增减，
+    /// 照着固定清单注销会漏掉，漏掉的会一直占着组合并派发到错位的工作区。
+    registered_hotkeys: Vec<i32>,
     /// 已提醒过的热键占用。
     hotkey_conflicts: ConflictMemo,
     /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
@@ -288,6 +302,22 @@ impl AgentState {
             })
             .collect();
         specs.push((
+            HK_CAPTURE_WINDOWS,
+            "一键收录当前窗口",
+            Msg::HotkeyNameCaptureWindows,
+            &self.config.hotkey.capture_windows_hotkey,
+            self.config.hotkey.capture_windows_hook,
+            self.config.hotkey.capture_windows_intercept,
+        ));
+        specs.push((
+            HK_CAPTURE_DECK,
+            "按当前布局新建工作区",
+            Msg::HotkeyNameCaptureDeck,
+            &self.config.hotkey.capture_deck_hotkey,
+            self.config.hotkey.capture_deck_hook,
+            self.config.hotkey.capture_deck_intercept,
+        ));
+        specs.push((
             HK_DECK_CYCLE,
             "工作区循环切换",
             Msg::HotkeyNameDeckCycle,
@@ -299,6 +329,7 @@ impl AgentState {
     }
 
     fn register_hotkeys(&mut self, hwnd: HWND) {
+        let mut registered: Vec<i32> = Vec::new();
         let mut hooked: Vec<HookedHotkey> = Vec::new();
         let mut conflicts: Vec<Conflict> = Vec::new();
         for (id, label, name, raw, want_hook, swallow) in [
@@ -363,7 +394,10 @@ impl AgentState {
                     let Some(vk) = hk.single() else { continue };
                     unsafe {
                         match register(hwnd, id, hk.modifiers, vk) {
-                            Ok(()) => logging::debug(&format!("{label}热键已注册: {raw}")),
+                            Ok(()) => {
+                                registered.push(id);
+                                logging::debug(&format!("{label}热键已注册: {raw}"));
+                            }
                             Err(e) => {
                                 log_warn!("{}", hotkey_failure_message(label, raw, &e));
                                 if is_hotkey_taken(&e) {
@@ -376,6 +410,7 @@ impl AgentState {
                 Err(e) => log_warn!("{label}热键解析失败，该热键不生效: {raw} — {e}"),
             }
         }
+        self.registered_hotkeys = registered;
         self.report_hotkey_conflicts(conflicts);
         self.arm_hook_hotkeys(hwnd, hooked);
     }
@@ -431,6 +466,7 @@ impl AgentState {
             unsafe {
                 match register(hwnd, h.id, h.hotkey.modifiers, vk) {
                     Ok(()) => {
+                        self.registered_hotkeys.push(h.id);
                         logging::debug(&format!("{}热键已回退为普通注册: {}", h.label, h.raw))
                     }
                     Err(e) => log_warn!("{}", hotkey_failure_message(h.label, &h.raw, &e)),
@@ -448,13 +484,7 @@ impl AgentState {
 
     fn unregister_hotkeys(&mut self, hwnd: HWND) {
         unsafe {
-            for id in [
-                HK_HIDE,
-                HK_CLOSE,
-                HK_HIDE_ONLY,
-                HK_SHOW_ONLY,
-                HK_HIDE_FOREGROUND,
-            ] {
+            for id in self.registered_hotkeys.drain(..) {
                 let _ = UnregisterHotKey(Some(hwnd), id);
             }
         }
@@ -842,7 +872,11 @@ impl AgentState {
         }
         self.sync_monitoring(hwnd);
         if self.config.notifications.on_show {
-            self.notify_with(Msg::DeckSwitchedTitle, Msg::DeckSwitchedBody, &[("name", &name)]);
+            self.notify_with(
+                Msg::DeckSwitchedTitle,
+                Msg::DeckSwitchedBody,
+                &[("name", &name)],
+            );
         }
         true
     }
@@ -867,6 +901,36 @@ impl AgentState {
         Some(self.controller.attach(state))
     }
 
+    /// 放掉已被删除的工作区扣着的窗口。
+    ///
+    /// 工作区在配置界面里被删掉时，它藏起来的窗口还记在抽屉里。不管的话这些窗口
+    /// 会一直藏着且再也没人认领——只能靠窗口恢复工具捞回来。删掉一个工作区
+    /// 理应把它扣着的东西一并放掉，所以这里逐个恢复。
+    fn release_orphan_decks(&mut self) {
+        let orphans: Vec<String> = self
+            .deck_stash
+            .keys()
+            .filter(|id| !self.config.decks.iter().any(|d| &&d.id == id))
+            .cloned()
+            .collect();
+        if orphans.is_empty() {
+            return;
+        }
+        // 当前工作区的记录正在控制器手上，先挪开，免得被 attach 顶掉。
+        let current = self.controller.detach();
+        for id in orphans {
+            let Some(state) = self.deck_stash.remove(&id) else {
+                continue;
+            };
+            let outcome = self.controller.attach(state);
+            logging::info(&format!(
+                "工作区 {id} 已被删除，放回它扣着的 {} 个窗口",
+                outcome.shown
+            ));
+        }
+        self.controller.reattach(current);
+    }
+
     /// 把某个工作区的规则与作用域设置装载到生效配置上。
     /// 顶层恒为启用工作区的权威副本，与 `Config::normalize` 的约定一致。
     fn load_deck_into_config(&mut self, id: &str) {
@@ -875,7 +939,8 @@ impl AgentState {
         };
         let window_rules = deck.window_rules.clone();
         let process_rules = deck.process_rules.clone();
-        let scope = deck.scope.clone();
+        // 生效配置 = 全局配置叠上这个工作区自己的覆盖项。
+        let scope = deck.overrides.resolve(&self.config.global_scope);
         self.config.window_rules = window_rules;
         self.config.process_rules = process_rules;
         scope.apply(&mut self.config.hotkey, &mut self.config.setting);
@@ -900,7 +965,107 @@ impl AgentState {
         }
     }
 
+    /// 把此刻开着的窗口一键收进当前工作区的绑定列表。
+    ///
+    /// 只收可见且有标题的窗口，跳过白名单与 ZoneDeck 自己；已绑过的不重复添加。
+    /// 返回新增了几条。
+    fn capture_windows_into_active(&mut self, trigger: Trigger) -> usize {
+        let windows = self.controller.enumerate();
+        let picked = capturable_windows(&windows, self.config.whitelist());
+        let before = self.config.window_rules.len();
+        for w in &picked {
+            if self
+                .config
+                .window_rules
+                .iter()
+                .any(|r| window_rule_covers(r, w))
+            {
+                continue;
+            }
+            self.config.window_rules.push(WindowRule::from_window(w));
+        }
+        let added = self.config.window_rules.len() - before;
+        logging::info(&format!(
+            "{trigger}：一键收录当前窗口，候选 {} 个，新增 {added} 条绑定",
+            picked.len()
+        ));
+        added
+    }
+
+    /// 一键把当前窗口收进当前工作区，并落盘。
+    fn apply_capture_windows(&mut self, hwnd: HWND, trigger: Trigger) {
+        let added = self.capture_windows_into_active(trigger);
+        if added == 0 {
+            self.notify(Msg::CaptureNoneTitle, Msg::CaptureNoneBody);
+            return;
+        }
+        self.sync_active_deck();
+        self.persist_config();
+        self.refresh_runtime(hwnd);
+        self.notify_with(
+            Msg::CaptureDoneTitle,
+            Msg::CaptureDoneBody,
+            &[("count", &added.to_string())],
+        );
+    }
+
+    /// 按当前窗口布局新建一个工作区，并切换过去。
+    ///
+    /// 新工作区从当前生效的设置起步，只换一套绑定；切过去时当前工作区照常收起。
+    fn apply_capture_as_deck(&mut self, hwnd: HWND, trigger: Trigger) {
+        let windows = self.controller.enumerate();
+        let picked = capturable_windows(&windows, self.config.whitelist());
+        if picked.is_empty() {
+            self.notify(Msg::CaptureNoneTitle, Msg::CaptureNoneBody);
+            return;
+        }
+
+        let id = format!("deck-{}", self.config.decks.len() + 1);
+        let id = unique_deck_id(&self.config.decks, id);
+        let deck = Deck {
+            id: id.clone(),
+            name: String::new(),
+            hotkey: String::new(),
+            window_rules: picked.iter().map(WindowRule::from_window).collect(),
+            process_rules: Vec::new(),
+            // 一项都不覆盖：新工作区一律从全局配置起步。
+            overrides: DeckOverrides::default(),
+            order: self.config.decks.len() as i32,
+        };
+        let count = deck.window_rules.len();
+        self.config.decks.push(deck);
+        logging::info(&format!(
+            "{trigger}：按当前布局新建工作区 {id}，收录 {count} 个窗口"
+        ));
+        self.switch_deck(hwnd, &id, trigger);
+    }
+
+    /// 把顶层规则与作用域回灌当前工作区条目，保持「顶层即启用工作区」的约定。
+    fn sync_active_deck(&mut self) {
+        let window_rules = self.config.window_rules.clone();
+        let process_rules = self.config.process_rules.clone();
+        let active_id = self.config.active_deck.clone();
+        if let Some(deck) = self.config.decks.iter_mut().find(|d| d.id == active_id) {
+            deck.window_rules = window_rules;
+            deck.process_rules = process_rules;
+        }
+        // 设置类改动记成覆盖项；顶层本身是算出来的，不能当权威。
+        self.config.capture_active_overrides();
+    }
+
     /// 循环切到下一个工作区；只有一个工作区时不动作。
+    /// 托盘菜单要显示的工作区清单，顺序与 `config.decks` 一致。
+    fn deck_menu_entries(&self) -> Vec<crate::agent::menu::DeckEntry> {
+        self.config
+            .decks
+            .iter()
+            .map(|d| crate::agent::menu::DeckEntry {
+                name: self.deck_display_name(&d.id),
+                active: d.id == self.config.active_deck,
+            })
+            .collect()
+    }
+
     fn cycle_deck(&mut self, hwnd: HWND, trigger: Trigger) {
         let decks = &self.config.decks;
         if decks.len() < 2 {
@@ -1008,6 +1173,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 HK_SHOW_ONLY => state.apply_show(Trigger::Hotkey),
                 HK_HIDE_FOREGROUND => state.apply_hide_foreground(Trigger::Hotkey),
                 HK_DECK_CYCLE => state.cycle_deck(hwnd, Trigger::Hotkey),
+                HK_CAPTURE_WINDOWS => state.apply_capture_windows(hwnd, Trigger::Hotkey),
+                HK_CAPTURE_DECK => state.apply_capture_as_deck(hwnd, Trigger::Hotkey),
                 id if id >= HK_DECK_BASE => {
                     // ID 里带着工作区的序号，据此反查是哪一个。
                     let i = (id - HK_DECK_BASE) as usize;
@@ -1063,7 +1230,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 MENU_AUTO_HIDE => toggle_auto_hide(state, hwnd),
                 MENU_AUTOSTART => toggle_autostart(state),
                 MENU_QUIT => quit(state, hwnd, "托盘菜单"),
-                _ => {}
+                id => {
+                    if let Some(i) = deck_index_from_menu_id(id, state.config.decks.len())
+                        && let Some(deck) = state.config.decks.get(i)
+                    {
+                        let target = deck.id.clone();
+                        state.switch_deck(hwnd, &target, Trigger::TrayMenu);
+                    }
+                }
             }
             LRESULT(0)
         }
@@ -1349,6 +1523,7 @@ pub fn run(mut options: AgentOptions) {
         float_window: None,
         monitoring: true,
         hotkeys_armed: false,
+        registered_hotkeys: Vec::new(),
         hotkey_conflicts: ConflictMemo::default(),
     }));
 
@@ -1478,6 +1653,44 @@ pub fn run(mut options: AgentOptions) {
 
 #[cfg(test)]
 mod tests {
+    use super::{
+        MENU_DECK_BASE, MENU_QUIT, MENU_SETTINGS, deck_index_from_menu_id, unique_deck_id,
+    };
+    use zonedeck_common::Deck;
+
+    #[test]
+    fn tray_menu_ids_map_back_to_their_deck() {
+        assert_eq!(deck_index_from_menu_id(MENU_DECK_BASE, 3), Some(0));
+        assert_eq!(deck_index_from_menu_id(MENU_DECK_BASE + 2, 3), Some(2));
+    }
+
+    /// 菜单刚弹完工作区就被删了，回传的 ID 会越界，不能拿去索引。
+    #[test]
+    fn a_stale_tray_menu_id_is_rejected() {
+        assert_eq!(deck_index_from_menu_id(MENU_DECK_BASE + 3, 3), None);
+        assert_eq!(deck_index_from_menu_id(MENU_DECK_BASE, 0), None);
+    }
+
+    /// 固定菜单项的 ID 落在工作区区段之外，不能被误认成工作区。
+    #[test]
+    fn fixed_menu_items_are_not_mistaken_for_decks() {
+        assert_eq!(deck_index_from_menu_id(MENU_SETTINGS, 8), None);
+        assert_eq!(deck_index_from_menu_id(MENU_QUIT, 8), None);
+    }
+
+    #[test]
+    fn a_new_deck_id_never_collides_with_an_existing_one() {
+        let decks: Vec<Deck> = ["deck-2", "deck-3"]
+            .iter()
+            .map(|id| Deck {
+                id: id.to_string(),
+                ..Deck::default()
+            })
+            .collect();
+        let id = unique_deck_id(&decks, "deck-2".to_string());
+        assert!(!decks.iter().any(|d| d.id == id), "撞名时须换一个: {id}");
+    }
+
     use super::*;
 
     #[test]
@@ -1590,4 +1803,23 @@ mod tests {
         assert!(text.contains("Win+Esc"), "应带出热键: {text}");
         assert!(text.contains("0x80070005"), "应带出系统错误码: {text}");
     }
+}
+
+/// 托盘菜单项 ID 反查工作区下标。
+///
+/// 菜单项 ID 由 Windows 原样回传，越界的（菜单刚显示完工作区就被删了）
+/// 必须挡掉，不能拿去索引。
+fn deck_index_from_menu_id(id: usize, deck_count: usize) -> Option<usize> {
+    let index = id.checked_sub(MENU_DECK_BASE)?;
+    (index < deck_count).then_some(index)
+}
+
+/// 挑一个没被占用的工作区 id；同名时追加序号。
+fn unique_deck_id(decks: &[Deck], mut candidate: String) -> String {
+    let mut n = decks.len() + 1;
+    while decks.iter().any(|d| d.id == candidate) {
+        n += 1;
+        candidate = format!("deck-{n}");
+    }
+    candidate
 }

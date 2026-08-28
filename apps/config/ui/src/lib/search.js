@@ -13,6 +13,10 @@ import { t } from "./i18n.svelte.js";
 /** 文案键前缀 → 所在页签。未列出的前缀不参与搜索。 */
 const PREFIX_TAB = {
   home: "home",
+    deck: "home",
+    globalHotkeys: "globalHotkeys",
+    stats: "stats",
+    globalScope: "globalScope",
   binding: "binding",
   windowRules: "binding",
   processRules: "binding",
@@ -26,6 +30,23 @@ const PREFIX_TAB = {
   options: "options",
   about: "about",
 };
+
+/**
+ * 界面改版后被搬到别的页面上、前缀已经推不准的文案键，逐条改判。
+ * 键名保持原样是有意的——改名等于把三份 catalog 与用到它的组件一起动，
+ * 换来的只是让这张表变短。
+ */
+const KEY_TAB = {
+    "hotkeys.deckCycle": "globalHotkeys",
+    "hotkeys.captureWindows": "globalHotkeys",
+    "hotkeys.captureDeck": "globalHotkeys",
+};
+
+/** 能效统计整块搬去了根层，其余 power.* 仍在工作区的能效控制页。 */
+function tabOf(prefix, name) {
+    if (prefix === "power" && name.startsWith("stats")) return "stats";
+    return PREFIX_TAB[prefix];
+}
 
 /** 条目种类的排序权重，同分时页面排在分组前、分组排在设置项前。 */
 const KIND_RANK = { page: 0, group: 1, setting: 2 };
@@ -48,7 +69,7 @@ function buildIndex() {
       continue;
     }
 
-    const tab = PREFIX_TAB[prefix];
+      const tab = KEY_TAB[key] ?? tabOf(prefix, name);
     if (!tab) continue;
 
     if (name === "card" || name.endsWith("Card")) {

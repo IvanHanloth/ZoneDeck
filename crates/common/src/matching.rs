@@ -340,6 +340,43 @@ pub fn regex_is_broad(pattern: &str) -> bool {
     regex_breadth(pattern).is_some_and(|n| n > BREADTH_LIMIT)
 }
 
+/// 从当前存活的窗口里挑出「值得一键绑定」的那些。
+///
+/// 一键保存不该把用户没在看的东西一并收进来，故只留可见且有标题的窗口，
+/// 再剔掉三类：白名单里声明忽略隐藏的、ZoneDeck 自己的核心与配置窗口
+/// （绑上核心等于自断热键）、以及同一窗口的重复项。
+pub fn capturable_windows(windows: &[WindowInfo], whitelist: &[WhitelistRule]) -> Vec<WindowInfo> {
+    let mut seen = std::collections::HashSet::new();
+    windows
+        .iter()
+        .filter(|w| w.visible && usable_title(&w.title))
+        .filter(|w| !is_own_window(&w.process))
+        .filter(|w| !is_ignored(whitelist, &w.path, &w.process, IgnoreMode::Hide))
+        .filter(|w| seen.insert(w.hwnd))
+        .cloned()
+        .collect()
+}
+
+/// 一条精确窗口规则是否已经指向这个窗口，用于一键收录时去重。
+///
+/// 光比句柄不够：程序重启后句柄会变，只认句柄会给同一个窗口反复建规则。
+/// 故句柄对不上时退一步看「同一路径 + 同一标题」。正则规则命中面是动态的，
+/// 不参与去重。与界面侧 `grouping.js::windowRuleCoversWindow` 同一套判据。
+pub fn window_rule_covers(rule: &WindowRule, w: &WindowInfo) -> bool {
+    if rule.is_regex() {
+        return false;
+    }
+    if rule.hwnd != 0 && rule.hwnd == w.hwnd {
+        return true;
+    }
+    !rule.path.is_empty() && rule.path == w.path && rule.title == w.title
+}
+
+/// 映像名是否属于 ZoneDeck 自身（核心或配置程序）。
+fn is_own_window(process: &str) -> bool {
+    is_config_image(process) || is_builtin_freeze_guarded(process)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -875,5 +912,122 @@ mod tests {
             "命中不到任何样本"
         );
         assert_eq!(BREADTH_LIMIT, 100, "阈值为样本数的一半");
+    }
+
+    /// 一键绑定的候选：只收用户此刻真的在看的窗口。
+    #[test]
+    fn capture_keeps_only_visible_titled_windows() {
+        let windows = vec![
+            win("微信", 10, "WeChat.exe", 100, "C:\\WeChat.exe"),
+            win("后台的", 11, "bg.exe", 101, "C:\\bg.exe").with_visibility(false),
+            win(NO_TITLE, 12, "x.exe", 102, "C:\\x.exe"),
+            win("", 13, "y.exe", 103, "C:\\y.exe"),
+        ];
+        let got = capturable_windows(&windows, &[]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].title, "微信");
+    }
+
+    /// 绑上自家核心等于自断热键，绝不能收进来。
+    #[test]
+    fn capture_skips_zonedecks_own_windows() {
+        let windows = vec![
+            win("ZoneDeck", 10, "ZoneDeck.exe", 100, "C:\\ZoneDeck.exe"),
+            win("设置", 11, "config.exe", 101, "C:\\config.exe"),
+            win("记事本", 12, "notepad.exe", 102, "C:\\notepad.exe"),
+        ];
+        let got = capturable_windows(&windows, &[]);
+        assert_eq!(got.len(), 1, "只该留下记事本: {got:?}");
+        assert_eq!(got[0].process, "notepad.exe");
+    }
+
+    #[test]
+    fn capture_honours_the_hide_whitelist() {
+        let windows = vec![
+            win("此电脑", 10, "explorer.exe", 100, "C:\\explorer.exe"),
+            win("记事本", 11, "notepad.exe", 101, "C:\\notepad.exe"),
+        ];
+        let whitelist = vec![WhitelistRule {
+            process: "explorer.exe".to_string(),
+            path: String::new(),
+            regex: None,
+            by_name: true,
+            ignore_hide: true,
+            ignore_freeze: false,
+            ignore_mute: false,
+        }];
+        let got = capturable_windows(&windows, &whitelist);
+        assert_eq!(got.len(), 1);
+        assert_eq!(
+            got[0].process, "notepad.exe",
+            "声明忽略隐藏的程序不该被收进来"
+        );
+    }
+
+    /// 只忽略冻结、没忽略隐藏的白名单项，不影响一键绑定。
+    #[test]
+    fn capture_ignores_whitelist_entries_that_only_skip_freezing() {
+        let windows = vec![win("游戏", 10, "game.exe", 100, "C:\\game.exe")];
+        let whitelist = vec![WhitelistRule {
+            process: "game.exe".to_string(),
+            path: String::new(),
+            regex: None,
+            by_name: true,
+            ignore_hide: false,
+            ignore_freeze: true,
+            ignore_mute: false,
+        }];
+        assert_eq!(capturable_windows(&windows, &whitelist).len(), 1);
+    }
+
+    #[test]
+    fn a_rule_still_covers_its_window_after_the_app_restarts() {
+        // 重启后句柄换了，但路径与标题不变——不该再建一条重复规则。
+        let before = win("微信", 10, "WeChat.exe", 100, "C:\\WeChat.exe");
+        let rule = WindowRule::from_window(&before);
+        let after = win("微信", 999, "WeChat.exe", 777, "C:\\WeChat.exe");
+        assert!(window_rule_covers(&rule, &after), "换了句柄仍是同一个窗口");
+    }
+
+    #[test]
+    fn a_rule_does_not_cover_a_different_window_of_the_same_app() {
+        let rule = WindowRule::from_window(&win("微信", 10, "WeChat.exe", 100, "C:\\WeChat.exe"));
+        let other = win("文件传输助手", 11, "WeChat.exe", 100, "C:\\WeChat.exe");
+        assert!(
+            !window_rule_covers(&rule, &other),
+            "同程序的另一个窗口是另一条规则"
+        );
+    }
+
+    #[test]
+    fn a_regex_rule_never_counts_as_covering() {
+        let rule = WindowRule::from_regex(".*");
+        let w = win("微信", 10, "WeChat.exe", 100, "C:\\WeChat.exe");
+        assert!(
+            !window_rule_covers(&rule, &w),
+            "正则命中面是动态的，不参与去重"
+        );
+    }
+
+    #[test]
+    fn a_pathless_rule_falls_back_to_the_handle_alone() {
+        // 反作弊进程查不到路径，此时只有句柄可比。
+        let mut rule = WindowRule::from_window(&win("游戏", 10, "game.exe", 100, ""));
+        rule.path = String::new();
+        assert!(window_rule_covers(
+            &rule,
+            &win("游戏", 10, "game.exe", 100, "")
+        ));
+        assert!(!window_rule_covers(
+            &rule,
+            &win("游戏", 11, "game.exe", 100, "")
+        ));
+    }
+
+    #[test]
+    fn capture_deduplicates_by_handle() {
+        let w = win("微信", 10, "WeChat.exe", 100, "C:\\WeChat.exe");
+        let got = capturable_windows(&[w.clone(), w], &[]);
+        assert_eq!(got.len(), 1);
     }
 }

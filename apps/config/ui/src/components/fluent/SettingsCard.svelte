@@ -1,10 +1,13 @@
 <script>
+    import OverrideBadge from "../OverrideBadge.svelte";
   // Win11 SettingsCard：一项一卡。icon 传 unplugin-icons 组件本身。
   // variant="sub" 用于 Expander 内的子行：无独立卡面，靠分隔线区分。
   let {
     icon: Icon = null,
     iconColor = "",
     label,
+      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
+      field = "",
     description = "",
     control,
     disabled = false,
@@ -21,7 +24,10 @@
       </span>
     {/if}
     <div class="text">
-      <div class="label">{label}</div>
+        <div class="label">
+            {label}
+            <OverrideBadge {field}/>
+        </div>
       {#if description}<div class="desc">{description}</div>{/if}
     </div>
   </div>
@@ -79,6 +85,9 @@
     min-width: 0;
   }
   .label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     line-height: 20px;
   }
   .desc {

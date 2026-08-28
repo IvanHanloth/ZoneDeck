@@ -9,6 +9,8 @@ fn save_then_load_round_trips_through_a_real_file() {
     cfg.setting.freeze_after_hide = true;
     cfg.setting.auto_hide_time = 12;
     cfg.hotkey.hide_hotkey = "Ctrl+Shift+B".to_string();
+    // 这三项都是工作区级的，顶层只是「全局 + 当前工作区覆盖」的计算结果，
+    // 不记回覆盖项的话，下次归一会按全局值算回去。
     cfg.window_rules
         .push(WindowRule::from_window(&WindowInfo::new(
             "微信",
@@ -19,6 +21,7 @@ fn save_then_load_round_trips_through_a_real_file() {
         )));
     cfg.process_rules
         .push(ProcessRule::from_regex(r".*\\game\.exe$"));
+    cfg.capture_active_overrides();
     // 顶层规则改动后须归一，把规则镜像进当前工作区；加载时同样会归一。
     cfg.normalize();
 
@@ -209,8 +212,10 @@ fn a_failed_save_keeps_the_previous_file_intact() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
 
+    // 用「关闭核心」这个应用级热键当标记：它不属于工作区级配置，
+    // 顶层就是它的权威所在，不必绕过覆盖项那套。
     let mut cfg = Config::default();
-    cfg.hotkey.hide_hotkey = "Ctrl+Shift+B".to_string();
+    cfg.hotkey.close_hotkey = "Win+F12".to_string();
     cfg.save(&path).unwrap();
 
     // 占住临时文件名（这里用目录），逼真地模拟写入中途失败（磁盘满、杀软拦截）。
@@ -219,7 +224,7 @@ fn a_failed_save_keeps_the_previous_file_intact() {
 
     let kept = Config::load(&path).unwrap();
     assert_eq!(
-        kept.hotkey.hide_hotkey, "Ctrl+Shift+B",
+        kept.hotkey.close_hotkey, "Win+F12",
         "写入失败不得把原配置截断，用户的规则不能因此丢光: {err}"
     );
 }

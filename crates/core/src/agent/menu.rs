@@ -7,13 +7,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 
 use crate::i18n::Msg;
-use crate::util::append_menu_item;
+use crate::util::{append_menu_item, append_menu_text};
 use crate::{log_warn, logging};
 
 use super::commands::autostart_method_name;
 use super::{
-    AgentState, MENU_ABOUT, MENU_AUTO_HIDE, MENU_AUTOSTART, MENU_QUIT, MENU_RESTORE, MENU_SETTINGS,
-    MENU_TOGGLE,
+    AgentState, MENU_ABOUT, MENU_AUTO_HIDE, MENU_AUTOSTART, MENU_DECK_BASE, MENU_QUIT,
+    MENU_RESTORE, MENU_SETTINGS, MENU_TOGGLE,
 };
 
 /// 托盘菜单切换自动隐藏：翻转配置并落盘，与在设置界面切换等效。
@@ -25,6 +25,8 @@ pub(super) fn toggle_auto_hide(state: &mut AgentState, hwnd: HWND) {
     } else {
         "托盘菜单：已暂停自动隐藏"
     });
+    // 顶层是算出来的，改完须记回当前工作区，否则下次归一会算掉这次切换。
+    state.config.capture_active_overrides();
     if let Err(e) = state.config.save(&state.config_path) {
         log_warn!("自动隐藏开关写入配置失败，核心重启后将丢失本次切换: {e}");
     }
@@ -77,7 +79,18 @@ pub(super) fn toggle_autostart(state: &AgentState) {
     }
 }
 
-pub(super) fn show_tray_menu(hwnd: HWND, hidden: bool, auto_hide_on: bool) -> bool {
+/// 托盘菜单里的一条工作区：显示名与是不是当前启用的那个。
+pub(super) struct DeckEntry {
+    pub name: String,
+    pub active: bool,
+}
+
+pub(super) fn show_tray_menu(
+    hwnd: HWND,
+    hidden: bool,
+    auto_hide_on: bool,
+    decks: &[DeckEntry],
+) -> bool {
     let autostart_on = crate::autostart::Autostart::standard()
         .map(|a| a.status().is_some())
         .unwrap_or(false);
@@ -110,6 +123,13 @@ pub(super) fn show_tray_menu(hwnd: HWND, hidden: bool, auto_hide_on: bool) -> bo
             Msg::MenuAutostart,
         );
         append_menu_item(menu, MF_STRING, MENU_ABOUT, Msg::MenuAbout);
+        // 只有一个工作区时列出来没有意义，点它也不会切到别处。
+        if decks.len() > 1 {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            for (i, deck) in decks.iter().enumerate() {
+                append_menu_text(menu, checked(deck.active), MENU_DECK_BASE + i, &deck.name);
+            }
+        }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         append_menu_item(menu, MF_STRING, MENU_QUIT, Msg::MenuQuit);
     })

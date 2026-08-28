@@ -13,6 +13,10 @@
   } from "../lib/grouping.js";
   import { app, captureIntoRules, refreshWindows, toast } from "../lib/state.svelte.js";
 
+  // 编辑哪个工作区的规则由外部指定；不传则回落顶层（当前启用工作区的映像）。
+  let {deck = null} = $props();
+  const rules = $derived(deck ?? app.config);
+
   let selectedAvail = $state([]);
   /** 拾取进行中：期间按钮禁用，避免叠开第二个高亮层。 */
   let picking = $state(false);
@@ -21,7 +25,7 @@
   async function capture(kind) {
     picking = true;
     try {
-      await captureIntoRules(kind);
+        await captureIntoRules(kind, rules);
     } finally {
       picking = false;
     }
@@ -42,7 +46,7 @@
   function addWindows() {
     const picked = pickedWindows();
     if (picked.length === 0) return toast(t("binding.pickWindowsFirst"), true);
-    app.config.window_rules = addWindowRules(app.config.window_rules, picked);
+      rules.window_rules = addWindowRules(rules.window_rules, picked);
     selectedAvail = [];
   }
 
@@ -50,7 +54,7 @@
     const picked = pickedWindows();
     if (picked.length === 0) return toast(t("binding.pickProcessesFirst"), true);
     const unknown = picked.filter((w) => !hasProcessIdentity(w)).length;
-    app.config.process_rules = addProcessRules(app.config.process_rules, picked);
+      rules.process_rules = addProcessRules(rules.process_rules, picked);
     selectedAvail = [];
     if (unknown) toast(t("binding.processUnidentified", { count: unknown }), true);
   }
@@ -58,8 +62,8 @@
   // 新正则规则预填一条「包含式」正则，种子取自选中窗口。
   function addWindowRegex() {
     const seed = pickedWindows()[0];
-    app.config.window_rules = [
-      ...app.config.window_rules,
+      rules.window_rules = [
+          ...rules.window_rules,
       newWindowRegexRule(seed?.title),
     ];
     selectedAvail = [];
@@ -67,8 +71,8 @@
 
   function addProcessRegex() {
     const seed = pickedWindows()[0];
-    app.config.process_rules = [
-      ...app.config.process_rules,
+      rules.process_rules = [
+          ...rules.process_rules,
       newProcessRegexRule(seed?.process),
     ];
     selectedAvail = [];
@@ -97,14 +101,14 @@
 
     <div class="rules">
       <WindowRuleList
-        bind:rules={app.config.window_rules}
+              bind:rules={rules.window_rules}
         onadd={addWindows}
         onaddregex={addWindowRegex}
         onpick={() => capture("window")}
         {picking}
       />
       <ProcessRuleList
-        bind:rules={app.config.process_rules}
+              bind:rules={rules.process_rules}
         onadd={addProcesses}
         onaddregex={addProcessRegex}
         onpick={() => capture("process")}

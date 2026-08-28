@@ -6,6 +6,25 @@ pub fn to_wide_null(s: &str) -> Vec<u16> {
 ///
 /// # Safety
 /// `menu` 必须是有效的菜单句柄。
+/// 追加一条菜单项，文本由调用方给出。工作区名这类动态文本走它，
+/// 静态文案仍走 [`append_menu_item`]。
+pub unsafe fn append_menu_text(
+    menu: windows::Win32::UI::WindowsAndMessaging::HMENU,
+    flags: windows::Win32::UI::WindowsAndMessaging::MENU_ITEM_FLAGS,
+    id: usize,
+    text: &str,
+) {
+    let wide = to_wide_null(text);
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
+            menu,
+            flags,
+            id,
+            windows::core::PCWSTR(wide.as_ptr()),
+        );
+    }
+}
+
 pub unsafe fn append_menu_item(
     menu: windows::Win32::UI::WindowsAndMessaging::HMENU,
     flags: windows::Win32::UI::WindowsAndMessaging::MENU_ITEM_FLAGS,

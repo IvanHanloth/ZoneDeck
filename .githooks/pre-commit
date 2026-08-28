@@ -1,7 +1,7 @@
 #!/bin/sh
-# ZoneDeck pre-commit：文档与文案的 i18n 一致性检查。
+# ZoneDeck pre-commit：Rust 格式化 + 文档与文案的 i18n 一致性检查。
 #
-# 只在暂存区涉及 docs/、前端或 crates/ 时才跑对应检查，与本次提交无关的部分直接跳过。
+# 只在暂存区涉及 Rust、docs/、前端或 crates/ 时才跑对应检查，与本次提交无关的部分直接跳过。
 # 启用方式（每个克隆一次）：git config core.hooksPath .githooks
 # 确有需要时可跳过：git commit --no-verify
 
@@ -9,7 +9,33 @@ set -e
 
 root=$(git rev-parse --show-toplevel)
 
-cargo fmt --all
+# --- Rust 格式化 ---
+#
+# 格式化改的是工作区文件，而提交的是暂存区快照，因此必须把结果 git add 回去，
+# 否则这次提交进去的仍是没格式化的代码。CI 上的 `cargo fmt --all -- --check` 会红。
+staged_rs=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs')
+if [ -n "$staged_rs" ]; then
+  # 同时还有未暂存改动的文件不能自动补回暂存区：那会把这次没打算提交的改动一起带上。
+  tmp=$(mktemp)
+  printf '%s\n' "$staged_rs" >"$tmp"
+  mixed=$(git diff --name-only -- '*.rs' | grep -Fxf "$tmp" || true)
+  rm -f "$tmp"
+
+  if [ -n "$mixed" ]; then
+    echo "pre-commit：以下文件同时有已暂存与未暂存的改动，自动格式化会把未暂存的部分一起提交，故中止：" >&2
+    printf '  %s\n' $mixed >&2
+    echo "先把未暂存的部分 git add 或 git stash 掉，再提交。" >&2
+    exit 1
+  fi
+
+  cargo fmt --all
+  printf '%s\n' "$staged_rs" | while IFS= read -r f; do
+    # 格式化前删掉的文件此时已不在工作区，跳过。
+    [ -n "$f" ] && [ -f "$root/$f" ] && git add -- "$root/$f"
+  done
+fi
+
+# --- i18n 一致性 ---
 if command -v pwsh >/dev/null 2>&1; then
   shell=pwsh
 elif command -v powershell >/dev/null 2>&1; then

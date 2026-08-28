@@ -141,7 +141,14 @@ async fn save_config(config: serde_json::Value) -> Result<(), String> {
 async fn list_windows() -> Vec<WindowInfo> {
     blocking(|| {
         use zonedeck_core::platform::WindowManager;
-        zonedeck_core::platform::manager().enumerate()
+
+        zonedeck_core::platform::manager()
+            .enumerate()
+            .into_iter()
+            // 配置窗口不归属任何工作区，核心也不会按规则动它；
+            // 列出来只会让用户建出一条永不生效的规则。
+            .filter(|w| !zonedeck_common::is_config_image(&w.process))
+            .collect()
     })
     .await
 }

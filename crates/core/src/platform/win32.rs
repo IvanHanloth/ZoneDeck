@@ -1,20 +1,20 @@
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, RECT};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, IsZoomed, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE,
-    ShowWindow, WS_EX_APPWINDOW,
+    GetWindowPlacement, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindow, IsWindowVisible, IsZoomed, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED,
+    SW_SHOWMINNOACTIVE, SetWindowPlacement, ShowWindow, WINDOWPLACEMENT, WS_EX_APPWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 use zonedeck_common::{NO_TITLE, WindowInfo};
 
-use super::{Restore, WindowManager};
+use super::{Placement, Restore, WindowManager};
 
 const PATH_BUF_LEN: usize = 1024;
 
@@ -206,6 +206,46 @@ impl WindowManager for WindowsWindowManager {
             } else {
                 Restore::Normal
             }
+        }
+    }
+
+    fn placement(&self, hwnd: i64) -> Option<Placement> {
+        let mut wp = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        unsafe { GetWindowPlacement(hwnd_from(hwnd), &mut wp).ok()? };
+        let r = wp.rcNormalPosition;
+        let p = Placement {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+        };
+        p.is_valid().then_some(p)
+    }
+
+    fn set_placement(&self, hwnd: i64, placement: Placement) {
+        if !placement.is_valid() {
+            return;
+        }
+        let mut wp = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            // 先读回来：只改普通形态的矩形，showCmd 等字段维持原样，
+            // 免得把最大化 / 最小化状态一并按记录改掉。
+            if GetWindowPlacement(hwnd_from(hwnd), &mut wp).is_err() {
+                return;
+            }
+            wp.rcNormalPosition = RECT {
+                left: placement.left,
+                top: placement.top,
+                right: placement.right,
+                bottom: placement.bottom,
+            };
+            let _ = SetWindowPlacement(hwnd_from(hwnd), &wp);
         }
     }
 

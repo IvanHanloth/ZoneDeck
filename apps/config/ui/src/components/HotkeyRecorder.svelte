@@ -19,9 +19,19 @@
   let {
     icon = null,
     label,
+      /** 行内说明，显示在标题下方；留空则只有标题。 */
+      description = "",
+      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
+      field = "",
     value = $bindable(""),
     hook = $bindable(false),
     intercept = $bindable(false),
+      /**
+       * 是否带「低级键盘钩子」「不传递」两个开关。
+       * 工作区直达键不带：多主键组合 `RegisterHotKey` 表达不了，核心会自动把它们
+       * 送进钩子，两个开关摆在那儿只会是摆设。
+       */
+      switches = true,
   } = $props();
 
   // 独立理由，避免多个录制器互相撤销停用。
@@ -116,50 +126,54 @@
   onDestroy(teardown);
 </script>
 
-<SettingsExpander {icon} {label}>
-  {#snippet control()}
+{#snippet recorderControl()}
     {#if keys.length}
-      <span class="keys">
-        {#each keys as k, i (i)}<kbd class="key" title={k}>{keyLabel(k)}</kbd>{/each}
-      </span>
+    <span class="keys">
+      {#each keys as k, i (i)}<kbd class="key" title={k}>{keyLabel(k)}</kbd>{/each}
+    </span>
     {:else}
-      <span class="none">{t("recorder.disabled")}</span>
+        <span class="none">{t("recorder.disabled")}</span>
     {/if}
     <button
-      class="btn icon"
-      type="button"
-      onclick={edit}
-      title={t("recorder.edit")}
-      aria-label={t("recorder.edit")}
+            class="btn icon"
+            type="button"
+            onclick={edit}
+            title={t("recorder.edit")}
+            aria-label={t("recorder.edit")}
     >
-      <IconPencil width="14" height="14" />
+        <IconPencil width="14" height="14"/>
     </button>
-  {/snippet}
+{/snippet}
 
-  <SettingsCard
-    variant="sub"
-    icon={IconKeyboard}
-    label={t("hotkeys.hookShort")}
-    description={t("hotkeys.hookDesc")}
-    disabled={!value}
-  >
-    {#snippet control()}
-      <ToggleSwitch bind:checked={hook} disabled={!value} />
-    {/snippet}
-  </SettingsCard>
+{#if switches}
+    <SettingsExpander {icon} {label} {description} {field} control={recorderControl}>
+        <SettingsCard
+                variant="sub"
+                icon={IconKeyboard}
+                label={t("hotkeys.hookShort")}
+                description={t("hotkeys.hookDesc")}
+                disabled={!value}
+        >
+            {#snippet control()}
+                <ToggleSwitch bind:checked={hook} disabled={!value}/>
+            {/snippet}
+        </SettingsCard>
 
-  <SettingsCard
-    variant="sub"
-    icon={IconBan}
-    label={t("hotkeys.interceptShort")}
-    description={modifierOnly ? t("hotkeys.interceptModifierOnly") : t("hotkeys.interceptDesc")}
-    disabled={!value || !hook || modifierOnly}
-  >
-    {#snippet control()}
-      <ToggleSwitch bind:checked={intercept} disabled={!value || !hook || modifierOnly} />
-    {/snippet}
-  </SettingsCard>
-</SettingsExpander>
+        <SettingsCard
+                variant="sub"
+                icon={IconBan}
+                label={t("hotkeys.interceptShort")}
+                description={modifierOnly ? t("hotkeys.interceptModifierOnly") : t("hotkeys.interceptDesc")}
+                disabled={!value || !hook || modifierOnly}
+        >
+            {#snippet control()}
+                <ToggleSwitch bind:checked={intercept} disabled={!value || !hook || modifierOnly}/>
+            {/snippet}
+        </SettingsCard>
+    </SettingsExpander>
+{:else}
+    <SettingsCard {icon} {label} {description} {field} control={recorderControl}/>
+{/if}
 
 <ContentDialog bind:open title={label}>
   <p class="hint">{t("recorder.dialogHint")}</p>

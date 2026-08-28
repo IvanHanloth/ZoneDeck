@@ -19,7 +19,11 @@
   // 系统设置的「任务栏」页，其他程序的托盘图标在那里逐个开关。
   const TASKBAR_SETTINGS_URI = "ms-settings:taskbar";
 
-  const s = $derived(app.config.setting);
+  // 默认值为空时编辑当前生效的配置；「默认配置」页会传入 config.default_scope，
+  // 那是个把热键与设置摊平在一起的对象，同一套控件因而能直接复用。
+  let {setting = null} = $props();
+
+  const s = $derived(setting ?? app.config.setting);
   // 没有托盘图标就无所谓「一起隐藏」。
   const trayOff = $derived(!s.tray_enabled);
   // 没暂停过就没有可续播的。
@@ -38,13 +42,18 @@
 </script>
 
 <SettingsGroup title={t("hide.generalCard")}>
-  <SettingsCard icon={IconVolumeOff} label={t("hide.muteAfterHide")} description={t("hide.muteAfterHideDesc")}>
+    <SettingsCard
+            description={t("hide.muteAfterHideDesc")} field="mute_after_hide" icon={IconVolumeOff}
+            label={t("hide.muteAfterHide")}>
     {#snippet control()}<ToggleSwitch bind:checked={s.mute_after_hide} />{/snippet}
   </SettingsCard>
-  <SettingsCard icon={IconAppWindow} label={t("hide.hideCurrent")} description={t("hide.hideCurrentDesc")}>
+    <SettingsCard
+            description={t("hide.hideCurrentDesc")} field="hide_current" icon={IconAppWindow}
+            label={t("hide.hideCurrent")}>
     {#snippet control()}<ToggleSwitch bind:checked={s.hide_current} />{/snippet}
   </SettingsCard>
   <SettingsCard
+          field="hide_icon_after_hide"
     icon={IconEyeOff}
     label={t("hide.hideIcon")}
     description={t("hide.hideIconDesc")}
@@ -53,6 +62,7 @@
     {#snippet control()}<ToggleSwitch bind:checked={s.hide_icon_after_hide} disabled={trayOff} />{/snippet}
   </SettingsCard>
   <SettingsCard
+          field="hide_config_after_hide"
     icon={IconSlidersHorizontal}
     label={t("hide.hideConfig")}
     description={t("hide.hideConfigDesc")}
@@ -60,6 +70,7 @@
     {#snippet control()}<ToggleSwitch bind:checked={s.hide_config_after_hide} />{/snippet}
   </SettingsCard>
   <SettingsExpander
+          field="send_before_hide"
     bind:open={pauseExpanded}
     autoExpand={s.send_before_hide}
     icon={IconPause}
@@ -69,6 +80,7 @@
     {#snippet control()}<ToggleSwitch bind:checked={s.send_before_hide} />{/snippet}
 
     <SettingsCard
+            field="resume_media_after_show"
       variant="sub"
       icon={IconPlay}
       label={t("hide.resumeMedia")}
@@ -85,15 +97,17 @@
     </SettingsCard>
   </SettingsExpander>
   <SettingsCard
+          field="minimize_before_hide"
     icon={IconMinimize}
     label={t("hide.minimizeBeforeHide")}
     description={t("hide.minimizeBeforeHideDesc")}
   >
     {#snippet control()}<ToggleSwitch bind:checked={s.minimize_before_hide} />{/snippet}
   </SettingsCard>
-  <!-- <SettingsCard label="显示悬浮窗" description="在桌面显示一个可拖动的悬浮小窗，双击可快速切换隐藏（核心侧功能开发中）。">
-    {#snippet control()}<ToggleSwitch bind:checked={s.show_float_window} />{/snippet}
-  </SettingsCard> -->
+    <!-- <SettingsCard
+           field="show_float_window" label="显示悬浮窗" description="在桌面显示一个可拖动的悬浮小窗，双击可快速切换隐藏（核心侧功能开发中）。">
+      {#snippet control()}<ToggleSwitch bind:checked={s.show_float_window} />{/snippet}
+    </SettingsCard> -->
 </SettingsGroup>
 
 <SettingsGroup title={t("hide.supportCard")}>

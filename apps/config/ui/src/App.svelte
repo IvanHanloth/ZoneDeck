@@ -4,11 +4,13 @@
   import NavView from "./components/NavView.svelte";
   import ResizeHandles from "./components/ResizeHandles.svelte";
   import HomePanel from "./components/HomePanel.svelte";
+  import GlobalHotkeysPanel from "./components/GlobalHotkeysPanel.svelte";
+  import GlobalScopePanel from "./components/GlobalScopePanel.svelte";
+  import DeckScopePanel from "./components/DeckScopePanel.svelte";
+  import StatsPanel from "./components/StatsPanel.svelte";
+  import DeckBar from "./components/DeckBar.svelte";
   import BindingPanel from "./components/BindingPanel.svelte";
   import WhitelistPanel from "./components/WhitelistPanel.svelte";
-  import HotkeysPanel from "./components/HotkeysPanel.svelte";
-  import PowerPanel from "./components/PowerPanel.svelte";
-  import HidePanel from "./components/HidePanel.svelte";
   import OptionsPanel from "./components/OptionsPanel.svelte";
   import AboutPanel from "./components/AboutPanel.svelte";
   import StatusBar from "./components/StatusBar.svelte";
@@ -20,7 +22,8 @@
   import AnalyticsConsentModal from "./components/AnalyticsConsentModal.svelte";
   import BroadRegexModal from "./components/BroadRegexModal.svelte";
   import Toast from "./components/Toast.svelte";
-  import { NAV, navItem } from "./lib/nav.js";
+  import {navItem, navOf} from "./lib/nav.js";
+  import {editingDeck} from "./lib/editing.svelte.js";
   import { invoke, onAppEvent, win } from "./lib/ipc.js";
   import {
     app,
@@ -48,6 +51,7 @@
   const pageTitle = $derived(t(navItem(app.tab).labelKey));
   const PageIcon = $derived(navItem(app.tab).icon);
   const fill = $derived(FILL_TABS.includes(app.tab));
+  const inDeck = $derived(app.level === "deck");
 
   // 导航折叠：窄窗口自动收起，点汉堡后以用户意愿为准。
   let innerWidth = $state(globalThis.innerWidth ?? 1024);
@@ -145,9 +149,11 @@
 <div class="window" class:maximized={app.maximized}>
   <TitleBar />
 
-  <div class="shell">
+    <!-- key 到层上：换层时导航与正文整块重建，按方向推入，同 Win11 设置的二级页。 -->
+    {#key app.level}
+        <div class="shell" class:push-in={app.navDir === "in"} class:push-out={app.navDir === "out"}>
     <NavView
-      items={NAV}
+            items={navOf(app.level)}
       bind:active={app.tab}
       collapsed={navCollapsed}
       ariaLabel={t("app.tabsAria")}
@@ -156,10 +162,15 @@
 
     <main class="content">
       <!-- 标题不进 key 块：同 Win11 设置，换页时标题直接切换，不跟正文动画。 -->
-      <h1 class="type-subtitle page-title" class:wide={fill}>
-        <PageIcon width="22" height="22" />
-        {pageTitle}
-      </h1>
+        <div class="head" class:wide={fill}>
+            {#if inDeck}
+                <DeckBar/>
+            {/if}
+            <h1 class="type-subtitle page-title">
+                <PageIcon width="22" height="22"/>
+                {pageTitle}
+            </h1>
+        </div>
       <!-- key 到 tab 上：换页时正文整块重建，进场动画随之重播，
            滚动容器也一并新建，新页面自然从顶部开始看。 -->
       {#key app.tab}
@@ -169,16 +180,22 @@
               <p class="hint loading">{t("app.loadingConfig")}</p>
             {:else if app.tab === "home"}
               <HomePanel />
+            {:else if app.tab === "globalHotkeys"}
+                <GlobalHotkeysPanel/>
+            {:else if app.tab === "globalScope"}
+                <GlobalScopePanel/>
+            {:else if app.tab === "stats"}
+                <StatsPanel/>
             {:else if app.tab === "binding"}
-              <BindingPanel />
+                <BindingPanel deck={editingDeck()}/>
             {:else if app.tab === "whitelist"}
               <WhitelistPanel />
             {:else if app.tab === "hotkeys"}
-              <HotkeysPanel />
+                <DeckScopePanel which="hotkeys"/>
             {:else if app.tab === "hide"}
-              <HidePanel />
+                <DeckScopePanel which="hide"/>
             {:else if app.tab === "power"}
-              <PowerPanel />
+                <DeckScopePanel which="power"/>
             {:else if app.tab === "options"}
               <OptionsPanel />
             {:else}
@@ -189,6 +206,7 @@
       {/key}
     </main>
   </div>
+    {/key}
 
   <StatusBar />
 
@@ -222,6 +240,8 @@
     flex: 1;
     min-height: 0;
     display: flex;
+      position: relative;
+      left: 0;
   }
 
   .content {
@@ -231,18 +251,22 @@
     flex-direction: column;
   }
   /* 标题固定，只有下方内容滚动。左右留白算上 page-body 的滚动条槽，与卡片左缘对齐。 */
-  .page-title {
+  .head {
     --gutter: calc(var(--content-pad) + var(--scrollbar-w));
     flex: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
     width: min(100%, calc(var(--content-max) + var(--gutter) * 2));
     margin: 0 auto;
     padding: 2px var(--gutter) 14px;
   }
-  .page-title.wide {
+
+  .head.wide {
     width: min(100%, calc(var(--content-max-wide) + var(--gutter) * 2));
+  }
+
+  .page-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
   }
   /* 滚动条贴内容区右缘，不跟着居中的内容走。
      both-edges 让两侧都预留滚动条的位置，居中的内容才真的对称，
@@ -273,6 +297,40 @@
   .loading {
     text-align: center;
     padding: 48px 0;
+  }
+
+  /* 换层动效：参考 Win11 设置，进二级页时整块从右侧推入盖住上一层，
+     返回时从左侧推回。位移走 translate 会让页内 position:fixed 的下拉与
+     弹窗以此为包含块而错位，故与换页动画一样改用 relative + left。
+     left: 0 不能省：关键帧只给了 from，隐式的 to 取元素自身的值，不写就是
+     auto，而长度与 auto 之间没法插值。 */
+  .shell.push-in {
+      animation: shell-in var(--dur-slow) var(--ease-out) both;
+  }
+
+  .shell.push-out {
+      animation: shell-out var(--dur-slow) var(--ease-out) both;
+  }
+
+  @keyframes shell-in {
+      from {
+          left: 56px;
+          opacity: 0;
+      }
+  }
+
+  @keyframes shell-out {
+      from {
+          left: -56px;
+          opacity: 0;
+      }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+      .shell.push-in,
+      .shell.push-out {
+          animation: none;
+      }
   }
 
   /* 换页进场：正文整块从下往上滑出来，全程不透明，没有渐显；标题不动。

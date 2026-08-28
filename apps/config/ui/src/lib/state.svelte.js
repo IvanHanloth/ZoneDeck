@@ -8,6 +8,7 @@ import {
   hasProcessIdentity,
   iconPathsToFetch,
 } from "./grouping.js";
+import {DECK_HOME, ROOT_HOME, levelOf} from "./nav.js";
 import { sanitizeConfig } from "./sanitize.js";
 import { createAutosave } from "./autosave.js";
 import { createBreadthGuard } from "./regexcheck.js";
@@ -47,6 +48,12 @@ export const app = $state({
   pssuspend: false,
   /** 当前分页。 */
   tab: "home",
+    /** 当前所在层："root" 管工作区，"deck" 管单个工作区的配置。 */
+    level: "root",
+    /** 二级页正在编辑哪个工作区；编辑不要求它是启用中的那个。 */
+    editingDeck: "",
+    /** 上一次换层的方向，决定进场动画朝哪边推："in" 进二级，"out" 回一级。 */
+    navDir: "in",
   /** 窗口恢复工具弹窗，可由托盘菜单直接拉起。 */
   restoreOpen: false,
   /** 停用请求已发出、核心尚未确认的空档。 */
@@ -128,7 +135,7 @@ const SUSPEND_HEARTBEAT_MS = 4000;
 
 /** 打开「窗口恢复工具」并切到对应分页。 */
 export function openRestoreTool() {
-  app.tab = "options";
+    goTab("options");
   app.restoreOpen = true;
 }
 
@@ -157,7 +164,7 @@ export async function openProgramDir() {
  * `kind` 为 `"window"` 时绑这一个窗口，为 `"process"` 时绑它所属的进程——
  * 同一次拾取，落到哪张表由调用方决定。取消或已绑过时不改动配置。
  */
-export async function captureIntoRules(kind = "window") {
+export async function captureIntoRules(kind = "window", target = null) {
   let picked = null;
   try {
     picked = await invoke("pick_window");
@@ -167,20 +174,22 @@ export async function captureIntoRules(kind = "window") {
   }
   if (!picked || !app.config) return false;
 
+    // 规则落到指定工作区；不指定则写顶层（当前启用工作区的映像）。
+    const rules = target ?? app.config;
   const name = picked.title || picked.process || "";
   if (kind === "process") {
     if (!hasProcessIdentity(picked)) {
       toast(t("state.pickNoProcess", { title: name }), true);
       return false;
     }
-    const before = app.config.process_rules.length;
-    app.config.process_rules = addProcessRules(app.config.process_rules, [picked]);
-    return reportCapture("process", app.config.process_rules.length > before, picked.process || name);
+      const before = rules.process_rules.length;
+      rules.process_rules = addProcessRules(rules.process_rules, [picked]);
+      return reportCapture("process", rules.process_rules.length > before, picked.process || name);
   }
 
-  const before = app.config.window_rules.length;
-  app.config.window_rules = addWindowRules(app.config.window_rules, [picked]);
-  return reportCapture("window", app.config.window_rules.length > before, name);
+    const before = rules.window_rules.length;
+    rules.window_rules = addWindowRules(rules.window_rules, [picked]);
+    return reportCapture("window", rules.window_rules.length > before, name);
 }
 
 /** 拾取结果的统一提示；顺带把新绑目标的图标取回来。 */
@@ -204,9 +213,37 @@ export async function openInspector() {
   }
 }
 
+/**
+ * 进入工作区二级页面。参考 Windows 设置：二级页从右侧推入盖住一级页。
+ * `tab` 省略时停在窗口绑定。
+ */
+export function enterDeck(tab = DECK_HOME) {
+    app.navDir = "in";
+    app.level = "deck";
+    app.tab = tab;
+}
+
+/** 返回根层。`tab` 省略时回到工作区管理。 */
+export function exitDeck(tab = ROOT_HOME) {
+    app.navDir = "out";
+    app.level = "root";
+    app.tab = tab;
+}
+
+/** 跳到任意页签，自动切到它所属的那一层。搜索结果与托盘直达都走它。 */
+export function goTab(tab) {
+    const level = levelOf(tab);
+    if (level === app.level) {
+        app.tab = tab;
+        return;
+    }
+    if (level === "deck") enterDeck(tab);
+    else exitDeck(tab);
+}
+
 /** 切到「关于与反馈」分页。 */
 export function openAboutTab() {
-  app.tab = "about";
+    goTab("about");
 }
 
 export const toastState = $state({ message: "", error: false, visible: false });

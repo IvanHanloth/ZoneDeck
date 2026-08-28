@@ -9,7 +9,7 @@ use zonedeck_common::matching::{
 use zonedeck_common::{Config, NO_TITLE, Setting, WhitelistRule, WindowInfo, WindowRule};
 
 use crate::effects::{Effects, PauseTarget};
-use crate::platform::{Restore, WindowManager};
+use crate::platform::{Placement, Restore, WindowManager};
 use crate::recovery::{MuteRecord, ProcRecord, Snapshot};
 
 /// 一条隐藏记录。`title` 仅供日志，进程路径与映像名还用于白名单判定。
@@ -27,6 +27,10 @@ pub struct Target {
     /// 恢复时该怎么对待这个窗口，见 [`Restore`]。
     #[serde(default)]
     pub restore: Restore,
+    /// 隐藏前的普通形态位置；恢复时照它摆回去。
+    /// `None` 表示没取到（或是旧版恢复文件），此时只恢复显示形态、不动位置。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
 }
 
 impl Target {
@@ -39,6 +43,7 @@ impl Target {
             process: String::new(),
             title: String::new(),
             restore: Restore::default(),
+            placement: None,
         }
     }
 
@@ -50,6 +55,7 @@ impl Target {
             process: w.process.clone(),
             title: w.title.clone(),
             restore: Restore::default(),
+            placement: None,
         }
     }
 
@@ -131,6 +137,11 @@ pub fn resolve_targets(
             None => result.push(Target::bare(foreground, 0)),
         }
     }
+
+    // 配置窗口不归属任何工作区：规则命中的、以及「隐藏当前窗口」捎带上的，
+    // 一律先剔掉。它藏不藏只由下面 hide_config_after_hide 这一个全局开关说了算，
+    // 否则切到某个工作区就可能再也打不开设置界面。
+    result.retain(|t| !is_config_target(t, windows));
 
     // 配置窗口只在此刻可见时才纳入，本来就没开着的不去动它。
     if config.setting.hide_config_after_hide {
@@ -321,6 +332,31 @@ pub struct ShowOutcome {
     pub refound: usize,
     /// 带 [`Restore::Skip`]、因而不予显示的记录数。
     pub skipped: usize,
+    /// 隐藏期间被别的东西改回可见、因而不再由本程序摆布的窗口数。
+    pub foreign: usize,
+}
+
+/// 目标是不是 ZoneDeck 的配置窗口。
+///
+/// 只带句柄的目标（枚举不到的前台窗口）身份未知，回窗口表里按句柄补查一次。
+fn is_config_target(t: &Target, windows: &[WindowInfo]) -> bool {
+    if is_config_image(t.process_name()) {
+        return true;
+    }
+    windows
+        .iter()
+        .find(|w| w.hwnd == t.hwnd)
+        .is_some_and(|w| is_config_image(&w.process))
+}
+
+/// 窗口是不是还停在我们放下它时的样子。
+///
+/// 判据是「屏幕上仍看不见」：正常隐藏的窗口不可见；被压成最小化继续跟踪的
+/// （`parked`）虽然 `IsWindowVisible` 为真，但屏幕上同样看不见，也算数。
+/// 反之即隐藏期间被别的东西改动过——用户手动恢复、程序自我显示、别的工具插手。
+fn still_where_we_left_it<W: WindowManager>(wm: &W, parked: &HashSet<i64>, t: &Target) -> bool {
+    !wm.is_visible(t.hwnd)
+        || (parked.contains(&t.hwnd) && wm.restore_mode(t.hwnd) == Restore::Minimized)
 }
 
 /// [`HideController::adopt_from`] 的执行结果。
@@ -577,6 +613,10 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
                 } else {
                     Restore::Show
                 };
+                // 位置要在动它之前取，最小化之后 rcNormalPosition 就说明不了问题了。
+                if t.restore != Restore::Skip && t.placement.is_none() {
+                    t.placement = self.wm.placement(t.hwnd);
+                }
             }
             fresh.push(t);
         }
@@ -729,8 +769,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
         self.hidden.retain(|t| {
             wm.is_window(t.hwnd)
                 && wm.window_pid(t.hwnd) == t.pid
-                && (!wm.is_visible(t.hwnd)
-                    || (parked.contains(&t.hwnd) && wm.restore_mode(t.hwnd) == Restore::Minimized))
+                && still_where_we_left_it(wm, parked, t)
         });
         let alive: HashSet<i64> = self.hidden.iter().map(|t| t.hwnd).collect();
         self.recent_hides.retain(|hwnd, _| alive.contains(hwnd));
@@ -794,9 +833,13 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
         let hidden = std::mem::take(&mut self.hidden);
         self.recent_hides.clear();
-        self.parked.clear();
+        // 先取走再清：下面要靠它认出「压成最小化继续跟踪」的窗口，
+        // 那些窗口可见但屏幕上看不见，不能算作被外部改动过。
+        let parked = std::mem::take(&mut self.parked);
         let mut stale: Vec<&Target> = Vec::new();
-        for t in &hidden {
+        // 逆序恢复：隐藏记录按枚举顺序（Z 序由上到下）攒下，倒着显示等于自下而上
+        // 逐个压上去，这一组窗口彼此的前后关系就回到了隐藏前的样子。
+        for t in hidden.iter().rev() {
             // 本程序没动过它的可见性，恢复时也不得把它弹出来。
             if t.restore == Restore::Skip {
                 outcome.skipped += 1;
@@ -804,6 +847,16 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             }
             // 句柄仍存活且仍属于当初的进程才恢复，避免弹出复用同一句柄的无关窗口。
             if self.wm.is_window(t.hwnd) && (t.pid == 0 || self.wm.window_pid(t.hwnd) == t.pid) {
+                // 藏着的这段时间里被别的东西改回可见了，说明这个窗口已经不归我们
+                // 摆布——位置与形态都不再动它，免得跟用户或程序自己抢。
+                if !still_where_we_left_it(&self.wm, &parked, t) {
+                    outcome.foreign += 1;
+                    continue;
+                }
+                // 先摆回位置再显示：显示出来之后再挪会看到窗口跳一下。
+                if let Some(p) = t.placement {
+                    self.wm.set_placement(t.hwnd, p);
+                }
                 self.wm.restore(t.hwnd, t.restore);
                 outcome.shown += 1;
             } else {
@@ -975,12 +1028,24 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
         state
     }
 
-    /// 把 [`Self::detach`] 收起来的记录装回来并全部恢复。
+    /// 把 [`Self::detach`] 收起来的记录原样装回控制器，一个窗口都不恢复。
     /// 控制器此时应当是空的（刚 detach 过），否则当前记录会被顶掉。
-    pub fn attach(&mut self, state: DormantState) -> ShowOutcome {
+    pub fn reattach(&mut self, state: DormantState) {
         self.paused = state.paused;
         self.resume_media = state.resume_media;
-        self.restore_from(state.snapshot)
+        self.hidden = state.snapshot.hidden;
+        self.frozen = state.snapshot.frozen;
+        self.muted = state.snapshot.muted;
+        self.efficiency = state.snapshot.efficiency;
+        self.used_enhanced = state.snapshot.enhanced;
+        self.recent_hides.clear();
+        self.parked.clear();
+    }
+
+    /// 同 [`Self::reattach`]，装回之后立刻全部恢复。切回某个工作区走这条。
+    pub fn attach(&mut self, state: DormantState) -> ShowOutcome {
+        self.reattach(state);
+        self.show()
     }
 
     /// 当前隐藏状态的快照，用于崩溃恢复落盘。
@@ -1162,7 +1227,10 @@ mod tests {
         let dormant = controller.detach();
 
         assert!(!dormant.is_empty(), "记录应当被摘进抽屉");
-        assert!(!controller.is_hidden(), "控制器已腾空，不再认为自己藏着东西");
+        assert!(
+            !controller.is_hidden(),
+            "控制器已腾空，不再认为自己藏着东西"
+        );
         assert!(
             !controller.wm.is_visible(10),
             "窗口必须保持隐藏：detach 只搬记录，不恢复窗口"
@@ -1235,6 +1303,360 @@ mod tests {
             "B 的窗口不该被 A 的恢复顺带弹出来"
         );
         assert!(!stash_b.is_empty(), "B 的记录仍在它自己的抽屉里");
+    }
+
+    /// 配置窗口不归属任何工作区：规则明明命中了，也不该被当作目标。
+    /// 否则切到那个工作区就可能再也打不开设置界面。
+    #[test]
+    fn the_config_window_is_never_a_rule_target() {
+        let mut config = Config {
+            window_rules: vec![wrule("ZoneDeck 设置", 10, "config.exe", "C:\\config.exe")],
+            process_rules: vec![ProcessRule::from_regex(".*config\\\\.exe")],
+            ..Default::default()
+        };
+        config.setting.hide_config_after_hide = false;
+        config.setting.hide_current = false;
+        let windows = vec![win_pid(
+            "ZoneDeck 设置",
+            10,
+            "config.exe",
+            500,
+            "C:\\config.exe",
+        )];
+
+        let (targets, _) = resolve_targets(&mut config, &windows, 0);
+        assert!(targets.is_empty(), "配置窗口不该被规则卷进来: {targets:?}");
+    }
+
+    /// 「隐藏当前窗口」也不该把配置窗口捎带上。
+    #[test]
+    fn the_config_window_is_not_hidden_as_the_foreground_window() {
+        let mut config = Config::default();
+        config.setting.hide_config_after_hide = false;
+        config.setting.hide_current = true;
+        let windows = vec![win_pid(
+            "ZoneDeck 设置",
+            10,
+            "config.exe",
+            500,
+            "C:\\config.exe",
+        )];
+
+        let (targets, _) = resolve_targets(&mut config, &windows, 10);
+        assert!(
+            targets.is_empty(),
+            "前台是配置窗口时也不该动它: {targets:?}"
+        );
+    }
+
+    /// 排除只针对工作区；那个专门的全局开关照常把配置窗口藏起来。
+    #[test]
+    fn the_dedicated_switch_still_hides_the_config_window() {
+        let mut config = Config::default();
+        config.setting.hide_config_after_hide = true;
+        config.setting.hide_current = false;
+        let windows = vec![win_pid(
+            "ZoneDeck 设置",
+            10,
+            "config.exe",
+            500,
+            "C:\\config.exe",
+        )];
+
+        let (targets, _) = resolve_targets(&mut config, &windows, 0);
+        assert_eq!(ids(&targets), vec![(10, 500)], "该开关是配置窗口唯一的入口");
+    }
+
+    /// 托盘「设置」要能把抽屉里扣着的配置窗口放出来：
+    /// 定向释放某个 PID，同一份记录里的其他窗口原样留着。
+    #[test]
+    fn a_stashed_record_can_release_just_one_process() {
+        let mut config = Config {
+            window_rules: vec![
+                wrule("设置", 10, "config.exe", "C:\\config.exe"),
+                wrule("Steam", 20, "steam.exe", "C:\\steam.exe"),
+            ],
+            ..Default::default()
+        };
+        config.setting.hide_config_after_hide = false;
+        let wm = MockWm::new(
+            vec![
+                win_pid("设置", 10, "config.exe", 500, "C:\\config.exe"),
+                win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe"),
+            ],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        // 直接建记录，绕开「配置窗口不进规则」那道过滤——这里要验的是释放。
+        let targets = vec![
+            Target::from_window(&win_pid("设置", 10, "config.exe", 500, "C:\\config.exe")),
+            Target::from_window(&win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe")),
+        ];
+        let plan = controller.plan_hide(&config.setting, &targets, &[], &[], &[], &[]);
+        controller.commit_hide(plan);
+
+        // 切走工作区：记录进抽屉。
+        let stashed = controller.detach();
+
+        // 托盘「设置」：装上、只放配置窗口、再收回抽屉。
+        controller.reattach(stashed);
+        let released = controller.release_pids(&[500]);
+        let back = controller.detach();
+
+        assert_eq!(released, 1);
+        assert!(controller.wm.is_visible(10), "配置窗口应被放出来");
+        assert!(
+            !controller.wm.is_visible(20),
+            "同一份记录里的其他窗口照旧藏着"
+        );
+        assert_eq!(back.snapshot.hidden.len(), 1, "抽屉里只该剩 Steam");
+        assert_eq!(back.snapshot.hidden[0].hwnd, 20);
+    }
+
+    /// 藏着的时候被别的东西改回可见了，恢复时就不该再动它——
+    /// 位置、形态都不碰，免得跟用户或程序自己抢。
+    #[test]
+    fn a_window_shown_by_someone_else_is_left_alone_on_restore() {
+        let mut config = Config {
+            window_rules: vec![
+                wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+                wrule("Steam", 20, "steam.exe", "C:\\steam.exe"),
+            ],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![
+                win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe"),
+                win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe"),
+            ],
+            0,
+        );
+        let moved = Placement {
+            left: 5,
+            top: 5,
+            right: 405,
+            bottom: 305,
+        };
+        wm.set_placement(
+            10,
+            Placement {
+                left: 100,
+                top: 100,
+                right: 900,
+                bottom: 700,
+            },
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        do_hide(&mut controller, &mut config);
+
+        // 别的东西把微信显示出来并挪了位置。
+        controller.wm.show(10);
+        controller.wm.set_placement(10, moved);
+        controller.wm.moves.borrow_mut().clear();
+
+        let outcome = controller.show();
+
+        assert_eq!(outcome.foreign, 1, "微信应被认定为已不归我们摆布");
+        assert_eq!(outcome.shown, 1, "Steam 照常恢复");
+        assert_eq!(
+            controller.wm.placement(10),
+            Some(moved),
+            "不得把它摆回旧位置"
+        );
+        assert!(
+            !controller
+                .wm
+                .moves
+                .borrow()
+                .iter()
+                .any(|m| m.ends_with(":10")),
+            "不该对它下达任何显示指令: {:?}",
+            controller.wm.moves.borrow()
+        );
+    }
+
+    /// 压成最小化继续跟踪的窗口可见但屏幕上看不见，不算被外部改动。
+    #[test]
+    fn a_parked_window_is_not_mistaken_for_an_external_change() {
+        let mut config = Config::default();
+        config.setting.hide_current = false;
+        config.window_rules = vec![wrule(
+            "桌面歌词",
+            10,
+            "cloudmusic.exe",
+            "C:\\cloudmusic.exe",
+        )];
+        let wm = MockWm::new(
+            vec![win("桌面歌词", 10, "cloudmusic.exe", "C:\\cloudmusic.exe")],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        do_hide(&mut controller, &mut config);
+
+        // 程序自我显示 → 升级压制为最小化，此后它可见但屏幕上看不见。
+        controller.wm.show(10);
+        assert_eq!(controller.on_external_show(10), ExternalShow::Rehidden);
+        controller.wm.show(10);
+        assert_eq!(controller.on_external_show(10), ExternalShow::KeptMinimized);
+
+        let outcome = controller.show();
+        assert_eq!(outcome.foreign, 0, "停在最小化不等于被外部恢复");
+        assert_eq!(outcome.shown, 1, "它仍该被恢复出来");
+    }
+
+    /// 隐藏时记下位置，恢复时照着摆回去——这是「切回来就像没离开过」的地基。
+    #[test]
+    fn a_window_is_put_back_where_it_was() {
+        let mut config = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+            0,
+        );
+        let original = Placement {
+            left: 100,
+            top: 50,
+            right: 900,
+            bottom: 650,
+        };
+        wm.set_placement(10, original);
+        let mut controller = HideController::new(wm, MockEffects::default());
+
+        do_hide(&mut controller, &mut config);
+        // 藏着的时候被别的东西挪走了。
+        controller.wm.set_placement(
+            10,
+            Placement {
+                left: 0,
+                top: 0,
+                right: 300,
+                bottom: 200,
+            },
+        );
+        controller.show();
+
+        assert_eq!(
+            controller.wm.placement(10),
+            Some(original),
+            "恢复时应摆回隐藏前的位置"
+        );
+    }
+
+    /// 取不到位置的窗口照常恢复显示，只是不动它的位置。
+    #[test]
+    fn a_window_without_a_recorded_placement_is_still_restored() {
+        let mut config = Config {
+            window_rules: vec![wrule("游戏", 10, "game.exe", "C:\\game.exe")],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![win_pid("游戏", 10, "game.exe", 500, "C:\\game.exe")],
+            0,
+        );
+        // 不登记位置：模拟 GetWindowPlacement 取不到的情形。
+        let mut controller = HideController::new(wm, MockEffects::default());
+
+        do_hide(&mut controller, &mut config);
+        controller.show();
+
+        assert!(controller.wm.is_visible(10), "位置取不到也得把窗口恢复出来");
+        assert_eq!(controller.wm.placement(10), None, "没记录就不该凭空摆一个");
+    }
+
+    /// 逆序恢复：先藏的（Z 序靠上的）后显示，这一组窗口的前后关系才回得去。
+    #[test]
+    fn windows_are_restored_bottom_up_to_rebuild_their_z_order() {
+        let mut config = Config {
+            window_rules: vec![
+                wrule("上", 10, "a.exe", "C:\\a.exe"),
+                wrule("中", 20, "b.exe", "C:\\b.exe"),
+                wrule("下", 30, "c.exe", "C:\\c.exe"),
+            ],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![
+                win_pid("上", 10, "a.exe", 500, "C:\\a.exe"),
+                win_pid("中", 20, "b.exe", 600, "C:\\b.exe"),
+                win_pid("下", 30, "c.exe", 700, "C:\\c.exe"),
+            ],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+
+        do_hide(&mut controller, &mut config);
+        controller.wm.moves.borrow_mut().clear();
+        controller.show();
+
+        let order: Vec<i64> = controller
+            .wm
+            .moves
+            .borrow()
+            .iter()
+            .filter_map(|m| m.split(':').nth(1)?.parse().ok())
+            .collect();
+        assert_eq!(order, vec![30, 20, 10], "自下而上逐个压上去");
+    }
+
+    /// reattach 是 detach 的逆操作：记录回到控制器，窗口保持隐藏。
+    /// 放掉被删工作区扣着的窗口时，得靠它把当前工作区的记录原样放回去。
+    #[test]
+    fn reattach_puts_records_back_without_showing_anything() {
+        let mut config = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        do_hide(&mut controller, &mut config);
+        let state = controller.detach();
+
+        controller.reattach(state);
+
+        assert!(controller.is_hidden(), "记录回来了");
+        assert!(!controller.wm.is_visible(10), "窗口必须仍然藏着");
+    }
+
+    /// 删掉一个工作区时，把它扣着的窗口放回来，而当前工作区的照旧藏着。
+    #[test]
+    fn releasing_one_deck_leaves_the_other_decks_windows_hidden() {
+        let wm = MockWm::new(
+            vec![
+                win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe"),
+                win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe"),
+            ],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+
+        // 被删的那个工作区藏了微信，随后被切走存进抽屉。
+        let mut doomed = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        do_hide(&mut controller, &mut doomed);
+        let orphan = controller.detach();
+
+        // 当前工作区藏了 Steam。
+        let mut current = Config {
+            window_rules: vec![wrule("Steam", 20, "steam.exe", "C:\\steam.exe")],
+            ..Default::default()
+        };
+        do_hide(&mut controller, &mut current);
+
+        // 放掉孤儿：挪开当前记录 → 恢复孤儿 → 把当前记录原样放回。
+        let mine = controller.detach();
+        controller.attach(orphan);
+        controller.reattach(mine);
+
+        assert!(controller.wm.is_visible(10), "被删工作区扣着的窗口应放回来");
+        assert!(!controller.wm.is_visible(20), "当前工作区的窗口照旧藏着");
+        assert!(controller.is_hidden(), "当前工作区的记录仍在控制器手上");
     }
 
     #[test]
@@ -1493,6 +1915,8 @@ mod tests {
         paths: RefCell<HashMap<u32, String>>,
         /// 各窗口当前形态，缺省为 [`Restore::Normal`]。
         shape: RefCell<HashMap<i64, Restore>>,
+        /// 各窗口普通形态的位置；没有记录即取不到位置。
+        placements: RefCell<HashMap<i64, Placement>>,
         /// 按调用顺序记下的 minimize / restore 动作。
         moves: RefCell<Vec<String>>,
     }
@@ -1509,6 +1933,7 @@ mod tests {
                 start_overrides: RefCell::new(HashMap::new()),
                 paths: RefCell::new(HashMap::new()),
                 shape: RefCell::new(HashMap::new()),
+                placements: RefCell::new(HashMap::new()),
                 moves: RefCell::new(Vec::new()),
             }
         }
@@ -1563,6 +1988,14 @@ mod tests {
             self.moves.borrow_mut().push(format!("min:{hwnd}"));
             self.shape.borrow_mut().insert(hwnd, Restore::Minimized);
         }
+        fn placement(&self, hwnd: i64) -> Option<Placement> {
+            self.placements.borrow().get(&hwnd).copied()
+        }
+
+        fn set_placement(&self, hwnd: i64, placement: Placement) {
+            self.placements.borrow_mut().insert(hwnd, placement);
+        }
+
         fn restore_mode(&self, hwnd: i64) -> Restore {
             self.shape
                 .borrow()
@@ -1736,7 +2169,8 @@ mod tests {
                 shown: 1,
                 stale: 0,
                 refound: 0,
-                skipped: 0
+                skipped: 0,
+                ..Default::default()
             }
         );
         assert!(!controller.is_hidden());
@@ -2108,7 +2542,8 @@ mod tests {
                 shown: 1,
                 stale: 0,
                 refound: 0,
-                skipped: 0
+                skipped: 0,
+                ..Default::default()
             }
         );
         assert!(!controller.is_hidden(), "恢复完成后应回到未隐藏状态");
@@ -2322,7 +2757,8 @@ mod tests {
                 shown: 1,
                 stale: 2,
                 refound: 0,
-                skipped: 0
+                skipped: 0,
+                ..Default::default()
             },
             "死句柄与被复用句柄都应跳过"
         );
@@ -2694,7 +3130,8 @@ mod tests {
                 shown: 0,
                 stale: 1,
                 refound: 1,
-                skipped: 0
+                skipped: 0,
+                ..Default::default()
             }
         );
         assert!(
@@ -2772,7 +3209,8 @@ mod tests {
                 shown: 1,
                 stale: 0,
                 refound: 0,
-                skipped: 1
+                skipped: 1,
+                ..Default::default()
             },
             "只有记事本被显示，Steam 计入 skipped"
         );

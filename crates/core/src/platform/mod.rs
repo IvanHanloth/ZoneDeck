@@ -28,6 +28,25 @@ impl Restore {
     }
 }
 
+/// 窗口的「普通形态」位置与大小，取自 `WINDOWPLACEMENT::rcNormalPosition`。
+///
+/// 记的是普通形态而非当前外框：最大化 / 最小化的窗口外框说明不了它还原后该多大。
+/// 坐标为工作区坐标，跨显示器与缩放变化下由系统自行夹回屏内。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Placement {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Placement {
+    /// 空矩形说明没取到有效位置，恢复时不该照着摆。
+    pub fn is_valid(&self) -> bool {
+        self.right > self.left && self.bottom > self.top
+    }
+}
+
 pub trait WindowManager {
     fn enumerate(&self) -> Vec<WindowInfo>;
     fn hide(&self, hwnd: i64);
@@ -60,6 +79,10 @@ pub trait WindowManager {
     fn window_title(&self, hwnd: i64) -> String;
     /// 进程创建时刻（Unix 毫秒），用于识别 PID 复用；查不到返回 0。
     fn process_start_time(&self, pid: u32) -> i64;
+    /// 窗口普通形态下的位置与大小；取不到时返回 `None`。
+    fn placement(&self, hwnd: i64) -> Option<Placement>;
+    /// 把窗口摆回记录的位置，不改变它的显示形态、也不激活它。
+    fn set_placement(&self, hwnd: i64, placement: Placement);
 }
 
 pub fn manager() -> impl WindowManager {

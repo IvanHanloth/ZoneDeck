@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  captureScope,
+    capturable,
   cascadeStyle,
   deckName,
   deckNameKey,
@@ -8,8 +8,6 @@ import {
   mouseEnabled,
   newDeckId,
   previewItems,
-  rulesOf,
-  scopeOf,
   scopeTargetOf,
 } from "./decks.js";
 
@@ -36,31 +34,6 @@ describe("deckName", () => {
   it("空名字回退到文案", () => {
     expect(deckName({ id: "default", name: "" }, t)).toBe("home.defaultDeck");
     expect(deckName({ id: "deck-1", name: "" }, t)).toBe("home.unnamed");
-  });
-});
-
-describe("rulesOf", () => {
-  const config = {
-    active_deck: "default",
-    window_rules: [{ title: "顶层窗口" }],
-    process_rules: [{ process: "顶层.exe" }],
-  };
-
-  it("启用中的工作区以顶层规则为准", () => {
-    const deck = { id: "default", window_rules: [{ title: "陈旧副本" }], process_rules: [] };
-    const r = rulesOf(config, deck);
-    expect(r.windows).toEqual([{ title: "顶层窗口" }]);
-    expect(r.processes).toEqual([{ process: "顶层.exe" }]);
-  });
-
-  it("未启用的工作区读自己的规则", () => {
-    const deck = { id: "other", window_rules: [{ title: "自己的" }], process_rules: [] };
-    expect(rulesOf(config, deck).windows).toEqual([{ title: "自己的" }]);
-  });
-
-  it("规则字段缺失时回落空表", () => {
-    expect(rulesOf(config, { id: "other" })).toEqual({ windows: [], processes: [] });
-    expect(rulesOf(null, null)).toEqual({ windows: [], processes: [] });
   });
 });
 
@@ -173,9 +146,48 @@ describe("mouseEnabled", () => {
   });
 });
 
-describe("工作区级配置的字段归属", () => {
+describe("capturable", () => {
+    const w = (over) => ({
+        title: "窗口",
+        hwnd: 1,
+        process: "app.exe",
+        visible: true,
+        ...over,
+    });
+
+    it("只收可见且有标题的窗口", () => {
+        const got = capturable([
+            w({hwnd: 1}),
+            w({hwnd: 2, visible: false}),
+            w({hwnd: 3, title: ""}),
+            w({hwnd: 4, title: "无标题窗口"}),
+        ]);
+        expect(got.map((x) => x.hwnd)).toEqual([1]);
+    });
+
+    it("跳过 ZoneDeck 自己的窗口", () => {
+        // 绑上核心等于自断热键。
+        const got = capturable([
+            w({hwnd: 1, process: "ZoneDeck.exe"}),
+            w({hwnd: 2, process: "config.exe"}),
+            w({hwnd: 3, process: "notepad.exe"}),
+        ]);
+        expect(got.map((x) => x.process)).toEqual(["notepad.exe"]);
+    });
+
+    it("按句柄去重", () => {
+        expect(capturable([w({hwnd: 7}), w({hwnd: 7})])).toHaveLength(1);
+    });
+
+    it("visible 缺省视为可见", () => {
+        const item = w({hwnd: 1});
+        delete item.visible;
+        expect(capturable([item])).toHaveLength(1);
+    });
+});
+
+describe("scopeTargetOf", () => {
   const config = {
-    active_deck: "default",
     hotkey: { hide_hotkey: "Ctrl+Q", close_hotkey: "Win+Esc" },
     setting: { freeze_after_hide: true, language: "en" },
   };
@@ -188,48 +200,5 @@ describe("工作区级配置的字段归属", () => {
   it("两边都没有的键不认领，不会误建字段", () => {
     expect(scopeTargetOf(config, "不存在的键")).toBeNull();
     expect(scopeTargetOf(null, "hide_hotkey")).toBeNull();
-  });
-
-  it("captureScope 只取 shape 列出的键", () => {
-    const shape = { hide_hotkey: "", freeze_after_hide: false };
-    expect(captureScope(config, shape)).toEqual({
-      hide_hotkey: "Ctrl+Q",
-      freeze_after_hide: true,
-    });
-  });
-
-  it("captureScope 跳过认领不到的键，而不是写进 undefined", () => {
-    const out = captureScope(config, { hide_hotkey: "", 野字段: 1 });
-    expect(Object.hasOwn(out, "野字段")).toBe(false);
-  });
-
-  it("通用设置不属于工作区级，不会被 captureScope 带走", () => {
-    // language 不在 shape 里，即便它确实存在于 setting 上。
-    expect(captureScope(config, { freeze_after_hide: false })).toEqual({
-      freeze_after_hide: true,
-    });
-  });
-});
-
-describe("scopeOf", () => {
-  const config = {
-    active_deck: "default",
-    hotkey: { hide_hotkey: "Ctrl+Q" },
-    setting: { freeze_after_hide: true },
-  };
-
-  it("启用中的工作区以顶层为准，忽略陈旧副本", () => {
-    const deck = { id: "default", scope: { hide_hotkey: "旧值", freeze_after_hide: false } };
-    expect(scopeOf(config, deck)).toEqual({ hide_hotkey: "Ctrl+Q", freeze_after_hide: true });
-  });
-
-  it("未启用的工作区读自己存下的那份", () => {
-    const deck = { id: "other", scope: { hide_hotkey: "Ctrl+2", freeze_after_hide: false } };
-    expect(scopeOf(config, deck)).toEqual({ hide_hotkey: "Ctrl+2", freeze_after_hide: false });
-  });
-
-  it("缺 scope 时回落空对象", () => {
-    expect(scopeOf(config, { id: "other" })).toEqual({});
-    expect(scopeOf(null, null)).toEqual({});
   });
 });

@@ -1,8 +1,13 @@
 // 工作区（Deck）的纯逻辑：命名回退、规则取用、预览排布与结构修复。
+
+import {NO_TITLE} from "./grouping.js";
 // 与 Svelte 状态无关的部分都放这里，便于单测；有状态的操作见 decks.svelte.js。
 
 /** 旧配置迁移出的默认工作区 id，与后端 `DEFAULT_DECK_ID` 一致。 */
 export const DEFAULT_DECK_ID = "default";
+
+/** ZoneDeck 自己的映像名：一键收录时必须跳过，绑上核心等于自断热键。 */
+const OWN_IMAGES = ["zonedeck.exe", "core.exe", "config.exe", "zonedeck-config.exe"];
 
 /** 线框预览最多画几个窗口。 */
 export const PREVIEW_MAX = 5;
@@ -19,23 +24,6 @@ export function deckNameKey(deck) {
 /** 工作区的显示名；`t` 为取文案的函数。 */
 export function deckName(deck, t) {
   return deck?.name || t(deckNameKey(deck));
-}
-
-/**
- * 工作区的规则。启用中的以顶层为准——顶层是它的权威副本，
- * 核心与既有编辑页读写的都是顶层。
- */
-export function rulesOf(config, deck) {
-  if (deck && config && deck.id === config.active_deck) {
-    return {
-      windows: config.window_rules ?? [],
-      processes: config.process_rules ?? [],
-    };
-  }
-  return {
-    windows: deck?.window_rules ?? [],
-    processes: deck?.process_rules ?? [],
-  };
 }
 
 /** 两类规则合并为预览条目；超出 `max` 的只记数量。 */
@@ -87,22 +75,17 @@ export function scopeTargetOf(config, key) {
 }
 
 /**
- * 工作区当前生效的配置。启用中的以顶层为准（顶层是它的权威副本），
- * 其余读各自存下的 scope。
+ * 一键收录的候选窗口：只留可见且有标题的，剔掉 ZoneDeck 自己与重复项。
+ * 与后端 `capturable_windows` 同一套取舍；白名单过滤在后端做。
  */
-export function scopeOf(config, deck) {
-  if (deck && config && deck.id === config.active_deck) {
-    return captureScope(config, deck.scope);
-  }
-  return deck?.scope ?? {};
-}
-
-/** 按 `shape` 的键从生效配置里取一份工作区级配置快照。 */
-export function captureScope(config, shape) {
-  const out = {};
-  for (const key of Object.keys(shape ?? {})) {
-    const target = scopeTargetOf(config, key);
-    if (target) out[key] = target[key];
-  }
-  return out;
+export function capturable(windows) {
+    const seen = new Set();
+    return windows.filter((w) => {
+        if (w.visible === false) return false;
+        if (!w.title || w.title === NO_TITLE) return false;
+        if (OWN_IMAGES.includes((w.process || "").toLowerCase())) return false;
+        if (seen.has(w.hwnd)) return false;
+        seen.add(w.hwnd);
+        return true;
+    });
 }

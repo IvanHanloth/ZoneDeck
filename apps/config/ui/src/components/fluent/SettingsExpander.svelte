@@ -1,4 +1,5 @@
 <script>
+    import OverrideBadge from "../OverrideBadge.svelte";
   // Win11 SettingsExpander：头部同 SettingsCard，展开区收纳依赖于本项的子设置。
   // 展开动画走 grid-template-rows 0fr→1fr，不必预先知道内容高度。
   import IconChevronDown from "~icons/lucide/chevron-down";
@@ -8,6 +9,8 @@
     icon: Icon = null,
     iconColor = "",
     label,
+      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
+      field = "",
     description = "",
     control,
     children,
@@ -29,8 +32,8 @@
 <div class="expander" class:open data-setting={label}>
   <div class="head" class:disabled>
     <!-- 整条头部都是展开热区（同 Win11），按钮铺满后垫在内容底下：
-         正文与箭头改为 pointer-events:none 把点击让给它，只有右侧控件浮在上面
-         保持可操作。 -->
+         正文与箭头改为 pointer-events:none 把点击让给它，只有右侧控件与标题上的
+         覆盖徽章浮在上面保持可操作。往正文里加可点元素时记得一并豁免。 -->
     <button
       class="hit"
       aria-expanded={open}
@@ -44,7 +47,10 @@
         </span>
       {/if}
       <div class="text">
-        <div class="label">{label}</div>
+          <div class="label">
+              {label}
+              <OverrideBadge {field}/>
+          </div>
         {#if description}<div class="desc">{description}</div>{/if}
       </div>
     </div>
@@ -106,6 +112,12 @@
     pointer-events: none;
   }
 
+  /* 覆盖徽章是可点的（点它即改回全局配置），得从穿透里豁免出来，
+     否则点击会被底下铺满的展开热区吃掉。 */
+  .main :global(.badge) {
+      pointer-events: auto;
+  }
+
   .main {
     display: flex;
     align-items: center;
@@ -123,6 +135,9 @@
     min-width: 0;
   }
   .label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     line-height: 20px;
   }
   .desc {

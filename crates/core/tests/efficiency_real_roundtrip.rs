@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
 use zonedeck_common::{Setting, WindowInfo};
 use zonedeck_core::effects::WinEffects;
 use zonedeck_core::hide::{HideController, Target};
-use zonedeck_core::platform::{Restore, WindowManager};
+use zonedeck_core::platform::{Placement, Restore, WindowManager};
 use zonedeck_core::stats::PowerStatsStore;
 
 /// 一个时点上进程的能效状态。
@@ -120,6 +120,12 @@ impl WindowManager for OneWindow {
     fn process_start_time(&self, pid: u32) -> i64 {
         zonedeck_core::platform::win32::WindowsWindowManager.process_start_time(pid)
     }
+    /// 本用例只验证能效开关，不碰窗口位置。
+    fn placement(&self, _hwnd: i64) -> Option<Placement> {
+        None
+    }
+
+    fn set_placement(&self, _hwnd: i64, _placement: Placement) {}
 }
 
 /// 走一遍隐藏 → 恢复，返回基线 / 隐藏后 / 恢复后三个时点的状态。

@@ -36,8 +36,10 @@ impl AgentState {
                     self.config = config;
                     if let Some(id) = switched_to {
                         self.restore_deck(&id);
-                        self.persist_recovery();
                     }
+                    // 删掉的工作区不能把窗口一直扣着。
+                    self.release_orphan_decks();
+                    self.persist_recovery();
                     i18n::set_from_pref(&self.config.setting.language);
                     logging::set_level(logging::Level::from_config(&self.config.setting.log_level));
                     self.sync_monitoring(hwnd);
@@ -227,7 +229,10 @@ fn release_config_windows(state: &mut AgentState, exe: &Path) {
     pids.sort_unstable();
     pids.dedup();
 
-    let released = state.controller.release_pids(&pids);
+    let mut released = state.controller.release_pids(&pids);
+    // 抽屉里也可能扣着配置窗口：切走工作区时，那一份记录跟着工作区一起被收起来了。
+    // 不扫这一遍的话，配置窗口会一直藏着（甚至冻着），托盘里的「设置」就成了死路。
+    released += release_config_from_stashes(state, &pids);
     if released > 0 {
         logging::debug(&format!(
             "配置窗口此前被 ZoneDeck 隐藏，已先释放 {released} 个窗口再拉起设置"
@@ -235,6 +240,28 @@ fn release_config_windows(state: &mut AgentState, exe: &Path) {
         state.persist_recovery();
         state.sync_tray();
     }
+}
+
+/// 从各工作区收起来的记录里放掉配置窗口，其余记录原样留在抽屉里。
+///
+/// 借控制器执行：先把当前记录挪开，逐份装上、放掉、再收回抽屉，最后复位。
+fn release_config_from_stashes(state: &mut AgentState, pids: &[u32]) -> usize {
+    if pids.is_empty() || state.deck_stash.is_empty() {
+        return 0;
+    }
+    let ids: Vec<String> = state.deck_stash.keys().cloned().collect();
+    let current = state.controller.detach();
+    let mut released = 0;
+    for id in ids {
+        let Some(dormant) = state.deck_stash.remove(&id) else {
+            continue;
+        };
+        state.controller.reattach(dormant);
+        released += state.controller.release_pids(pids);
+        state.deck_stash.insert(id, state.controller.detach());
+    }
+    state.controller.reattach(current);
+    released
 }
 
 /// 定位同目录下的配置程序：生产名 config.exe，开发名 zonedeck-config.exe。

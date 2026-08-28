@@ -11,6 +11,7 @@
   import MousePicker from "./MousePicker.svelte";
   import IconRepeat from "~icons/lucide/repeat";
   import IconLayers from "~icons/lucide/layers";
+  import IconCrosshair from "~icons/lucide/crosshair";
   import IconEyeOff from "~icons/lucide/eye-off";
   import IconEye from "~icons/lucide/eye";
   import IconAppWindow from "~icons/lucide/app-window";
@@ -31,7 +32,12 @@
   } from "../lib/sanitize.js";
   import { app, resumeMonitoring, suspendMonitoring } from "../lib/state.svelte.js";
 
-  const s = $derived(app.config.setting);
+  // 默认值为空时编辑当前生效的配置；「默认配置」页会传入 config.default_scope，
+  // 那是个把热键与设置摊平在一起的对象，同一套控件因而能直接复用。
+  let {setting = null, hotkey = null} = $props();
+
+  const s = $derived(setting ?? app.config.setting);
+  const hk = $derived(hotkey ?? app.config.hotkey);
 
   // 数字输入框清空或越界时失焦归位。
   function fixMultiClickMs() {
@@ -74,59 +80,51 @@
 >
   <SettingsGroup title={t("hotkeys.keyboardCard")}>
     <HotkeyRecorder
+            bind:hook={hk.hide_hook}
       icon={IconRepeat}
       label={t("hotkeys.hideShow")}
-      bind:value={app.config.hotkey.hide_hotkey}
-      bind:hook={app.config.hotkey.hide_hook}
-      bind:intercept={app.config.hotkey.hide_intercept}
+            bind:intercept={hk.hide_intercept}
+            bind:value={hk.hide_hotkey}
+            field="hide_hotkey"
     />
     <HotkeyRecorder
+            bind:hook={hk.hide_only_hook}
       icon={IconEyeOff}
       label={t("hotkeys.hideOnly")}
-      bind:value={app.config.hotkey.hide_only_hotkey}
-      bind:hook={app.config.hotkey.hide_only_hook}
-      bind:intercept={app.config.hotkey.hide_only_intercept}
+            bind:intercept={hk.hide_only_intercept}
+            bind:value={hk.hide_only_hotkey}
+            field="hide_only_hotkey"
     />
     <HotkeyRecorder
+            bind:hook={hk.show_only_hook}
       icon={IconEye}
       label={t("hotkeys.showOnly")}
-      bind:value={app.config.hotkey.show_only_hotkey}
-      bind:hook={app.config.hotkey.show_only_hook}
-      bind:intercept={app.config.hotkey.show_only_intercept}
+            bind:intercept={hk.show_only_intercept}
+            bind:value={hk.show_only_hotkey}
+            field="show_only_hotkey"
     />
     <HotkeyRecorder
+            bind:hook={hk.hide_foreground_hook}
       icon={IconAppWindow}
       label={t("hotkeys.hideForeground")}
-      bind:value={app.config.hotkey.hide_foreground_hotkey}
-      bind:hook={app.config.hotkey.hide_foreground_hook}
-      bind:intercept={app.config.hotkey.hide_foreground_intercept}
+            bind:intercept={hk.hide_foreground_intercept}
+            bind:value={hk.hide_foreground_hotkey}
+            field="hide_foreground_hotkey"
     />
-    <HotkeyRecorder
-      icon={IconPower}
-      label={t("hotkeys.closeApp")}
-      bind:value={app.config.hotkey.close_hotkey}
-      bind:hook={app.config.hotkey.close_hook}
-      bind:intercept={app.config.hotkey.close_intercept}
-    />
-  </SettingsGroup>
-
-  <SettingsGroup title={t("hotkeys.deckCard")}>
-    <HotkeyRecorder
-      icon={IconLayers}
-      label={t("hotkeys.deckCycle")}
-      bind:value={app.config.hotkey.deck_cycle_hotkey}
-      bind:hook={app.config.hotkey.deck_cycle_hook}
-      bind:intercept={app.config.hotkey.deck_cycle_intercept}
-    />
-    <p class="hint">{t("hotkeys.deckCycleDesc")}</p>
   </SettingsGroup>
 
   <SettingsGroup title={t("hotkeys.mouseCard")}>
     <div class="surface pad"><MousePicker mouse={s.mouse} /></div>
-    <SettingsCard icon={IconUndo} label={t("hotkeys.clickRestore")} description={t("hotkeys.clickRestoreDesc")}>
+      <SettingsCard
+              description={t("hotkeys.clickRestoreDesc")}
+              field="mouse"
+              icon={IconUndo}
+              label={t("hotkeys.clickRestore")}
+      >
       {#snippet control()}<ToggleSwitch bind:checked={s.mouse.allow_click_restore} />{/snippet}
     </SettingsCard>
     <SettingsCard
+            field="mouse"
       icon={IconTimer}
       label={t("hotkeys.multiClickWindow")}
       description={t("hotkeys.multiClickWindowDesc")}
@@ -149,10 +147,16 @@
 
   <SettingsGroup title={t("hotkeys.cornerCard")}>
     <div class="surface pad"><CornerPicker setting={s} /></div>
-    <SettingsCard icon={IconZap} label={t("hotkeys.fastOnly")} description={t("hotkeys.fastOnlyDesc")}>
+      <SettingsCard
+              description={t("hotkeys.fastOnlyDesc")}
+              field="corner_fast_only"
+              icon={IconZap}
+              label={t("hotkeys.fastOnly")}
+      >
       {#snippet control()}<ToggleSwitch bind:checked={s.corner_fast_only} />{/snippet}
     </SettingsCard>
     <SettingsCard
+            field="allow_move_restore"
       icon={IconCornerUpLeft}
       label={t("hotkeys.cornerRestore")}
       description={t("hotkeys.cornerRestoreDesc")}
@@ -163,6 +167,7 @@
 
   <SettingsGroup title={t("hotkeys.idleCard")}>
     <SettingsExpander
+            field="auto_hide_enabled"
       bind:open={idleOpen}
       autoExpand={s.auto_hide_enabled}
       icon={IconHourglass}
@@ -172,6 +177,7 @@
       {#snippet control()}<ToggleSwitch bind:checked={s.auto_hide_enabled} />{/snippet}
 
       <SettingsCard
+              field="auto_hide_time"
         variant="sub"
         icon={IconClock}
         label={t("hotkeys.idleTime")}

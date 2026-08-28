@@ -4,7 +4,6 @@
   import SettingsExpander from "./fluent/SettingsExpander.svelte";
   import ToggleSwitch from "./fluent/ToggleSwitch.svelte";
   import ComboBox from "./fluent/ComboBox.svelte";
-  import PowerStatsCard from "./PowerStatsCard.svelte";
   import IconCrosshair from "~icons/lucide/crosshair";
   import IconSnowflake from "~icons/lucide/snowflake";
   import IconZap from "~icons/lucide/zap";
@@ -16,7 +15,11 @@
   import { openExternal } from "../lib/verhub.js";
   import { t } from "../lib/i18n.svelte.js";
 
-  const s = $derived(app.config.setting);
+  // 默认值为空时编辑当前生效的配置；「默认配置」页会传入 config.default_scope，
+  // 那是个把热键与设置摊平在一起的对象，同一套控件因而能直接复用。
+  let {setting = null} = $props();
+
+  const s = $derived(setting ?? app.config.setting);
 
   const SCOPES = [
     { value: "self", label: "power.scopeSelf" },
@@ -61,6 +64,7 @@
 
 <SettingsGroup title={t("power.efficiencyCard")}>
   <SettingsCard
+          field="efficiency_after_hide"
     icon={IconLeaf}
     label={t("power.efficiencyAfterHide")}
     description={t("power.efficiencyAfterHideDesc")}
@@ -71,6 +75,7 @@
 
 <SettingsGroup title={t("power.scopeCard")}>
   <SettingsExpander
+          field="power_scope"
     bind:open={scopeExpanded}
     icon={IconCrosshair}
     label={t("power.scope")}
@@ -78,6 +83,7 @@
     description={t("power.scopeDesc")}
   >
     <SettingsCard
+            field="power_scope"
       variant="sub"
       icon={IconSnowflake}
       label={t("power.scopeFreeze")}
@@ -96,6 +102,7 @@
     </SettingsCard>
 
     <SettingsCard
+            field="efficiency_scope"
       variant="sub"
       icon={IconLeaf}
       label={t("power.scopeEfficiency")}
@@ -117,6 +124,7 @@
 
 <SettingsGroup title={t("power.freezeCard")}>
   <SettingsExpander
+          field="freeze_after_hide"
     bind:open={expanded}
     autoExpand={s.freeze_after_hide}
     icon={IconSnowflake}
@@ -126,6 +134,7 @@
     {#snippet control()}<ToggleSwitch bind:checked={s.freeze_after_hide} />{/snippet}
 
     <SettingsCard
+            field="enhanced_freeze"
       variant="sub"
       icon={IconZap}
       label={t("power.enhancedFreeze")}
@@ -180,6 +189,7 @@
 
 <SettingsGroup title={t("power.memoryCard")}>
   <SettingsCard
+          field="trim_memory_after_freeze"
     icon={IconMemoryStick}
     label={t("power.trimMemory")}
     disabled={freezeOff}
@@ -195,7 +205,6 @@
   </SettingsCard>
 </SettingsGroup>
 
-<PowerStatsCard />
 
 <style>
   /* 未检测到时用警告色，一眼能看出增强冻结还差这一步 */

@@ -26,10 +26,12 @@ fn run_tray_action(state: &mut AgentState, hwnd: HWND, action: &str) {
     match action {
         TRAY_ACTION_TOGGLE => state.apply_toggle(Trigger::TrayClick),
         TRAY_ACTION_MENU => {
+            let decks = state.deck_menu_entries();
             show_tray_menu(
                 hwnd,
                 state.controller.is_hidden(),
                 state.config.setting.auto_hide_enabled,
+                &decks,
             );
             // 排干菜单模态期间积压的 IPC 命令。
             unsafe {
