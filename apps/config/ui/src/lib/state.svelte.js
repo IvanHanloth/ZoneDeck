@@ -2,7 +2,12 @@
 
 import { invoke } from "./ipc.js";
 import { lang, setLangPref, t } from "./i18n.svelte.js";
-import { iconPathsToFetch } from "./grouping.js";
+import {
+  addProcessRules,
+  addWindowRules,
+  hasProcessIdentity,
+  iconPathsToFetch,
+} from "./grouping.js";
 import { sanitizeConfig } from "./sanitize.js";
 import { createAutosave } from "./autosave.js";
 import { createBreadthGuard } from "./regexcheck.js";
@@ -143,6 +148,59 @@ export async function openProgramDir() {
     await invoke("open_program_dir");
   } catch (err) {
     toast(t("state.openDirFailed", { err }), true);
+  }
+}
+
+/**
+ * 窗口拾取：让用户在屏幕上指一个窗口，把它加进当前工作区的规则。
+ *
+ * `kind` 为 `"window"` 时绑这一个窗口，为 `"process"` 时绑它所属的进程——
+ * 同一次拾取，落到哪张表由调用方决定。取消或已绑过时不改动配置。
+ */
+export async function captureIntoRules(kind = "window") {
+  let picked = null;
+  try {
+    picked = await invoke("pick_window");
+  } catch (err) {
+    toast(t("state.pickFailed", { err }), true);
+    return false;
+  }
+  if (!picked || !app.config) return false;
+
+  const name = picked.title || picked.process || "";
+  if (kind === "process") {
+    if (!hasProcessIdentity(picked)) {
+      toast(t("state.pickNoProcess", { title: name }), true);
+      return false;
+    }
+    const before = app.config.process_rules.length;
+    app.config.process_rules = addProcessRules(app.config.process_rules, [picked]);
+    return reportCapture("process", app.config.process_rules.length > before, picked.process || name);
+  }
+
+  const before = app.config.window_rules.length;
+  app.config.window_rules = addWindowRules(app.config.window_rules, [picked]);
+  return reportCapture("window", app.config.window_rules.length > before, name);
+}
+
+/** 拾取结果的统一提示；顺带把新绑目标的图标取回来。 */
+function reportCapture(kind, added, name) {
+  const key = added
+    ? kind === "process"
+      ? "state.pickAddedProcess"
+      : "state.pickAdded"
+    : "state.pickDuplicate";
+  toast(t(key, { title: name }), !added);
+  refreshWindows().catch(() => {});
+  return added;
+}
+
+/** 打开调试用的窗口检查器；它自带交互，这里只等它结束。 */
+export async function openInspector() {
+  try {
+    await invoke("inspect_window");
+  } catch (err) {
+    toast(t("state.pickFailed", { err }), true);
   }
 }
 

@@ -51,6 +51,7 @@ export default {
 
   "common.close": "關閉",
   "common.cancel": "取消",
+  "common.capture": "擷取",
   "common.record": "錄製",
   "common.clear": "清除",
   "common.open": "開啟",
@@ -125,6 +126,7 @@ export default {
   "windowRules.add": "新增視窗",
   "windowRules.addRegexTitle": "新增標題正規表示式規則",
   "windowRules.regex": "正規表示式",
+  "windowRules.pickTitle": "在螢幕上指一個視窗來綁定（左鍵選定，ESC 或右鍵取消）",
   "windowRules.removeTitle": "移除選取的規則",
   "windowRules.remove": "移除",
   "windowRules.selectRule": "選取這條規則",
@@ -139,6 +141,7 @@ export default {
   "processRules.addTitle": "將左側選取視窗所屬的程序加入",
   "processRules.add": "新增程序",
   "processRules.addRegexTitle": "新增程序正規表示式規則",
+  "processRules.pickTitle": "在螢幕上指一個視窗，綁定它所屬的行程",
   "processRules.nameRegexTag": "檔名正規表示式",
   "processRules.pathRegexTag": "路徑正規表示式",
   "processRules.nameRegexPlaceholder": "檔名正規表示式，例如 .*LINE\\.exe",
@@ -433,6 +436,9 @@ export default {
   "options.analyticsDesc": "參與匿名使用者體驗計畫，在使用中讓 ZoneDeck 變得更好。所有資料均為匿名非隱私採集，您可隨時退出此統計",
 
   "options.toolsCard": "工具",
+  "options.inspector": "視窗檢查器",
+  "options.inspectorDesc": "排查用：指向任意視窗即可看到它的控制代碼、類名、樣式、行程、所在螢幕等全部屬性。左鍵鎖定，按 C 複製全部資訊以便隨意見回饋提交，ESC 離開。",
+  "options.inspectorRunning": "執行中…",
   "options.restoreTool": "視窗復原工具",
   "options.restoreToolDesc":
     "找回被誤隱藏、無法透過快速鍵復原的視窗：列出所有視窗，勾選後復原顯示。",
@@ -562,6 +568,11 @@ export default {
   "state.openDirFailed": "開啟程式資料夾失敗：{err}",
   "state.partialLoadFailed": "部分資料載入失敗：{reason}",
   "state.deckSwitchedByCore": "工作區已在核心側切換，設定已重新載入",
+  "state.pickAdded": "已綁定視窗「{title}」",
+  "state.pickAddedProcess": "已綁定行程「{title}」",
+  "state.pickDuplicate": "「{title}」已在綁定清單中",
+  "state.pickNoProcess": "「{title}」查不到所屬程式（多為反作弊保護），改用視窗綁定即可",
+  "state.pickFailed": "視窗拾取失敗：{err}",
   "state.saveFailed": "儲存設定失敗，您的變更可能沒有寫入磁碟。",
   "state.configFallback": "設定檔解析失敗，已恢復預設設定；原檔案的備份情況見詳細資訊。",
   "state.configSchemaNewer":

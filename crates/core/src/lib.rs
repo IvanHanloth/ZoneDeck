@@ -22,6 +22,7 @@ pub mod media;
 pub mod modifiers;
 pub mod monitor;
 pub mod mouse_hook;
+pub mod picker;
 pub mod platform;
 pub mod recovery;
 pub mod shell;

@@ -51,6 +51,7 @@ export default {
 
   "common.close": "Close",
   "common.cancel": "Cancel",
+  "common.capture": "Capture",
   "common.record": "Record",
   "common.clear": "Clear",
   "common.open": "Open",
@@ -126,6 +127,7 @@ export default {
   "windowRules.add": "Add window",
   "windowRules.addRegexTitle": "Add a title regex rule",
   "windowRules.regex": "Regex",
+  "windowRules.pickTitle": "Point at a window on screen to bind it (left-click to select, ESC or right-click to cancel)",
   "windowRules.removeTitle": "Remove selected rules",
   "windowRules.remove": "Remove",
   "windowRules.selectRule": "Select this rule",
@@ -140,6 +142,7 @@ export default {
   "processRules.addTitle": "Add the processes owning the windows selected on the left",
   "processRules.add": "Add process",
   "processRules.addRegexTitle": "Add a process regex rule",
+  "processRules.pickTitle": "Point at a window on screen to bind the process that owns it",
   "processRules.nameRegexTag": "File name regex",
   "processRules.pathRegexTag": "Path regex",
   "processRules.nameRegexPlaceholder": "File name regex, e.g. .*WeChat\\.exe",
@@ -451,6 +454,9 @@ export default {
   "options.analyticsDesc": "Join the anonymous user experience programme and help make ZoneDeck better as you use it. Everything collected is anonymous and free of private data, and you can opt out of it at any time",
 
   "options.toolsCard": "Tools",
+  "options.inspector": "Window inspector",
+  "options.inspectorDesc": "For troubleshooting: point at any window to see its handle, class, styles, process, monitor and every other property. Left-click locks, C copies everything for a bug report, ESC exits.",
+  "options.inspectorRunning": "Running…",
   "options.restoreTool": "Window recovery tool",
   "options.restoreToolDesc":
     "Recover windows that were hidden by mistake and cannot be restored with a hotkey: list every window, then select and restore them.",
@@ -583,6 +589,11 @@ export default {
   "state.openDirFailed": "Could not open the program folder: {err}",
   "state.partialLoadFailed": "Some data failed to load: {reason}",
   "state.deckSwitchedByCore": "The workspace was switched by the core; configuration reloaded",
+  "state.pickAdded": "Bound the window “{title}”",
+  "state.pickAddedProcess": "Bound the process “{title}”",
+  "state.pickDuplicate": "“{title}” is already in the binding list",
+  "state.pickNoProcess": "The program behind “{title}” could not be identified (usually anti-cheat protection) — bind the window instead",
+  "state.pickFailed": "Window picking failed: {err}",
   "state.saveFailed": "Could not save the configuration — your changes may not have been written to disk.",
   "state.configFallback": "The configuration file failed to parse; default settings have been restored. See the details for what happened to the original file.",
   "state.configSchemaNewer":

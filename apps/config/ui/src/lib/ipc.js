@@ -333,6 +333,12 @@ function mockInvoke(cmd, args) {
           return null;
         }
       });
+    // 浏览器预览没法真的去屏幕上指窗口，回一个固定的假窗口演示流程。
+    case "pick_window":
+      return structuredClone(mockWindows[3]);
+    // 检查器是纯 Win32 交互，预览环境里空转。
+    case "inspect_window":
+      return null;
     case "startup_action":
       return null;
     // 浏览器预览没有 DWM，一律走不透明底色。

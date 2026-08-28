@@ -146,6 +146,75 @@ async fn list_windows() -> Vec<WindowInfo> {
     .await
 }
 
+/// 窗口拾取：用户在屏幕上指一个窗口，返回它的完整信息；取消时返回 `None`。
+///
+/// 拾取过程自带消息循环并占住整条线程，故走 `blocking`。配置窗口先收起来——
+/// 挡在前面就没法去指别的窗口了——拾取结束再弹回来。返回的是枚举列表里的那一条，
+/// 字段与「现有窗口」列表完全一致，建规则的路径照常共用。
+#[tauri::command]
+async fn pick_window(app: AppHandle) -> Option<WindowInfo> {
+    let window = app.get_webview_window("main");
+    if let Some(w) = &window {
+        let _ = w.minimize();
+    }
+    let picked = pick_window_blocking().await;
+    if let Some(w) = &window {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    picked
+}
+
+/// 调试用的窗口检查器：信息铺开显示，点击锁定，按 C 复制，ESC 退出。
+/// 全程不返回选中结果，纯粹给开发与反馈取数据用。
+#[tauri::command]
+async fn inspect_window(app: AppHandle) -> Result<(), String> {
+    let window = app.get_webview_window("main");
+    if let Some(w) = &window {
+        let _ = w.minimize();
+    }
+    blocking(|| {
+        zonedeck_core::picker::pick_window(zonedeck_core::picker::PickMode::Inspect);
+    })
+    .await;
+    if let Some(w) = &window {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    Ok(())
+}
+
+async fn pick_window_blocking() -> Option<WindowInfo> {
+    blocking(|| {
+        use zonedeck_core::platform::WindowManager;
+        let hwnd = zonedeck_core::picker::pick_window(zonedeck_core::picker::PickMode::Bind)?;
+        let mgr = zonedeck_core::platform::manager();
+        // 拾取到的窗口可能没被枚举收录（无标题、后台等），那就现场补一条。
+        mgr.enumerate()
+            .into_iter()
+            .find(|w| w.hwnd == hwnd)
+            .or_else(|| {
+                let pid = mgr.window_pid(hwnd);
+                Some(WindowInfo::new(
+                    mgr.window_title(hwnd),
+                    hwnd,
+                    file_name_of(&mgr.process_path(pid)),
+                    pid,
+                    mgr.process_path(pid),
+                ))
+            })
+    })
+    .await
+}
+
+/// 路径的文件名部分，即映像名；路径为空时返回空串。
+fn file_name_of(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// 批量提取可执行文件图标，返回 `路径 → PNG data URI`。
 /// 没有图标或文件不存在的路径不出现在结果里。
 #[tauri::command]
@@ -903,7 +972,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            inspect_window,
             load_config,
+            pick_window,
             save_config,
             list_windows,
             window_icons,

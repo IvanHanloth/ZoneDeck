@@ -3,6 +3,7 @@
   import IconPlus from "~icons/lucide/plus";
   import IconTrash from "~icons/lucide/trash-2";
   import IconRegex from "~icons/lucide/regex";
+  import IconCrosshair from "~icons/lucide/crosshair";
   import IconAppWindow from "~icons/lucide/app-window";
   import ScopeSelect from "./ScopeSelect.svelte";
   import CheckBox from "./fluent/CheckBox.svelte";
@@ -10,7 +11,7 @@
   import { t } from "../lib/i18n.svelte.js";
   import { app } from "../lib/state.svelte.js";
 
-  let { rules = $bindable([]), onadd, onaddregex } = $props();
+  let { rules = $bindable([]), onadd, onaddregex, onpick, picking = false } = $props();
   let selected = $state([]);
 
   // 行内的正则输入框、范围下拉自己处理点击，不参与选中
@@ -53,6 +54,17 @@
       <button class="mini primary" title={t("windowRules.addTitle")} onclick={() => onadd?.()}>
         <IconPlus width="14" height="14" /> {t("windowRules.add")}
       </button>
+      {#if onpick}
+        <button
+          class="mini"
+          class:active={picking}
+          disabled={picking}
+          title={t("windowRules.pickTitle")}
+          onclick={() => onpick?.()}
+        >
+          <IconCrosshair width="14" height="14" /> {t("common.capture")}
+        </button>
+      {/if}
       <button class="mini" title={t("windowRules.addRegexTitle")} onclick={() => onaddregex?.()}>
         <IconRegex width="14" height="14" /> {t("windowRules.regex")}
       </button>

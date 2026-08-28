@@ -1,6 +1,7 @@
 <script>
   import SettingsGroup from "./fluent/SettingsGroup.svelte";
   import SettingsCard from "./fluent/SettingsCard.svelte";
+  import IconCrosshair from "~icons/lucide/crosshair";
   import SettingsExpander from "./fluent/SettingsExpander.svelte";
   import TrayPanel from "./TrayPanel.svelte";
   import ToggleSwitch from "./fluent/ToggleSwitch.svelte";
@@ -15,6 +16,7 @@
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
   import {
     app,
+    openInspector,
     openRestoreTool,
     restartCore,
     setAnalyticsConsent,
@@ -77,6 +79,18 @@
 
   // 「以管理员身份自启」需先开启开机自启。
   const autostartOff = $derived(!app.autostart);
+
+  /** 检查器运行期间按钮置灰，避免叠开第二个覆盖层。 */
+  let inspecting = $state(false);
+
+  async function runInspector() {
+    inspecting = true;
+    try {
+      await openInspector();
+    } finally {
+      inspecting = false;
+    }
+  }
 </script>
 
 <SettingsGroup title={t("options.startupCard")}>
@@ -192,6 +206,17 @@
   <SettingsCard icon={IconLifeBuoy} label={t("options.restoreTool")} description={t("options.restoreToolDesc")}>
     {#snippet control()}
       <button class="btn" onclick={openRestoreTool}>{t("common.open")}</button>
+    {/snippet}
+  </SettingsCard>
+  <SettingsCard
+    icon={IconCrosshair}
+    label={t("options.inspector")}
+    description={t("options.inspectorDesc")}
+  >
+    {#snippet control()}
+      <button class="btn" disabled={inspecting} onclick={runInspector}>
+        {t(inspecting ? "options.inspectorRunning" : "common.open")}
+      </button>
     {/snippet}
   </SettingsCard>
 </SettingsGroup>

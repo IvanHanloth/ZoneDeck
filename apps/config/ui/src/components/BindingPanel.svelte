@@ -11,9 +11,21 @@
     newProcessRegexRule,
     newWindowRegexRule,
   } from "../lib/grouping.js";
-  import { app, refreshWindows, toast } from "../lib/state.svelte.js";
+  import { app, captureIntoRules, refreshWindows, toast } from "../lib/state.svelte.js";
 
   let selectedAvail = $state([]);
+  /** 拾取进行中：期间按钮禁用，避免叠开第二个高亮层。 */
+  let picking = $state(false);
+
+  /** 在屏幕上指一个窗口，按 kind 落到窗口规则或进程规则。 */
+  async function capture(kind) {
+    picking = true;
+    try {
+      await captureIntoRules(kind);
+    } finally {
+      picking = false;
+    }
+  }
 
   const shownAvailable = $derived(
     applyListFilters(app.available, {
@@ -88,11 +100,15 @@
         bind:rules={app.config.window_rules}
         onadd={addWindows}
         onaddregex={addWindowRegex}
+        onpick={() => capture("window")}
+        {picking}
       />
       <ProcessRuleList
         bind:rules={app.config.process_rules}
         onadd={addProcesses}
         onaddregex={addProcessRegex}
+        onpick={() => capture("process")}
+        {picking}
       />
     </div>
   </div>

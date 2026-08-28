@@ -9,6 +9,7 @@ set -e
 
 root=$(git rev-parse --show-toplevel)
 
+cargo fmt --all
 if command -v pwsh >/dev/null 2>&1; then
   shell=pwsh
 elif command -v powershell >/dev/null 2>&1; then
@@ -17,5 +18,4 @@ else
   echo "pre-commit：未找到 PowerShell，跳过 i18n 检查" >&2
   exit 0
 fi
-
 "$shell" -NoProfile -File "$root/scripts/i18n-check.ps1" -Staged
