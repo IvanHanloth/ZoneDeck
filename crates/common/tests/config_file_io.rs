@@ -19,6 +19,8 @@ fn save_then_load_round_trips_through_a_real_file() {
         )));
     cfg.process_rules
         .push(ProcessRule::from_regex(r".*\\game\.exe$"));
+    // 顶层规则改动后须归一，把规则镜像进当前工作区；加载时同样会归一。
+    cfg.normalize();
 
     cfg.save(&path).unwrap();
     assert!(path.exists());

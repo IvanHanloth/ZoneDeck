@@ -3,6 +3,7 @@
   import TitleBar from "./components/TitleBar.svelte";
   import NavView from "./components/NavView.svelte";
   import ResizeHandles from "./components/ResizeHandles.svelte";
+  import HomePanel from "./components/HomePanel.svelte";
   import BindingPanel from "./components/BindingPanel.svelte";
   import WhitelistPanel from "./components/WhitelistPanel.svelte";
   import HotkeysPanel from "./components/HotkeysPanel.svelte";
@@ -41,8 +42,8 @@
   import { resolve, setLangPref, t } from "./lib/i18n.svelte.js";
   import { applyTheme, loadPreference } from "./lib/theme.js";
 
-  // 双栏页要撑满可用高度，其余页按内容自然增高后滚动。
-  const FILL_TABS = ["binding", "whitelist"];
+  // 双栏页与工作区首页要撑满可用高度，其余页按内容自然增高后滚动。
+  const FILL_TABS = ["home", "binding", "whitelist"];
 
   const pageTitle = $derived(t(navItem(app.tab).labelKey));
   const PageIcon = $derived(navItem(app.tab).icon);
@@ -166,6 +167,8 @@
           <div class="page-inner">
             {#if !app.config}
               <p class="hint loading">{t("app.loadingConfig")}</p>
+            {:else if app.tab === "home"}
+              <HomePanel />
             {:else if app.tab === "binding"}
               <BindingPanel />
             {:else if app.tab === "whitelist"}

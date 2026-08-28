@@ -39,9 +39,12 @@ use zonedeck_common::{APP_NAME, ARG_ABOUT, ARG_RESTORE, Config, IgnoreMode, Sett
 use crate::effects::WinEffects;
 use crate::effects_worker::{AsyncEffects, EffectsWorker};
 use crate::float_window::{FLOAT_MENU, FLOAT_TOGGLE, FloatWindow, WM_APP_FLOAT};
+use std::collections::HashMap;
+
 use crate::hide::{
-    ExternalShow, HideController, HidePlan, Target, dormant_pids, expand_descendants,
-    expand_same_image, filter_freeze_whitelist, foreground_target, resolve_targets,
+    DormantState, ExternalShow, HideController, HidePlan, ShowOutcome, Target, dormant_pids,
+    expand_descendants, expand_same_image, filter_freeze_whitelist, foreground_target,
+    resolve_targets,
 };
 use crate::hotkey::{MOD_NOREPEAT, ParsedHotkey, is_disabled, parse_hotkey};
 use crate::i18n::{self, Msg};
@@ -61,6 +64,11 @@ const HK_CLOSE: i32 = 2;
 const HK_HIDE_ONLY: i32 = 3;
 const HK_SHOW_ONLY: i32 = 4;
 const HK_HIDE_FOREGROUND: i32 = 5;
+/// 循环切换到下一个工作区。
+const HK_DECK_CYCLE: i32 = 6;
+/// 工作区直达热键的 ID 起点：第 i 个工作区占 `HK_DECK_BASE + i`。
+/// 与上面几个固定 ID 拉开距离，便于从 ID 反推是哪个工作区。
+const HK_DECK_BASE: i32 = 100;
 
 const WM_APP_IPC: u32 = WM_APP + 1;
 /// 托盘图标的回调消息；`lparam` 携带鼠标消息，集成测试据此模拟点击。
@@ -104,6 +112,8 @@ enum Trigger {
     Ipc,
     /// 核心退出前的收尾恢复。
     Quit,
+    /// 切换工作区时对上一个工作区的收尾隐藏。
+    DeckSwitch,
 }
 
 impl std::fmt::Display for Trigger {
@@ -118,6 +128,7 @@ impl std::fmt::Display for Trigger {
             Trigger::FloatWindow => "悬浮窗",
             Trigger::Ipc => "配置程序",
             Trigger::Quit => "核心退出前",
+            Trigger::DeckSwitch => "切换工作区",
         };
         f.write_str(name)
     }
@@ -212,6 +223,9 @@ struct AgentState {
     hotkeys_armed: bool,
     /// 已提醒过的热键占用。
     hotkey_conflicts: ConflictMemo,
+    /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
+    /// 当前启用的那个不在这里——它的记录就在 `controller` 手上。
+    deck_stash: HashMap<String, DormantState>,
 }
 
 /// 一条被别的程序占用的热键：热键 ID、功能名与配置里的原始组合。
@@ -251,6 +265,39 @@ struct HookedHotkey {
 }
 
 impl AgentState {
+    /// 工作区相关的热键：逐个工作区的直达键 + 一个循环切换键。
+    /// 形状与固定热键表一致，直接接在它后面一起注册。
+    ///
+    /// 直达键不单独提供「键盘钩子 / 不传递」开关：多主键组合（例如 Ctrl+1+Q）
+    /// `RegisterHotKey` 表达不了，`requires_hook()` 会把它们自动送进钩子。
+    fn deck_hotkey_specs(&self) -> Vec<(i32, &'static str, Msg, &String, bool, bool)> {
+        let mut specs: Vec<(i32, &'static str, Msg, &String, bool, bool)> = self
+            .config
+            .decks
+            .iter()
+            .enumerate()
+            .map(|(i, deck)| {
+                (
+                    HK_DECK_BASE + i as i32,
+                    "工作区直达",
+                    Msg::HotkeyNameDeckDirect,
+                    &deck.hotkey,
+                    false,
+                    false,
+                )
+            })
+            .collect();
+        specs.push((
+            HK_DECK_CYCLE,
+            "工作区循环切换",
+            Msg::HotkeyNameDeckCycle,
+            &self.config.hotkey.deck_cycle_hotkey,
+            self.config.hotkey.deck_cycle_hook,
+            self.config.hotkey.deck_cycle_intercept,
+        ));
+        specs
+    }
+
     fn register_hotkeys(&mut self, hwnd: HWND) {
         let mut hooked: Vec<HookedHotkey> = Vec::new();
         let mut conflicts: Vec<Conflict> = Vec::new();
@@ -295,7 +342,10 @@ impl AgentState {
                 self.config.hotkey.hide_foreground_hook,
                 self.config.hotkey.hide_foreground_intercept,
             ),
-        ] {
+        ]
+        .into_iter()
+        .chain(self.deck_hotkey_specs())
+        {
             if is_disabled(raw) {
                 logging::debug(&format!("{label}热键已置空，不注册"));
                 continue;
@@ -752,6 +802,126 @@ impl AgentState {
         self.toast.show(i18n::t(title), &i18n::tf(body, params));
     }
 
+    /// 切换到指定工作区：藏起当前工作区 → 换配置 → 恢复目标工作区上次藏起的窗口。
+    ///
+    /// 当前工作区的隐藏记录整体挪进抽屉（窗口保持隐藏，一个都不弹出来），
+    /// 目标工作区的记录从抽屉里取出后逐条恢复。切换后配置立即落盘，
+    /// 配置界面据此显示新的启用工作区。
+    fn switch_deck(&mut self, hwnd: HWND, id: &str, trigger: Trigger) -> bool {
+        if id == self.config.active_deck {
+            logging::debug(&format!("{trigger}：目标工作区已是当前工作区，不动作"));
+            return false;
+        }
+        if !self.config.decks.iter().any(|d| d.id == id) {
+            log_warn!("{trigger}：找不到工作区 {id}，忽略这次切换");
+            return false;
+        }
+
+        let from = self.stash_current_deck();
+        self.load_deck_into_config(id);
+        let restored = self.restore_deck(id);
+
+        let name = self.deck_display_name(id);
+        match &restored {
+            Some(outcome) => logging::info(&format!(
+                "{trigger}：{from} → {id}（{name}），恢复 {} 个窗口",
+                outcome.shown
+            )),
+            None => logging::info(&format!(
+                "{trigger}：{from} → {id}（{name}），该工作区没有待恢复的窗口"
+            )),
+        }
+
+        self.persist_config();
+        self.persist_recovery();
+        // 目标工作区的热键与鼠标设置各不相同，得整套重装：
+        // 先摘掉旧组合，sync_monitoring 才会按新配置重新注册。
+        if self.hotkeys_armed {
+            self.unregister_hotkeys(hwnd);
+            self.hotkeys_armed = false;
+        }
+        self.sync_monitoring(hwnd);
+        if self.config.notifications.on_show {
+            self.notify_with(Msg::DeckSwitchedTitle, Msg::DeckSwitchedBody, &[("name", &name)]);
+        }
+        true
+    }
+
+    /// 收起当前工作区：还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
+    /// 返回被收起的工作区 id。窗口一个都不会被弹出来。
+    fn stash_current_deck(&mut self) -> String {
+        if !self.controller.is_hidden() {
+            self.apply_hide(Trigger::DeckSwitch);
+        }
+        let from = std::mem::take(&mut self.config.active_deck);
+        let dormant = self.controller.detach();
+        if !dormant.is_empty() {
+            self.deck_stash.insert(from.clone(), dormant);
+        }
+        from
+    }
+
+    /// 从抽屉里取出某个工作区上次藏起来的东西并全部恢复；没有记录时返回 `None`。
+    fn restore_deck(&mut self, id: &str) -> Option<ShowOutcome> {
+        let state = self.deck_stash.remove(id)?;
+        Some(self.controller.attach(state))
+    }
+
+    /// 把某个工作区的规则与作用域设置装载到生效配置上。
+    /// 顶层恒为启用工作区的权威副本，与 `Config::normalize` 的约定一致。
+    fn load_deck_into_config(&mut self, id: &str) {
+        let Some(deck) = self.config.decks.iter().find(|d| d.id == id) else {
+            return;
+        };
+        let window_rules = deck.window_rules.clone();
+        let process_rules = deck.process_rules.clone();
+        let scope = deck.scope.clone();
+        self.config.window_rules = window_rules;
+        self.config.process_rules = process_rules;
+        scope.apply(&mut self.config.hotkey, &mut self.config.setting);
+        self.config.active_deck = id.to_string();
+    }
+
+    /// 工作区的显示名；没起名的用它的编号，通知里总得有个说法。
+    fn deck_display_name(&self, id: &str) -> String {
+        let Some((i, deck)) = self
+            .config
+            .decks
+            .iter()
+            .enumerate()
+            .find(|(_, d)| d.id == id)
+        else {
+            return id.to_string();
+        };
+        if deck.name.is_empty() {
+            i18n::tf(Msg::DeckUnnamed, &[("index", &(i + 1).to_string())])
+        } else {
+            deck.name.clone()
+        }
+    }
+
+    /// 循环切到下一个工作区；只有一个工作区时不动作。
+    fn cycle_deck(&mut self, hwnd: HWND, trigger: Trigger) {
+        let decks = &self.config.decks;
+        if decks.len() < 2 {
+            logging::debug(&format!("{trigger}：只有一个工作区，无处可切"));
+            return;
+        }
+        let current = decks
+            .iter()
+            .position(|d| d.id == self.config.active_deck)
+            .unwrap_or(0);
+        let next = decks[(current + 1) % decks.len()].id.clone();
+        self.switch_deck(hwnd, &next, trigger);
+    }
+
+    /// 把当前配置写回文件；失败只记日志，不打断切换。
+    fn persist_config(&self) {
+        if let Err(e) = self.config.save(&self.config_path) {
+            log_warn!("工作区切换后写配置失败，重启核心会回到旧的启用工作区: {e}");
+        }
+    }
+
     fn apply_toggle(&mut self, trigger: Trigger) {
         if self.controller.is_hidden() {
             self.apply_show(trigger);
@@ -837,6 +1007,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 HK_HIDE_ONLY => state.apply_hide(Trigger::Hotkey),
                 HK_SHOW_ONLY => state.apply_show(Trigger::Hotkey),
                 HK_HIDE_FOREGROUND => state.apply_hide_foreground(Trigger::Hotkey),
+                HK_DECK_CYCLE => state.cycle_deck(hwnd, Trigger::Hotkey),
+                id if id >= HK_DECK_BASE => {
+                    // ID 里带着工作区的序号，据此反查是哪一个。
+                    let i = (id - HK_DECK_BASE) as usize;
+                    if let Some(deck) = state.config.decks.get(i) {
+                        let target = deck.id.clone();
+                        state.switch_deck(hwnd, &target, Trigger::Hotkey);
+                    }
+                }
                 _ => {}
             }
             LRESULT(0)
@@ -1153,6 +1332,7 @@ pub fn run(mut options: AgentOptions) {
         config_path: options.config_path.clone(),
         recovery_path,
         controller: HideController::new(WindowsWindowManager, effects_worker.effects()),
+        deck_stash: HashMap::new(),
         effects_worker: Some(effects_worker),
         power_stats,
         persist_warned: false,

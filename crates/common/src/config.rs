@@ -4,10 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::APP_CONFIG_VERSION;
 use crate::i18n::LANG_AUTO;
-use crate::model::{ProcessRule, WhitelistRule, WindowInfo, WindowRule};
+use crate::model::{Deck, ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 
 pub const DEFAULT_HIDE_HOTKEY: &str = "Ctrl+Q";
 pub const DEFAULT_CLOSE_HOTKEY: &str = "Win+Esc";
+/// 旧配置迁移出的默认工作区 id。
+pub const DEFAULT_DECK_ID: &str = "default";
 pub const DEFAULT_AUTO_HIDE_TIME: u32 = 5;
 /// 日志默认保留天数（`0` 表示关闭日志）。
 pub const DEFAULT_LOG_RETENTION_DAYS: u32 = 7;
@@ -162,6 +164,15 @@ pub struct Hotkey {
     /// 隐藏前台窗口热键是否不传递给其他程序。
     #[serde(default)]
     pub hide_foreground_intercept: bool,
+    /// 循环切换工作区的热键；空串关闭。核心侧支持将在后续阶段加入。
+    #[serde(default)]
+    pub deck_cycle_hotkey: String,
+    /// 循环切换热键是否改用低级键盘钩子触发。
+    #[serde(default)]
+    pub deck_cycle_hook: bool,
+    /// 循环切换热键是否不传递给其他程序。
+    #[serde(default)]
+    pub deck_cycle_intercept: bool,
 }
 
 impl Default for Hotkey {
@@ -182,6 +193,9 @@ impl Default for Hotkey {
             hide_only_intercept: false,
             show_only_intercept: false,
             hide_foreground_intercept: false,
+            deck_cycle_hotkey: String::new(),
+            deck_cycle_hook: false,
+            deck_cycle_intercept: false,
         }
     }
 }
@@ -199,6 +213,7 @@ impl Hotkey {
                 &mut self.hide_foreground_hook,
                 self.hide_foreground_intercept,
             ),
+            (&mut self.deck_cycle_hook, self.deck_cycle_intercept),
         ] {
             *hook |= intercept;
         }
@@ -702,6 +717,107 @@ pub struct Verhub {
     pub analytics_consent_sent: bool,
 }
 
+/// 声明工作区级配置：一处写明字段，结构体与 [`DeckScope::capture`]／
+/// [`DeckScope::apply`] 一并生成，避免三份清单各自漂移。
+macro_rules! deck_scope {
+    (
+        hotkey { $($h:ident: $ht:ty),* $(,)? }
+        setting { $($s:ident: $st:ty),* $(,)? }
+    ) => {
+        /// 随工作区切换的那部分配置：隐藏行为、能效控制、热键与鼠标触发。
+        ///
+        /// 通用设置（托盘、日志、语言、开机自启、通知、白名单）与应用级热键
+        /// （关闭核心、循环切换工作区）不在此列，全实例共享。
+        ///
+        /// 容器级 `serde(default)` 让缺字段的手改配置逐项回落到程序默认值，
+        /// 而不是 `String::default()` 那样的空热键。
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(default)]
+        pub struct DeckScope {
+            $(pub $h: $ht,)*
+            $(pub $s: $st,)*
+        }
+
+        impl DeckScope {
+            /// 从当前生效的配置取一份快照。
+            pub fn capture(hotkey: &Hotkey, setting: &Setting) -> Self {
+                Self {
+                    $($h: hotkey.$h.clone(),)*
+                    $($s: setting.$s.clone(),)*
+                }
+            }
+
+            /// 覆盖到生效配置上；不属于工作区级的字段一律不碰。
+            pub fn apply(&self, hotkey: &mut Hotkey, setting: &mut Setting) {
+                $(hotkey.$h = self.$h.clone();)*
+                $(setting.$s = self.$s.clone();)*
+            }
+        }
+    };
+}
+
+deck_scope! {
+    hotkey {
+        hide_hotkey: String,
+        hide_hook: bool,
+        hide_intercept: bool,
+        hide_only_hotkey: String,
+        hide_only_hook: bool,
+        hide_only_intercept: bool,
+        show_only_hotkey: String,
+        show_only_hook: bool,
+        show_only_intercept: bool,
+        hide_foreground_hotkey: String,
+        hide_foreground_hook: bool,
+        hide_foreground_intercept: bool,
+    }
+    setting {
+        mute_after_hide: bool,
+        send_before_hide: bool,
+        resume_media_after_show: bool,
+        minimize_before_hide: bool,
+        hide_current: bool,
+        hide_icon_after_hide: bool,
+        hide_config_after_hide: bool,
+        show_float_window: bool,
+        freeze_after_hide: bool,
+        enhanced_freeze: bool,
+        power_scope: String,
+        efficiency_after_hide: bool,
+        efficiency_scope: String,
+        trim_memory_after_freeze: bool,
+        mouse: MouseSetting,
+        auto_hide_enabled: bool,
+        auto_hide_time: u32,
+        top_left_hide: bool,
+        top_right_hide: bool,
+        bottom_left_hide: bool,
+        bottom_right_hide: bool,
+        allow_move_restore: bool,
+        corner_fast_only: bool,
+    }
+}
+
+/// 默认值取自程序默认配置，容器级 `serde(default)` 据此逐字段回落。
+impl Default for DeckScope {
+    fn default() -> Self {
+        Self::capture(&Hotkey::default(), &Setting::default())
+    }
+}
+
+impl DeckScope {
+    /// 归一：借一份默认配置走一遍既有的 normalize，再取回来。
+    /// 未启用工作区的设置同样得是合法值，切过去时界面才不会显示空档。
+    fn normalize(&mut self) {
+        let mut hotkey = Hotkey::default();
+        let mut setting = Setting::default();
+        self.apply(&mut hotkey, &mut setting);
+        hotkey.normalize();
+        setting.normalize();
+        *self = Self::capture(&hotkey, &setting);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
     /// 配置 schema 版本（[`APP_CONFIG_VERSION`]），结构变动时才动。
@@ -724,12 +840,18 @@ pub struct Config {
     pub notifications: Notifications,
     #[serde(default)]
     pub verhub: Verhub,
-    /// 「窗口」规则（细粒度）。
+    /// 「窗口」规则（细粒度）；恒为当前启用工作区规则的权威副本。
     #[serde(default)]
     pub window_rules: Vec<WindowRule>,
-    /// 「进程」规则（粗粒度）。
+    /// 「进程」规则（粗粒度）；恒为当前启用工作区规则的权威副本。
     #[serde(default)]
     pub process_rules: Vec<ProcessRule>,
+    /// 工作区列表；[`Config::normalize`] 保证至少含一个（默认工作区）。
+    #[serde(default)]
+    pub decks: Vec<Deck>,
+    /// 当前启用的工作区 id；[`Config::normalize`] 保证指向 `decks` 中的有效条目。
+    #[serde(default)]
+    pub active_deck: String,
     /// 白名单：逐进程声明忽略隐藏 / 冻结 / 静音，见 [`Config::whitelist`]。
     /// `None` 表示文件里没有这个键，由 [`Config::normalize`] 播种默认项；
     /// 归一后恒为 `Some`。
@@ -753,6 +875,11 @@ impl Default for Config {
             verhub: Verhub::default(),
             window_rules: Vec::new(),
             process_rules: Vec::new(),
+            decks: vec![Deck {
+                id: DEFAULT_DECK_ID.to_string(),
+                ..Deck::default()
+            }],
+            active_deck: DEFAULT_DECK_ID.to_string(),
             whitelist: Some(default_whitelist()),
             hide_binding: Vec::new(),
         }
@@ -859,6 +986,53 @@ impl Config {
         }
         self.hotkey.normalize();
         self.setting.normalize();
+        self.normalize_decks();
+    }
+
+    /// 工作区归一：旧配置迁移出默认工作区，保证 id 非空唯一、`active_deck` 有效，
+    /// 并把顶层规则回灌当前启用的工作区（顶层是它的权威副本，核心与旧界面
+    /// 继续读写顶层，规则改动由此同步进工作区条目）。幂等。
+    fn normalize_decks(&mut self) {
+        // 旧配置迁移：顶层规则与作用域设置一并收进「默认工作区」。
+        if self.decks.is_empty() {
+            self.decks.push(Deck {
+                id: DEFAULT_DECK_ID.to_string(),
+                window_rules: self.window_rules.clone(),
+                process_rules: self.process_rules.clone(),
+                scope: DeckScope::capture(&self.hotkey, &self.setting),
+                ..Deck::default()
+            });
+            self.active_deck = DEFAULT_DECK_ID.to_string();
+        }
+        // id 缺失或重复时补发；顺序稳定，不受既有 id 影响。
+        let mut seen = std::collections::HashSet::new();
+        for (i, deck) in self.decks.iter_mut().enumerate() {
+            if deck.id.is_empty() || !seen.insert(deck.id.clone()) {
+                let mut n = i;
+                deck.id = loop {
+                    let candidate = format!("deck-{n}");
+                    if seen.insert(candidate.clone()) {
+                        break candidate;
+                    }
+                    n += 1;
+                };
+            }
+        }
+        if !self.decks.iter().any(|d| d.id == self.active_deck) {
+            self.active_deck = self.decks[0].id.clone();
+        }
+        // 未启用的工作区也得存合法值，切过去时界面才不会显示空档。
+        for deck in &mut self.decks {
+            deck.scope.normalize();
+        }
+        let active = self
+            .decks
+            .iter_mut()
+            .find(|d| d.id == self.active_deck)
+            .expect("active_deck 刚被归一为有效 id");
+        active.window_rules = self.window_rules.clone();
+        active.process_rules = self.process_rules.clone();
+        active.scope = DeckScope::capture(&self.hotkey, &self.setting);
     }
 
     /// 当前生效的白名单；未归一的配置回落空表。
@@ -1803,5 +1977,144 @@ mod tests {
     fn unknown_fields_are_ignored() {
         let c = Config::from_json(r#"{"future_flag": true, "setting": {"brand_new": 1}}"#).unwrap();
         assert_eq!(c.setting, setting_from_old_file());
+    }
+
+    #[test]
+    fn old_config_migrates_rules_into_default_deck() {
+        let c = Config::from_json(sample_json()).unwrap();
+        assert_eq!(c.decks.len(), 1);
+        assert_eq!(c.decks[0].id, DEFAULT_DECK_ID);
+        assert_eq!(c.active_deck, DEFAULT_DECK_ID);
+        assert_eq!(c.decks[0].window_rules, c.window_rules, "顶层规则迁入默认工作区");
+        assert_eq!(c.decks[0].process_rules, c.process_rules);
+        assert!(c.decks[0].name.is_empty(), "默认工作区名由界面按语言显示");
+    }
+
+    #[test]
+    fn deck_migration_is_idempotent() {
+        let c = Config::from_json(sample_json()).unwrap();
+        let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+        assert_eq!(c, again);
+    }
+
+    #[test]
+    fn top_level_rules_are_mirrored_into_active_deck() {
+        // 旧版界面/手改文件只动顶层规则时，归一后当前工作区跟着顶层走。
+        let json = r#"{
+            "window_rules": [{"title": "A", "hwnd": 1}],
+            "decks": [
+                {"id": "default", "window_rules": []},
+                {"id": "work", "window_rules": [{"title": "B", "hwnd": 2}]}
+            ],
+            "active_deck": "default"
+        }"#;
+        let c = Config::from_json(json).unwrap();
+        assert_eq!(c.decks[0].window_rules, c.window_rules, "启用工作区以顶层为准");
+        assert_eq!(c.decks[1].window_rules[0].title, "B", "未启用工作区保持原样");
+    }
+
+    #[test]
+    fn invalid_or_duplicate_deck_ids_are_repaired() {
+        let json = r#"{
+            "decks": [{"id": ""}, {"id": "a"}, {"id": "a"}],
+            "active_deck": "missing"
+        }"#;
+        let c = Config::from_json(json).unwrap();
+        let ids: Vec<_> = c.decks.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids.iter().all(|id| !id.is_empty()));
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), 3, "id 必须唯一: {ids:?}");
+        assert_eq!(c.active_deck, c.decks[0].id, "无效的 active_deck 回落到第一个");
+    }
+
+    #[test]
+    fn old_config_migrates_scoped_settings_into_default_deck() {
+        let c = Config::from_json(sample_json()).unwrap();
+        let scope = &c.decks[0].scope;
+        assert_eq!(scope.hide_hotkey, c.hotkey.hide_hotkey);
+        assert_eq!(scope.freeze_after_hide, c.setting.freeze_after_hide);
+        assert_eq!(scope.auto_hide_time, c.setting.auto_hide_time);
+        assert_eq!(scope.mouse, c.setting.mouse);
+    }
+
+    #[test]
+    fn scope_round_trips_through_capture_and_apply() {
+        // 取自非默认值的配置，逐字段核对 capture/apply 没有漏项。
+        let source = Config::from_json(sample_json()).unwrap();
+        let scope = DeckScope::capture(&source.hotkey, &source.setting);
+        let mut hotkey = Hotkey::default();
+        let mut setting = Setting::default();
+        scope.apply(&mut hotkey, &mut setting);
+        assert_eq!(DeckScope::capture(&hotkey, &setting), scope);
+    }
+
+    #[test]
+    fn applying_a_scope_leaves_shared_settings_alone() {
+        let mut setting = Setting {
+            language: "en".to_string(),
+            log_level: LOG_LEVEL_DEBUG.to_string(),
+            tray_enabled: false,
+            autostart_admin: true,
+            ..Setting::default()
+        };
+        let mut hotkey = Hotkey {
+            close_hotkey: "Win+F12".to_string(),
+            deck_cycle_hotkey: "Ctrl+Tab".to_string(),
+            ..Hotkey::default()
+        };
+        let scope = DeckScope {
+            hide_hotkey: "Ctrl+9".to_string(),
+            freeze_after_hide: true,
+            ..DeckScope::default()
+        };
+        scope.apply(&mut hotkey, &mut setting);
+
+        assert_eq!(hotkey.hide_hotkey, "Ctrl+9", "工作区级字段被覆盖");
+        assert!(setting.freeze_after_hide);
+        assert_eq!(setting.language, "en", "通用设置不受切换影响");
+        assert_eq!(setting.log_level, LOG_LEVEL_DEBUG);
+        assert!(!setting.tray_enabled);
+        assert!(setting.autostart_admin);
+        assert_eq!(hotkey.close_hotkey, "Win+F12", "关闭核心是应用级热键");
+        assert_eq!(hotkey.deck_cycle_hotkey, "Ctrl+Tab", "循环切换键全局共享");
+    }
+
+    #[test]
+    fn a_decks_stored_scope_is_normalized_at_rest() {
+        let json = r#"{
+            "decks": [
+                {"id": "default"},
+                {"id": "work", "scope": {"power_scope": "既不是也不对", "mouse": {"middle": {"clicks": 99}}}}
+            ],
+            "active_deck": "default"
+        }"#;
+        let c = Config::from_json(json).unwrap();
+        let scope = &c.decks[1].scope;
+        assert_eq!(scope.power_scope, POWER_SCOPE_SELF, "非法作用范围回落默认值");
+        assert_eq!(scope.mouse.middle.clicks, MAX_CLICKS, "连击次数夹到合法范围");
+    }
+
+    #[test]
+    fn a_partial_scope_falls_back_to_program_defaults() {
+        // 手改配置只写了一个字段，其余不该变成空热键 / 全零。
+        // 用未启用的工作区：启用中的那个恒以顶层为准，写什么都会被顶层覆盖。
+        let json = r#"{
+            "decks": [{"id": "a"}, {"id": "b", "scope": {"freeze_after_hide": true}}],
+            "active_deck": "a"
+        }"#;
+        let c = Config::from_json(json).unwrap();
+        let scope = &c.decks[1].scope;
+        assert!(scope.freeze_after_hide);
+        assert_eq!(scope.hide_hotkey, DEFAULT_HIDE_HOTKEY, "缺的字段回落程序默认值");
+        assert_eq!(scope.auto_hide_time, DEFAULT_AUTO_HIDE_TIME);
+        assert!(scope.hide_current);
+    }
+
+    #[test]
+    fn new_config_has_a_default_deck() {
+        let c = Config::default();
+        assert_eq!(c.decks.len(), 1);
+        assert_eq!(c.active_deck, DEFAULT_DECK_ID);
     }
 }

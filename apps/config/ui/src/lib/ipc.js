@@ -27,6 +27,9 @@ const mockConfig = {
     hide_only_intercept: false,
     show_only_intercept: false,
     hide_foreground_intercept: false,
+    deck_cycle_hotkey: "",
+    deck_cycle_hook: false,
+    deck_cycle_intercept: false,
   },
   setting: {
     mute_after_hide: true,
@@ -113,6 +116,126 @@ const mockConfig = {
       ignore_mute: false,
     },
   ],
+  // 与后端归一一致：顶层规则与工作区级设置都是启用工作区的权威副本。
+  // 真实环境每个 deck 的 scope 由后端写全，这里只列有代表性的几项供预览。
+  decks: [
+    {
+      id: "default",
+      name: "",
+      hotkey: "",
+      window_rules: [
+        {
+          title: "微信",
+          hwnd: 101,
+          process: "WeChat.exe",
+          PID: 2001,
+          path: "C:\\WeChat.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+      ],
+      process_rules: [
+        {
+          process: "TiMi.exe",
+          path: "D:\\Games\\TiMi.exe",
+          by_name: false,
+          include_untitled: true,
+          include_background: false,
+        },
+      ],
+      scope: {
+        hide_hotkey: "Ctrl+Q",
+        mute_after_hide: true,
+        freeze_after_hide: false,
+        auto_hide_enabled: false,
+        auto_hide_time: 5,
+        mouse: {
+          left: { enabled: false, clicks: 1, modifiers: "" },
+          middle: { enabled: true, clicks: 2, modifiers: "" },
+          right: { enabled: false, clicks: 1, modifiers: "" },
+          side1: { enabled: false, clicks: 1, modifiers: "" },
+          side2: { enabled: false, clicks: 1, modifiers: "" },
+          multi_click_ms: 350,
+          allow_click_restore: true,
+        },
+      },
+    },
+    {
+      id: "deck-work",
+      name: "摸鱼专用",
+      hotkey: "Ctrl+2",
+      window_rules: [
+        {
+          title: "哔哩哔哩",
+          hwnd: 501,
+          process: "msedge.exe",
+          PID: 6005,
+          path: "C:\\msedge.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+        {
+          title: "网易云音乐",
+          hwnd: 502,
+          process: "cloudmusic.exe",
+          PID: 6006,
+          path: "C:\\cloudmusic.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+        {
+          title: "Steam",
+          hwnd: 503,
+          process: "steam.exe",
+          PID: 6007,
+          path: "C:\\steam.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+      ],
+      process_rules: [],
+      scope: {
+        hide_hotkey: "Ctrl+Shift+Q",
+        mute_after_hide: true,
+        freeze_after_hide: true,
+        auto_hide_enabled: true,
+        auto_hide_time: 15,
+        mouse: {
+          left: { enabled: false, clicks: 1, modifiers: "" },
+          middle: { enabled: true, clicks: 3, modifiers: "" },
+          right: { enabled: false, clicks: 1, modifiers: "" },
+          side1: { enabled: false, clicks: 1, modifiers: "" },
+          side2: { enabled: false, clicks: 1, modifiers: "" },
+          multi_click_ms: 350,
+          allow_click_restore: true,
+        },
+      },
+    },
+    {
+      id: "deck-empty",
+      name: "会议模式",
+      hotkey: "",
+      window_rules: [],
+      process_rules: [],
+      scope: {
+        hide_hotkey: "Ctrl+Alt+Q",
+        mute_after_hide: false,
+        freeze_after_hide: false,
+        auto_hide_enabled: false,
+        auto_hide_time: 5,
+        mouse: {
+          left: { enabled: false, clicks: 1, modifiers: "" },
+          middle: { enabled: false, clicks: 2, modifiers: "" },
+          right: { enabled: false, clicks: 1, modifiers: "" },
+          side1: { enabled: false, clicks: 1, modifiers: "" },
+          side2: { enabled: false, clicks: 1, modifiers: "" },
+          multi_click_ms: 350,
+          allow_click_restore: true,
+        },
+      },
+    },
+  ],
+  active_deck: "default",
 };
 
 const mockWindows = [
@@ -127,6 +250,8 @@ const mockWindows = [
 let mockMonitoring = true;
 /** mock 下的自动隐藏开关（随 save_config 更新，供状态轮询回读联动）。 */
 let mockAutoHide = mockConfig.setting.auto_hide_enabled;
+/** mock 下核心当前启用的工作区。 */
+let mockActiveDeck = mockConfig.active_deck;
 /** mock 下的开机自启状态（有状态，供预览联动 UI）。 */
 let mockAutostart = false;
 /** mock 下的能效统计；重置按钮在预览里也能看出效果。 */
@@ -159,9 +284,12 @@ function mockInvoke(cmd, args) {
         elevated: false,
         monitoring: mockMonitoring,
         auto_hide_enabled: mockAutoHide,
+        active_deck: mockActiveDeck,
       };
     case "save_config":
       mockAutoHide = !!args?.config?.setting?.auto_hide_enabled;
+      // 预览里核心即「保存了什么就是什么」，据此回报当前工作区。
+      mockActiveDeck = args?.config?.active_deck ?? mockActiveDeck;
       return null;
     case "set_hotkeys_enabled":
       mockMonitoring = !!args?.enabled;

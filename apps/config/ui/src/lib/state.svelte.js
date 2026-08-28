@@ -22,7 +22,14 @@ export const app = $state({
   /** exe 路径 → PNG data URI；null 表示查询过但无图标。 */
   icons: {},
   /** 核心状态；running 为 null 表示首次检测尚未返回。 */
-  status: { running: null, hidden: false, elevated: false, monitoring: true, auto_hide_enabled: false },
+  status: {
+    running: null,
+    hidden: false,
+    elevated: false,
+    monitoring: true,
+    auto_hide_enabled: false,
+    active_deck: "",
+  },
   autostart: false,
   /** 当前自启注册方式："task"｜"registry"｜null。 */
   autostartMethod: null,
@@ -34,7 +41,7 @@ export const app = $state({
   /** 程序目录下是否存在 pssuspend64.exe。 */
   pssuspend: false,
   /** 当前分页。 */
-  tab: "binding",
+  tab: "home",
   /** 窗口恢复工具弹窗，可由托盘菜单直接拉起。 */
   restoreOpen: false,
   /** 停用请求已发出、核心尚未确认的空档。 */
@@ -208,10 +215,14 @@ async function refreshAutostart() {
 
 export async function refreshWindows() {
   app.available = await invoke("list_windows");
-  // 图标异步补充，失败不影响列表。
+  // 图标异步补充，失败不影响列表；各工作区的规则也要图标（首页预览用）。
   const rules = [
     ...(app.config?.window_rules || []),
     ...(app.config?.process_rules || []),
+    ...(app.config?.decks || []).flatMap((d) => [
+      ...(d.window_rules || []),
+      ...(d.process_rules || []),
+    ]),
   ];
   loadIcons([...app.available, ...rules]).catch(() => {});
 }
@@ -458,6 +469,22 @@ export function reportError(message, detail = "") {
   app.errorReport = { message, detail: String(detail) };
 }
 
+/**
+ * 核心侧用热键切过工作区时，把整份配置重新读回来。
+ * 不这么做的话，界面手里还是切换前的那一份，它下一次自动保存
+ * 会把工作区又切回去。有未落盘的改动时让用户的改动优先。
+ */
+async function syncActiveDeckFromCore() {
+  const fromCore = app.status.active_deck;
+  if (!app.config || !fromCore || autosave.dirty) return;
+  if (fromCore === app.config.active_deck) return;
+  const loaded = await invoke("load_config").catch(() => null);
+  if (!loaded?.config || autosave.dirty) return;
+  app.config = loaded.config;
+  toast(t("state.deckSwitchedByCore"));
+  refreshWindows().catch(() => {});
+}
+
 /** 以核心回报回读自动隐藏开关，但不覆盖用户尚未保存的改动。 */
 function syncAutoHideFromCore() {
   if (!app.config || !app.status.running) return;
@@ -472,9 +499,17 @@ export async function refreshStatus() {
   try {
     app.status = await invoke("core_status");
   } catch {
-    app.status = { running: false, hidden: false, elevated: false, monitoring: false, auto_hide_enabled: false };
+    app.status = {
+      running: false,
+      hidden: false,
+      elevated: false,
+      monitoring: false,
+      auto_hide_enabled: false,
+      active_deck: "",
+    };
   }
   syncAutoHideFromCore();
+  await syncActiveDeckFromCore();
   // 核心在停用期间重启过，重新按下停用。
   if (suspenders.size > 0 && app.status.running && app.status.monitoring) {
     invoke("set_hotkeys_enabled", { enabled: false }).catch(() => {});

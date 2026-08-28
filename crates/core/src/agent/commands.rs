@@ -22,7 +22,22 @@ impl AgentState {
                         self.unregister_hotkeys(hwnd);
                         self.hotkeys_armed = false;
                     }
+                    // 配置界面切换了工作区：新配置里的规则已经是目标工作区的，
+                    // 因此必须赶在换配置之前，用旧规则把上一个工作区收好。
+                    let switched_to = (config.active_deck != self.config.active_deck)
+                        .then(|| config.active_deck.clone());
+                    if switched_to.is_some() {
+                        let from = self.stash_current_deck();
+                        logging::info(&format!(
+                            "配置程序切换工作区：{from} → {}",
+                            config.active_deck
+                        ));
+                    }
                     self.config = config;
+                    if let Some(id) = switched_to {
+                        self.restore_deck(&id);
+                        self.persist_recovery();
+                    }
                     i18n::set_from_pref(&self.config.setting.language);
                     logging::set_level(logging::Level::from_config(&self.config.setting.log_level));
                     self.sync_monitoring(hwnd);
@@ -60,6 +75,7 @@ impl AgentState {
                     elevated: crate::elevation::is_elevated(),
                     monitoring: self.monitoring,
                     auto_hide_enabled: self.config.setting.auto_hide_enabled,
+                    active_deck: self.config.active_deck.clone(),
                 },
                 false,
             ),
@@ -125,6 +141,14 @@ impl AgentState {
                 if !plan.fresh.is_empty() {
                     logging::debug(&format!("窗口恢复工具隐藏 {} 个窗口", plan.fresh.len()));
                 }
+                (Response::Ok, false)
+            }
+            Command::SwitchDeck { id } => {
+                self.switch_deck(hwnd, &id, Trigger::Ipc);
+                (Response::Ok, false)
+            }
+            Command::CycleDeck => {
+                self.cycle_deck(hwnd, Trigger::Ipc);
                 (Response::Ok, false)
             }
             Command::OpenSettings => {

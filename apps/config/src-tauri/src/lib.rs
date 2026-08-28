@@ -341,7 +341,7 @@ async fn autostart_status() -> AutostartStatus {
     .await
 }
 
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize, Clone)]
 struct CoreStatus {
     running: bool,
     hidden: bool,
@@ -350,15 +350,20 @@ struct CoreStatus {
     monitoring: bool,
     /// 自动隐藏当前是否启用。
     auto_hide_enabled: bool,
+    /// 核心当前启用的工作区 id；核心未运行时为空串。
+    active_deck: String,
 }
 
-const CORE_OFFLINE: CoreStatus = CoreStatus {
-    running: false,
-    hidden: false,
-    elevated: false,
-    monitoring: false,
-    auto_hide_enabled: false,
-};
+fn core_offline() -> CoreStatus {
+    CoreStatus {
+        running: false,
+        hidden: false,
+        elevated: false,
+        monitoring: false,
+        auto_hide_enabled: false,
+        active_deck: String::new(),
+    }
+}
 
 /// 核心状态：单次管道往返 + 快速失败，核心未运行时立即返回。
 #[tauri::command]
@@ -373,14 +378,16 @@ async fn core_status() -> CoreStatus {
                 elevated,
                 monitoring,
                 auto_hide_enabled,
+                active_deck,
             }) => CoreStatus {
                 running: true,
                 hidden,
                 elevated,
                 monitoring,
                 auto_hide_enabled,
+                active_deck,
             },
-            _ => CORE_OFFLINE,
+            _ => core_offline(),
         }
     })
     .await

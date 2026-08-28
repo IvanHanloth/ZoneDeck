@@ -36,6 +36,12 @@ pub enum Command {
     AdoptWindows {
         hwnds: Vec<i64>,
     },
+    /// 切换到指定工作区：藏起当前工作区的窗口，恢复目标工作区的。
+    SwitchDeck {
+        id: String,
+    },
+    /// 循环切换到下一个工作区。
+    CycleDeck,
     /// 打开配置界面。
     OpenSettings,
     /// 把能效统计清零。核心在运行时必须走这里，否则它内存里的旧值会覆盖回文件。
@@ -61,6 +67,10 @@ pub enum Response {
         monitoring: bool,
         #[serde(default)]
         auto_hide_enabled: bool,
+        /// 核心当前启用的工作区 id。配置界面据此发现「热键在核心侧切过工作区了」，
+        /// 好在自己的旧副本把它覆盖回去之前重新加载配置。
+        #[serde(default)]
+        active_deck: String,
     },
     Error {
         message: String,
@@ -221,12 +231,14 @@ mod tests {
                 elevated: false,
                 monitoring: true,
                 auto_hide_enabled: false,
+                active_deck: "default".to_string(),
             },
             Response::Status {
                 hidden: false,
                 elevated: true,
                 monitoring: false,
                 auto_hide_enabled: true,
+                active_deck: String::new(),
             },
             Response::Error {
                 message: "出错了".to_string(),

@@ -4463,7 +4463,7 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "window-inspector"
-version = "3.1.0"
+version = "3.2.0-rc.1"
 dependencies = [
  "windows 0.62.2",
 ]

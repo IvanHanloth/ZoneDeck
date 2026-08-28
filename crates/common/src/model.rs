@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::NO_TITLE;
+use crate::config::DeckScope;
 
 fn default_title() -> String {
     NO_TITLE.to_string()
@@ -299,6 +300,30 @@ impl WhitelistRule {
     pub fn is_inert(&self) -> bool {
         !self.ignore_hide && !self.ignore_freeze && !self.ignore_mute
     }
+}
+
+/// 工作区（Deck）：一组窗口/进程规则 + 专属切换热键。
+///
+/// 当前阶段仅作数据载体：核心仍按顶层 `window_rules` / `process_rules` 工作，
+/// 顶层是「当前启用工作区」规则的权威副本，由 `Config::normalize` 与界面共同维护。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deck {
+    /// 稳定标识，供 `Config::active_deck` 引用；`Config::normalize` 保证非空且唯一。
+    #[serde(default)]
+    pub id: String,
+    /// 显示名；空串表示「默认工作区」，由界面按当前语言显示。
+    #[serde(default)]
+    pub name: String,
+    /// 直达该工作区的切换热键；空串为未设置。
+    #[serde(default)]
+    pub hotkey: String,
+    #[serde(default)]
+    pub window_rules: Vec<WindowRule>,
+    #[serde(default)]
+    pub process_rules: Vec<ProcessRule>,
+    /// 该工作区的隐藏行为、能效控制与热键鼠标设置，见 [`DeckScope`]。
+    #[serde(default)]
+    pub scope: DeckScope,
 }
 
 #[cfg(test)]

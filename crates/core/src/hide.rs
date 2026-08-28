@@ -367,6 +367,22 @@ pub enum ExternalShow {
     Released,
 }
 
+/// 一个工作区休眠期间寄存的全部记录：隐藏 / 冻结 / 静音 / 效率模式，
+/// 外加本轮暂停过的媒体。切回该工作区时原样装回，见 [`HideController::detach`]。
+#[derive(Debug, Default)]
+pub struct DormantState {
+    snapshot: Snapshot,
+    paused: Vec<PauseTarget>,
+    resume_media: bool,
+}
+
+impl DormantState {
+    /// 没有任何需要恢复的内容。
+    pub fn is_empty(&self) -> bool {
+        self.snapshot.is_empty() && self.paused.is_empty()
+    }
+}
+
 pub struct HideController<W: WindowManager, E: Effects> {
     wm: W,
     effects: E,
@@ -937,6 +953,36 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
         released
     }
 
+    /// 摘下当前全部记录并清空控制器，屏幕上的窗口保持原样不动。
+    ///
+    /// 供切换工作区用：上一个工作区藏起来的东西整体挪进它自己的抽屉，
+    /// 控制器随即腾空给下一个工作区用。与 [`Self::show`] 的区别是这里
+    /// 一个窗口都不恢复、一个进程都不解冻。
+    pub fn detach(&mut self) -> DormantState {
+        let state = DormantState {
+            snapshot: self.snapshot(),
+            paused: std::mem::take(&mut self.paused),
+            resume_media: self.resume_media,
+        };
+        self.hidden.clear();
+        self.frozen.clear();
+        self.muted.clear();
+        self.efficiency.clear();
+        self.recent_hides.clear();
+        self.parked.clear();
+        self.used_enhanced = false;
+        self.resume_media = false;
+        state
+    }
+
+    /// 把 [`Self::detach`] 收起来的记录装回来并全部恢复。
+    /// 控制器此时应当是空的（刚 detach 过），否则当前记录会被顶掉。
+    pub fn attach(&mut self, state: DormantState) -> ShowOutcome {
+        self.paused = state.paused;
+        self.resume_media = state.resume_media;
+        self.restore_from(state.snapshot)
+    }
+
     /// 当前隐藏状态的快照，用于崩溃恢复落盘。
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
@@ -1094,6 +1140,111 @@ mod tests {
             config.whitelist(),
         );
         controller.commit_hide(plan);
+    }
+
+    /// 工作区切换的基石：detach 把记录整体摘走，屏幕上的窗口一动不动。
+    #[test]
+    fn detach_takes_the_records_without_restoring_any_window() {
+        let mut config = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        config.setting.freeze_after_hide = true;
+        let wm = MockWm::new(
+            vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        do_hide(&mut controller, &mut config);
+        assert!(!controller.wm.is_visible(10), "前提：窗口已被藏起来");
+        assert!(controller.is_hidden());
+
+        let dormant = controller.detach();
+
+        assert!(!dormant.is_empty(), "记录应当被摘进抽屉");
+        assert!(!controller.is_hidden(), "控制器已腾空，不再认为自己藏着东西");
+        assert!(
+            !controller.wm.is_visible(10),
+            "窗口必须保持隐藏：detach 只搬记录，不恢复窗口"
+        );
+        assert!(
+            controller.effects.resumes.borrow().is_empty(),
+            "detach 不得解冻任何进程"
+        );
+    }
+
+    /// attach 把抽屉里的记录装回来并恢复，等价于「切回那个工作区」。
+    #[test]
+    fn attach_restores_exactly_what_was_detached() {
+        let mut config = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        let wm = MockWm::new(
+            vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+        do_hide(&mut controller, &mut config);
+        let dormant = controller.detach();
+
+        let outcome = controller.attach(dormant);
+
+        assert_eq!(outcome.shown, 1);
+        assert!(controller.wm.is_visible(10), "切回来窗口应重新出现");
+        assert!(!controller.is_hidden(), "恢复完记录即清空");
+    }
+
+    /// 两个工作区各自的记录互不串台：切走 A、藏起 B、再切回 A，
+    /// 只有 A 的窗口被恢复，B 的仍藏着。
+    #[test]
+    fn two_decks_keep_their_hidden_windows_apart() {
+        let wm = MockWm::new(
+            vec![
+                win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe"),
+                win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe"),
+            ],
+            0,
+        );
+        let mut controller = HideController::new(wm, MockEffects::default());
+
+        // 工作区 A 藏起微信，随即被切走。
+        let mut deck_a = Config {
+            window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+            ..Default::default()
+        };
+        do_hide(&mut controller, &mut deck_a);
+        let stash_a = controller.detach();
+
+        // 工作区 B 藏起 Steam。
+        let mut deck_b = Config {
+            window_rules: vec![wrule("Steam", 20, "steam.exe", "C:\\steam.exe")],
+            ..Default::default()
+        };
+        do_hide(&mut controller, &mut deck_b);
+        assert!(!controller.wm.is_visible(10), "A 的窗口仍该藏着");
+        assert!(!controller.wm.is_visible(20));
+
+        // 切回 A：收起 B，装回 A。
+        let stash_b = controller.detach();
+        controller.attach(stash_a);
+
+        assert!(controller.wm.is_visible(10), "A 的窗口回来了");
+        assert!(
+            !controller.wm.is_visible(20),
+            "B 的窗口不该被 A 的恢复顺带弹出来"
+        );
+        assert!(!stash_b.is_empty(), "B 的记录仍在它自己的抽屉里");
+    }
+
+    #[test]
+    fn detaching_an_idle_controller_yields_an_empty_state() {
+        let wm = MockWm::new(vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\a.exe")], 0);
+        let mut controller = HideController::new(wm, MockEffects::default());
+        assert!(
+            controller.detach().is_empty(),
+            "什么都没藏时抽屉应当是空的，不必存进去"
+        );
     }
 
     #[test]

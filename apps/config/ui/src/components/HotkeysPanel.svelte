@@ -10,6 +10,7 @@
   import HotkeyRecorder from "./HotkeyRecorder.svelte";
   import MousePicker from "./MousePicker.svelte";
   import IconRepeat from "~icons/lucide/repeat";
+  import IconLayers from "~icons/lucide/layers";
   import IconEyeOff from "~icons/lucide/eye-off";
   import IconEye from "~icons/lucide/eye";
   import IconAppWindow from "~icons/lucide/app-window";
@@ -107,6 +108,17 @@
       bind:hook={app.config.hotkey.close_hook}
       bind:intercept={app.config.hotkey.close_intercept}
     />
+  </SettingsGroup>
+
+  <SettingsGroup title={t("hotkeys.deckCard")}>
+    <HotkeyRecorder
+      icon={IconLayers}
+      label={t("hotkeys.deckCycle")}
+      bind:value={app.config.hotkey.deck_cycle_hotkey}
+      bind:hook={app.config.hotkey.deck_cycle_hook}
+      bind:intercept={app.config.hotkey.deck_cycle_intercept}
+    />
+    <p class="hint">{t("hotkeys.deckCycleDesc")}</p>
   </SettingsGroup>
 
   <SettingsGroup title={t("hotkeys.mouseCard")}>

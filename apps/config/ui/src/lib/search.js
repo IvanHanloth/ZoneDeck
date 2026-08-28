@@ -12,6 +12,7 @@ import { t } from "./i18n.svelte.js";
 
 /** 文案键前缀 → 所在页签。未列出的前缀不参与搜索。 */
 const PREFIX_TAB = {
+  home: "home",
   binding: "binding",
   windowRules: "binding",
   processRules: "binding",
