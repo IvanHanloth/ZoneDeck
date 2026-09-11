@@ -1,12 +1,32 @@
 <script>
+  import { tick } from "svelte";
+  import IconSearch from "~icons/lucide/search";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import { win } from "../../lib/ipc/index.js";
   import {app} from "../../lib/stores/app.svelte.js";
   import SearchBox from "../widgets/SearchBox.svelte";
+
+  /** 窄窗口下搜索框收成图标按钮，点开才展开。 */
+  let searching = $state(false);
+  let searchEl = $state(null);
+
+  async function openSearch() {
+    searching = true;
+    await tick();
+    searchEl?.querySelector("input")?.focus();
+  }
+
+  // 焦点离开搜索区即收起；等焦点落定再判断。
+  function onSearchFocusOut() {
+    setTimeout(() => {
+      if (!searchEl?.contains(document.activeElement)) searching = false;
+    });
+  }
 </script>
 
 <header
   class="titlebar"
+  class:searching
   data-tauri-drag-region
   role="presentation"
   ondblclick={() => win.toggleMaximize()}
@@ -16,9 +36,18 @@
     <span class="name" data-tauri-drag-region>ZoneDeck</span>
   </div>
 
-  <div class="search">
+  <div class="search" bind:this={searchEl} onfocusout={onSearchFocusOut}>
     <SearchBox />
   </div>
+
+  <button
+    class="btn ghost icon search-btn"
+    title={t("search.placeholder")}
+    aria-label={t("search.placeholder")}
+    onclick={openSearch}
+  >
+    <IconSearch width="16" height="16" />
+  </button>
 
   <div class="controls">
     <button
@@ -63,6 +92,7 @@
 
 <style>
   .titlebar {
+    --tb-btn-w: 46px;
     position: relative;
     height: var(--titlebar-h);
     display: flex;
@@ -71,9 +101,7 @@
     flex: none;
   }
 
-  /* 搜索框对齐窗口中线，不受左侧品牌区宽度影响（同 Win11 设置）。
-     居中走 left/right + margin auto，不用 translate：任何 transform 都会成为
-     position:fixed 后代的包含块，结果弹层会以标题栏为基准而错位。 */
+  /* 搜索框对齐窗口中线；居中不能用 transform，否则它成为弹层的包含块而错位 */
   .search {
     position: absolute;
     left: 0;
@@ -83,9 +111,29 @@
     margin: 0 auto;
     width: min(480px, 42%);
   }
-  /* 窗口窄到搜索框会顶到品牌区或窗控时，直接收起 */
+  .search-btn {
+    display: none;
+  }
+  /* 窗口窄到搜索框会顶到品牌区或窗控时，收成图标按钮；展开后占住品牌区、让开窗控 */
   @media (max-width: 600px) {
     .search {
+      display: none;
+      left: 8px;
+      right: calc(var(--tb-btn-w) * 3 + 8px);
+      width: auto;
+    }
+    .searching .search {
+      display: block;
+    }
+    .searching .brand {
+      visibility: hidden;
+    }
+    .search-btn {
+      display: inline-flex;
+      align-self: center;
+      margin: 0 4px 0 auto;
+    }
+    .searching .search-btn {
       display: none;
     }
   }
@@ -111,7 +159,7 @@
   }
   /* Win11 规格：46 宽、满标题栏高、10px 图标 */
   .tb-btn {
-    width: 46px;
+    width: var(--tb-btn-w);
     display: inline-flex;
     align-items: center;
     justify-content: center;

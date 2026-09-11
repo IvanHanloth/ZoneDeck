@@ -431,7 +431,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
             })}
         </p>
     {#snippet footer()}
-        <button class="btn" onclick={() => (captureAskOpen = false)}>{t("common.cancel")}</button>
+        <button class="btn" data-autofocus onclick={() => (captureAskOpen = false)}>{t("common.cancel")}</button>
         <button class="btn" onclick={captureAsNew}>{t("home.captureAsNew")}</button>
         <button class="btn primary" onclick={captureOverwrite}>{t("home.captureOverwrite")}</button>
     {/snippet}

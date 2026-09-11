@@ -26,12 +26,12 @@ export function describeTrigger(button) {
   return button.modifiers ? `${button.modifiers} + ${clicks}` : clicks;
 }
 
-// cursor：该角在四角图示 viewBox 中的光标停靠点。
+// labelKey 用于演示配文，hideKey 是开关的读屏名称；cursor：该角在四角图示 viewBox 中的光标停靠点。
 export const CORNERS = [
-  { key: "top_left_hide", labelKey: "corner.topLeft", cursor: [26, 26] },
-  { key: "top_right_hide", labelKey: "corner.topRight", cursor: [294, 26] },
-  { key: "bottom_left_hide", labelKey: "corner.bottomLeft", cursor: [26, 158] },
-  { key: "bottom_right_hide", labelKey: "corner.bottomRight", cursor: [294, 158] },
+  { key: "top_left_hide", labelKey: "corner.topLeft", hideKey: "corner.topLeftHide", cursor: [26, 26] },
+  { key: "top_right_hide", labelKey: "corner.topRight", hideKey: "corner.topRightHide", cursor: [294, 26] },
+  { key: "bottom_left_hide", labelKey: "corner.bottomLeft", hideKey: "corner.bottomLeftHide", cursor: [26, 158] },
+  { key: "bottom_right_hide", labelKey: "corner.bottomRight", hideKey: "corner.bottomRightHide", cursor: [294, 158] },
 ];
 
 export const CORNER_CENTER = [160, 92];

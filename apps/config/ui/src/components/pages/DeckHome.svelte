@@ -234,26 +234,26 @@
         </SettingsCard>
     </SettingsGroup>
 
-    <ContentDialog closable={false} open={pending === "capture"} title={t("deckHome.captureTitle")}>
+    <ContentDialog closable={false} bind:open={() => pending === "capture", () => (pending = null)} title={t("deckHome.captureTitle")}>
         <p>{t("deckHome.captureBody", {name, n: capturable(app.available).length})}</p>
         {#snippet footer()}
-            <button class="btn" onclick={() => (pending = null)}>{t("common.cancel")}</button>
+            <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
             <button class="btn primary" onclick={doCapture}>{t("home.captureOverwrite")}</button>
         {/snippet}
     </ContentDialog>
 
-    <ContentDialog closable={false} open={pending === "revert"} title={t("deckHome.revertAll")}>
+    <ContentDialog closable={false} bind:open={() => pending === "revert", () => (pending = null)} title={t("deckHome.revertAll")}>
         <p>{t("deckHome.revertAllBody", {name, n: overrides})}</p>
         {#snippet footer()}
-            <button class="btn" onclick={() => (pending = null)}>{t("common.cancel")}</button>
+            <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
             <button class="btn primary" onclick={doRevert}>{t("deckHome.revertAll")}</button>
         {/snippet}
     </ContentDialog>
 
-    <ContentDialog closable={false} open={pending === "delete"} title={t("home.deleteTitle")}>
+    <ContentDialog closable={false} bind:open={() => pending === "delete", () => (pending = null)} title={t("home.deleteTitle")}>
         <p>{t("home.deleteConfirm", {name})}</p>
         {#snippet footer()}
-            <button class="btn" onclick={() => (pending = null)}>{t("common.cancel")}</button>
+            <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
             <button class="btn danger" onclick={doDelete}>{t("home.delete")}</button>
         {/snippet}
     </ContentDialog>

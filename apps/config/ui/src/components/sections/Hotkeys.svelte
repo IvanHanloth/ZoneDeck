@@ -117,7 +117,7 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
   </SettingsGroup>
 
   <SettingsGroup title={t("hotkeys.mouseCard")}>
-    <div class="surface pad"><MousePicker mouse={s.mouse} /></div>
+    <div class="surface pad"><MousePicker bind:mouse={s.mouse} /></div>
       <SettingsCard
               description={t("hotkeys.clickRestoreDesc")}
               field="mouse"
@@ -149,7 +149,7 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
   </SettingsGroup>
 
   <SettingsGroup title={t("hotkeys.cornerCard")}>
-    <div class="surface pad"><CornerPicker setting={s} /></div>
+    <div class="surface pad"><CornerPicker setting={s} ontoggle={(key) => (s[key] = !s[key])} /></div>
       <SettingsCard
               description={t("hotkeys.fastOnlyDesc")}
               field="corner_fast_only"

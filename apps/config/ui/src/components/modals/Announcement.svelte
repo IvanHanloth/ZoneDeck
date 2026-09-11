@@ -39,7 +39,7 @@ import {markAnnouncementSeen} from "../../lib/stores/updates.svelte.js";
     </div>
 
     {#snippet footer()}
-      <button class="btn primary" onclick={() => markAnnouncementSeen(item.id)}>{t("announce.gotIt")}</button>
+      <button class="btn primary" data-autofocus onclick={() => markAnnouncementSeen(item.id)}>{t("announce.gotIt")}</button>
     {/snippet}
   </ContentDialog>
 {/if}

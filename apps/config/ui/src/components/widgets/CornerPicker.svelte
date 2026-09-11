@@ -2,7 +2,8 @@
   import { CORNERS, buildTimeline, enabledParts } from "../../lib/ui/pointer.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
-  let { setting } = $props();
+  /** setting 只读；切换某个角交给调用方的 ontoggle(key)。 */
+  let { setting, ontoggle } = $props();
 
   const picked = $derived(enabledParts(CORNERS, setting));
   const frames = $derived(
@@ -29,14 +30,10 @@
   const IDLE = { cursor: [160, 92], visible: true, corner: null, caption: "" };
   const frame = $derived(frames.length ? frames[step % frames.length] : IDLE);
 
-  function toggle(key) {
-    setting[key] = !setting[key];
-  }
-
   function onkey(e, key) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      toggle(key);
+      ontoggle(key);
     }
   }
 
@@ -67,7 +64,13 @@
 </script>
 
 <div class="picker">
-  <svg class="screen" viewBox="0 0 320 210" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <svg
+    class="screen"
+    viewBox="0 0 320 210"
+    xmlns="http://www.w3.org/2000/svg"
+    role="group"
+    aria-label={t("hotkeys.cornerCard")}
+  >
     <defs>
       <clipPath id="screen-clip">
         <rect x="8" y="8" width="304" height="168" rx="12" ry="12" />
@@ -103,9 +106,9 @@
           class:active={frame.corner === corner.key}
           role="checkbox"
           tabindex="0"
-          aria-checked={setting[corner.key]}
-          aria-label={t(corner.labelKey)}
-          onclick={() => toggle(corner.key)}
+          aria-checked={!!setting[corner.key]}
+          aria-label={t(corner.hideKey)}
+          onclick={() => ontoggle(corner.key)}
           onkeydown={(e) => onkey(e, corner.key)}
         >
           <rect class="hit" x={z.hit.x} y={z.hit.y} width={z.hit.w} height={z.hit.h} />

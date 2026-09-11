@@ -154,7 +154,7 @@
   <p class="confirm">{t("power.statsResetBody")}</p>
 
   {#snippet footer()}
-    <button class="btn" onclick={() => (confirmOpen = false)} disabled={resetting}>
+    <button class="btn" data-autofocus onclick={() => (confirmOpen = false)} disabled={resetting}>
       {t("common.cancel")}
     </button>
     <button class="btn primary" onclick={reset} disabled={resetting}>

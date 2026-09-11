@@ -6,6 +6,18 @@ import {
   describeTrigger,
   enabledParts,
 } from "./pointer.js";
+import { t } from "../stores/i18n.svelte.js";
+
+describe("CORNERS", () => {
+  it("每个角的读屏名称都有文案", () => {
+    expect(CORNERS.map((c) => t(c.hideKey))).toEqual([
+      "左上角隐藏",
+      "右上角隐藏",
+      "左下角隐藏",
+      "右下角隐藏",
+    ]);
+  });
+});
 
 describe("enabledParts", () => {
   it("按原顺序返回被启用的角落", () => {

@@ -13,7 +13,9 @@ import {scheduleSave} from "./save.svelte.js";
 export function loadProjectLinks() {
     verhub
         .projectLinks()
-        .then((v) => (app.project = v))
+        .then((v) => {
+            app.project = v;
+        })
         .catch(() => {});
 }
 

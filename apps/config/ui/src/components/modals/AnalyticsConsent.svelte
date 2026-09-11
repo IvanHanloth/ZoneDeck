@@ -24,7 +24,12 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
 </script>
 
 {#if app.config}
-  <ContentDialog title={t("consent.title")} closable={false} bind:open={() => open, () => {}}>
+  <ContentDialog
+    title={t("consent.title")}
+    closable={false}
+    dismissible={false}
+    bind:open={() => open, () => {}}
+  >
     <div class="body">
       <h4>
         <IconChartNoAxesColumn width="15" height="15" />

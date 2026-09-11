@@ -4,7 +4,7 @@
   import { MOUSE_PARTS, describeTrigger } from "../../lib/ui/pointer.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
-  let { mouse } = $props();
+  let { mouse = $bindable() } = $props();
 
   const CLICK_KEYS = ["mouse.singleClick", "mouse.doubleClick", "mouse.tripleClick"];
 

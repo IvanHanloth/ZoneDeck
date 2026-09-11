@@ -65,6 +65,13 @@
     close();
   }
 
+  // 标记 Esc 已处理，外层对话框见 defaultPrevented 就不再跟着关。
+  function onKeydown(e) {
+    if (!open || e.key !== "Escape") return;
+    e.preventDefault();
+    close();
+  }
+
   $effect(() => {
     if (open) place();
   });
@@ -79,7 +86,7 @@
 
 <svelte:window
   onpointerdown={onPointerDown}
-  onkeydown={(e) => open && e.key === "Escape" && close()}
+  onkeydown={onKeydown}
   onresize={close}
 />
 

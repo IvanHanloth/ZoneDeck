@@ -1,0 +1,38 @@
+// 模态对话框的层栈与焦点工具。
+
+const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
+
+/** 已打开的模态层，后打开的在末尾。 */
+const layers = [];
+
+/** 登记一层模态：`top()` 判断它是否在最上层，`close()` 出栈（可重复调用）。 */
+export function openLayer() {
+  const layer = {};
+  layers.push(layer);
+  return {
+    top: () => layers.at(-1) === layer,
+    close() {
+      const i = layers.indexOf(layer);
+      if (i >= 0) layers.splice(i, 1);
+    },
+  };
+}
+
+/** root 内可由 Tab 到达的元素，按文档顺序。 */
+export function focusables(root) {
+  return [...root.querySelectorAll(FOCUSABLE)].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length > 0,
+  );
+}
+
+/**
+ * Tab 在 items 内首尾相接：返回要接管焦点的目标，落在中间时返回 null 交给浏览器。
+ * 焦点不在 items 里（框外或容器本身）时，按方向落到首项或末项。
+ */
+export function tabTarget(items, active, backwards) {
+  if (items.length === 0) return null;
+  const i = items.indexOf(active);
+  if (i === -1) return backwards ? items.at(-1) : items[0];
+  if (backwards) return i === 0 ? items.at(-1) : null;
+  return i === items.length - 1 ? items[0] : null;
+}

@@ -1,5 +1,5 @@
 <script>
-  // 更新提示；required=true 时关不掉，交给 ContentDialog 的 closable=false。
+  // 更新提示；强制更新（required=true）时关不掉。
   import IconDownload from "~icons/lucide/download";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import InfoBar from "../fluent/InfoBar.svelte";
@@ -35,6 +35,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
   <ContentDialog
     title={t(forced ? "update.forcedTitle" : "update.title")}
     closable={!forced}
+    dismissible={!forced}
     bind:open={() => app.updateOpen, setOpen}
   >
     <div class="body">
@@ -61,7 +62,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
       {:else}
         <button class="btn" onclick={() => setOpen(false)}>{t("update.later")}</button>
       {/if}
-      <button class="btn primary" onclick={download}>
+      <button class="btn primary" data-autofocus onclick={download}>
         <IconDownload width="14" height="14" /> {t("update.download")}
       </button>
     {/snippet}

@@ -109,10 +109,10 @@
     {/snippet}
 </ContentDialog>
 
-<ContentDialog closable={false} open={!!pending} title={t("home.deleteTitle")}>
+<ContentDialog closable={false} bind:open={() => !!pending, () => (pending = null)} title={t("home.deleteTitle")}>
     <p>{t("home.deleteConfirm", {name: deckName(pending)})}</p>
     {#snippet footer()}
-        <button class="btn" onclick={() => (pending = null)}>{t("common.cancel")}</button>
+        <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
         <button class="btn danger" onclick={confirmDelete}>{t("home.delete")}</button>
     {/snippet}
 </ContentDialog>
@@ -180,7 +180,7 @@
         color: var(--on-accent);
     }
 
-    .danger {
-        color: #d13438;
+    .danger:not(:disabled) {
+        color: var(--danger);
     }
 </style>

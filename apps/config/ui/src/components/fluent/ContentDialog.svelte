@@ -1,33 +1,77 @@
 <script>
   // Win11 ContentDialog：遮罩 + 居中对话框，底部按钮区自成一条。
+  // 打开时焦点移入（优先 data-autofocus 标记的元素），Tab 在框内循环，关闭后焦点还给打开前的元素。
   import { t } from "../../lib/stores/i18n.svelte.js";
+  import { focusables, openLayer, tabTarget } from "../../lib/ui/modal.js";
   import IconX from "~icons/lucide/x";
 
   let {
     title = "",
     open = $bindable(false),
+    /** 是否显示右上角 ×。 */
     closable = true,
+    /** Esc 与点遮罩是否等于取消。 */
+    dismissible = true,
     children,
     footer,
   } = $props();
 
+  /** 按下落在遮罩本身；从框内拖到遮罩上松手不算点遮罩。 */
+  let pressedOverlay = false;
+
   function close() {
-    if (closable) open = false;
+    open = false;
   }
-  function onKey(e) {
-    if (e.key === "Escape") close();
+
+  function onOverlayDown(e) {
+    pressedOverlay = e.target === e.currentTarget;
+    // 点遮罩不让焦点跑出对话框。
+    if (pressedOverlay) e.preventDefault();
   }
-  // 仅点击遮罩本身时关闭。
+
   function onOverlayClick(e) {
-    if (e.target === e.currentTarget) close();
+    if (dismissible && pressedOverlay && e.target === e.currentTarget) close();
+  }
+
+  /** 挂上即入栈并移入焦点；卸下时出栈，把焦点还给打开前的元素。 */
+  function modal(node) {
+    const opener = document.activeElement;
+    const layer = openLayer();
+    const head = node.querySelector(":scope > header");
+    const first =
+      node.querySelector("[data-autofocus]") ?? focusables(node).find((el) => !head.contains(el));
+    (first ?? node).focus();
+
+    // 叠加时只有最上层响应；框内控件已处理的 Esc（如收起下拉）不再关对话框。
+    function onKeydown(e) {
+      if (!layer.top() || e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Escape") {
+        if (!dismissible || e.repeat) return;
+        e.preventDefault();
+        close();
+      } else if (e.key === "Tab") {
+        const items = focusables(node);
+        const target = items.length ? tabTarget(items, document.activeElement, e.shiftKey) : node;
+        if (!target) return;
+        e.preventDefault();
+        target.focus();
+      }
+    }
+
+    window.addEventListener("keydown", onKeydown);
+    return {
+      destroy() {
+        window.removeEventListener("keydown", onKeydown);
+        layer.close();
+        if (opener?.isConnected && opener !== document.body) opener.focus();
+      },
+    };
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
-
 {#if open}
-  <div class="overlay" onclick={onOverlayClick} role="presentation">
-    <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1">
+  <div class="overlay" role="presentation" onmousedown={onOverlayDown} onclick={onOverlayClick}>
+    <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" use:modal>
       <header class="head">
         <h3 class="type-subtitle">{title}</h3>
         {#if closable}
@@ -61,8 +105,7 @@
     padding: 24px;
     animation: fade var(--dur-normal) var(--ease-standard);
   }
-  /* 对话框底必须不透明：Win11 的 ContentDialog 走 SolidBackgroundFillColorBase，
-     用半透明的层次色会把底下的页面透出来，正文根本读不清 */
+  /* 底色必须不透明，半透明的层次色会透出下层页面 */
   .dialog {
     width: min(640px, 100%);
     max-height: 100%;
@@ -122,7 +165,7 @@
     background: var(--card-2);
     flex: none;
   }
-  /* 不强制等宽：恢复工具那种五按钮的底栏会被拉爆 */
+  /* 只设最小宽度：恢复工具的五按钮底栏放不下等宽 */
   .foot :global(.btn) {
     min-width: 100px;
   }
