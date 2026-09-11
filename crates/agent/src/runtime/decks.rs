@@ -110,19 +110,18 @@ impl AgentState {
         self.controller.reattach(current);
     }
 
-    /// 把某个工作区的规则与作用域设置装载到生效配置上。
-    /// 顶层恒为启用工作区的权威副本，与 `Config::normalize` 的约定一致。
+    /// 把某个工作区的规则与工作区级设置装载到生效配置上，并与加载时一样归一。
     pub(super) fn load_deck_into_config(&mut self, id: &str) {
         let Some(deck) = self.config.decks.iter().find(|d| d.id == id) else {
             return;
         };
         let window_rules = deck.window_rules.clone();
         let process_rules = deck.process_rules.clone();
-        // 生效配置 = 全局配置叠上这个工作区自己的覆盖项。
         let scope = deck.overrides.resolve(&self.config.global_scope);
         self.config.window_rules = window_rules;
         self.config.process_rules = process_rules;
-        scope.apply(&mut self.config.hotkey, &mut self.config.setting);
+        scope.apply(&mut self.config.setting);
+        self.config.setting.normalize();
         self.config.active_deck = id.to_string();
     }
 

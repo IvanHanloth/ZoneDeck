@@ -302,10 +302,7 @@ impl WhitelistRule {
     }
 }
 
-/// 工作区（Deck）：一组窗口/进程规则 + 专属切换热键。
-///
-/// 当前阶段仅作数据载体：核心仍按顶层 `window_rules` / `process_rules` 工作，
-/// 顶层是「当前启用工作区」规则的权威副本，由 `Config::normalize` 与界面共同维护。
+/// 工作区（Deck）：一组窗口 / 进程规则、直达热键，以及对全局配置的覆盖项。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
     /// 稳定标识，供 `Config::active_deck` 引用；`Config::normalize` 保证非空且唯一。

@@ -204,7 +204,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 61] = [
+    const ALL_MSGS: [Msg; 63] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -255,6 +255,8 @@ mod tests {
         Msg::CaptureDoneBody,
         Msg::CaptureNoneTitle,
         Msg::CaptureNoneBody,
+        Msg::ScopeMigratedTitle,
+        Msg::ScopeMigratedBody,
         Msg::ErrReloadConfig,
         Msg::ErrCoreExited,
         Msg::ErrNotifyCore,

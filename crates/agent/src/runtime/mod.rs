@@ -54,7 +54,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 use zonedeck_common::ipc::{Command, Response};
-use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config};
+use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote};
 
 use std::collections::HashMap;
 use zonedeck_platform::effects::WinEffects;
@@ -150,7 +150,7 @@ impl std::fmt::Display for Trigger {
 pub struct StartupConfig {
     pub config: Config,
     /// [`Config::load_reporting`] 的说明；日志就绪后才记录。
-    pub note: Option<zonedeck_common::LoadNote>,
+    pub note: Option<LoadNote>,
     /// 读取失败（不是解析失败）的原因；此时 `config` 是默认值。
     pub read_error: Option<String>,
     /// 配置文件本来就不存在（首次启动）。
@@ -546,19 +546,32 @@ fn create_agent_window() -> windows::core::Result<HWND> {
     }
 }
 
-/// 记录 [`Config::load_reporting`] 的说明。解析失败是错误（本次运行的规则全部不生效），
-/// schema 偏高只是警告（配置照常生效，只是新版设置项会在下次保存时丢失）。
-fn log_load_note(path: &Path, note: Option<&zonedeck_common::LoadNote>, when: &str) {
+/// 记录 [`Config::load_reporting`] 的说明：解析失败记错误，其余记警告。
+fn log_load_note(path: &Path, note: Option<&LoadNote>, when: &str) {
     match note {
         None => {}
-        Some(zonedeck_common::LoadNote::Corrupt(reason)) => log_error!(
+        Some(LoadNote::Corrupt(reason)) => log_error!(
             "{when}时配置解析失败，已按默认配置生效，原有热键与规则不生效: {} — {reason}",
             path.display()
         ),
-        Some(zonedeck_common::LoadNote::NewerSchema(reason)) => {
+        Some(LoadNote::NewerSchema(reason) | LoadNote::ScopeMigrated(reason)) => {
             log_warn!("{when}配置: {} — {reason}", path.display())
         }
     }
+}
+
+/// 发生作用域迁移时写回配置，下次启动不再重复提示；返回是否发生了迁移。
+fn persist_scope_migration(path: &Path, loaded: &StartupConfig) -> bool {
+    if !matches!(loaded.note, Some(LoadNote::ScopeMigrated(_))) {
+        return false;
+    }
+    if let Err(e) = loaded.config.save(path) {
+        log_warn!(
+            "写回迁移后的配置失败，下次启动会再次提示: {} — {e}",
+            path.display()
+        );
+    }
+    true
 }
 
 /// 把启动加载的说明写进日志。须在日志系统就绪之后调用。
@@ -585,6 +598,9 @@ pub fn run(mut options: AgentOptions) {
         .unwrap_or_else(|| StartupConfig::load(&options.config_path));
     log_startup_load(&options.config_path, &loaded);
     let config_missing = loaded.missing;
+    // 冒烟测试不改写配置。
+    let scope_migrated =
+        options.auto_quit_ms.is_none() && persist_scope_migration(&options.config_path, &loaded);
     let mut config = loaded.config;
     i18n::set_from_pref(&config.setting.language);
 
@@ -812,6 +828,9 @@ pub fn run(mut options: AgentOptions) {
         if state.config.notifications.on_start {
             state.notify(Msg::StartTitle, Msg::StartBody);
         }
+        if scope_migrated {
+            state.notify(Msg::ScopeMigratedTitle, Msg::ScopeMigratedBody);
+        }
     }
 
     if let Some(ms) = options.auto_quit_ms {
@@ -872,6 +891,32 @@ mod tests {
         assert!(
             should_open_settings(false, "3.1.0", "3.1.0-rc.2"),
             "回退到预发布版也是版本变动"
+        );
+    }
+
+    #[test]
+    fn a_scope_migration_is_saved_so_the_next_start_stays_quiet() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        std::fs::write(
+            &path,
+            r#"{
+                "version": "v3.3.0.0",
+                "hotkey": {"hide_hotkey": "F12"},
+                "decks": [{"id": "a"}, {"id": "b", "overrides": {"hide_hotkey": "Ctrl+W"}}],
+                "active_deck": "a",
+                "global_scope": {"hide_hotkey": "F12"}
+            }"#,
+        )
+        .unwrap();
+
+        assert!(
+            persist_scope_migration(&path, &StartupConfig::load(&path)),
+            "首次启动应提示迁移"
+        );
+        assert!(
+            !persist_scope_migration(&path, &StartupConfig::load(&path)),
+            "写回之后再启动不再提示"
         );
     }
 }

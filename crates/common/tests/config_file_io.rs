@@ -6,12 +6,14 @@ fn save_then_load_round_trips_through_a_real_file() {
     let path = dir.path().join("config.json");
 
     let mut cfg = Config::default();
+    cfg.hotkey.hide_hotkey = "Ctrl+Shift+B".to_string();
     cfg.setting.freeze_after_hide = true;
     cfg.setting.auto_hide_time = 12;
-    cfg.hotkey.hide_hotkey = "Ctrl+Shift+B".to_string();
-    // 这三项都是工作区级的，顶层只是「全局 + 当前工作区覆盖」的计算结果，
-    // 不记回覆盖项的话，下次归一会按全局值算回去。
-    cfg.window_rules
+    // 后两项是工作区级的，须记回覆盖项，否则下次归一会被算回去。
+    cfg.capture_active_overrides();
+    // 规则以工作区为准，归一时写回顶层。
+    let deck = &mut cfg.decks[0];
+    deck.window_rules
         .push(WindowRule::from_window(&WindowInfo::new(
             "微信",
             555,
@@ -19,10 +21,8 @@ fn save_then_load_round_trips_through_a_real_file() {
             2020,
             "C:\\WeChat.exe",
         )));
-    cfg.process_rules
+    deck.process_rules
         .push(ProcessRule::from_regex(r".*\\game\.exe$"));
-    cfg.capture_active_overrides();
-    // 顶层规则改动后须归一，把规则镜像进当前工作区；加载时同样会归一。
     cfg.normalize();
 
     cfg.save(&path).unwrap();
@@ -30,6 +30,11 @@ fn save_then_load_round_trips_through_a_real_file() {
 
     let loaded = Config::load(&path).unwrap();
     assert_eq!(cfg, loaded);
+    assert_eq!(loaded.hotkey.hide_hotkey, "Ctrl+Shift+B");
+    assert!(loaded.setting.freeze_after_hide);
+    assert_eq!(loaded.setting.auto_hide_time, 12);
+    assert_eq!(loaded.window_rules.len(), 1, "规则随工作区写回顶层");
+    assert_eq!(loaded.process_rules.len(), 1);
 }
 
 #[test]

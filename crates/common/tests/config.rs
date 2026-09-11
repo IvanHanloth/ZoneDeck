@@ -822,23 +822,26 @@ fn deck_migration_is_idempotent() {
 }
 
 #[test]
-fn top_level_rules_are_mirrored_into_active_deck() {
-    // 旧版界面/手改文件只动顶层规则时，归一后当前工作区跟着顶层走。
+fn active_deck_rules_overwrite_top_level_rules() {
     let json = r#"{
         "window_rules": [{"title": "A", "hwnd": 1}],
         "decks": [
-            {"id": "default", "window_rules": []},
+            {"id": "default", "window_rules": [{"title": "D", "hwnd": 3}]},
             {"id": "work", "window_rules": [{"title": "B", "hwnd": 2}]}
         ],
         "active_deck": "default"
     }"#;
     let c = Config::from_json(json).unwrap();
+    let titles = |rules: &[WindowRule]| rules.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
     assert_eq!(
-        c.decks[0].window_rules, c.window_rules,
-        "启用工作区以顶层为准"
+        titles(&c.window_rules),
+        ["D"],
+        "以启用工作区为准，顶层的 A 被丢弃"
     );
+    assert_eq!(titles(&c.decks[0].window_rules), ["D"]);
     assert_eq!(
-        c.decks[1].window_rules[0].title, "B",
+        titles(&c.decks[1].window_rules),
+        ["B"],
         "未启用工作区保持原样"
     );
 }
@@ -865,7 +868,7 @@ fn invalid_or_duplicate_deck_ids_are_repaired() {
 fn old_config_migrates_its_settings_into_the_global_scope() {
     // 用户手上那套设置成为全局配置；默认工作区一项都不覆盖，它就是全局本身。
     let c = Config::from_json(sample_json()).unwrap();
-    assert_eq!(c.global_scope, DeckScope::capture(&c.hotkey, &c.setting));
+    assert_eq!(c.global_scope, DeckScope::capture(&c.setting));
     assert!(
         c.decks[0].overrides.is_empty(),
         "迁移出的工作区不该带覆盖项"
@@ -876,11 +879,10 @@ fn old_config_migrates_its_settings_into_the_global_scope() {
 fn scope_round_trips_through_capture_and_apply() {
     // 取自非默认值的配置，逐字段核对 capture/apply 没有漏项。
     let source = Config::from_json(sample_json()).unwrap();
-    let scope = DeckScope::capture(&source.hotkey, &source.setting);
-    let mut hotkey = Hotkey::default();
+    let scope = DeckScope::capture(&source.setting);
     let mut setting = Setting::default();
-    scope.apply(&mut hotkey, &mut setting);
-    assert_eq!(DeckScope::capture(&hotkey, &setting), scope);
+    scope.apply(&mut setting);
+    assert_eq!(DeckScope::capture(&setting), scope);
 }
 
 #[test]
@@ -890,35 +892,32 @@ fn applying_a_scope_leaves_shared_settings_alone() {
         log_level: LOG_LEVEL_DEBUG.to_string(),
         tray_enabled: false,
         autostart_admin: true,
+        hide_icon_after_hide: true,
+        hide_config_after_hide: false,
+        show_float_window: true,
         ..Setting::default()
     };
-    let mut hotkey = Hotkey {
-        close_hotkey: "Win+F12".to_string(),
-        deck_cycle_hotkey: "Ctrl+Tab".to_string(),
-        ..Hotkey::default()
-    };
     let scope = DeckScope {
-        hide_hotkey: "Ctrl+9".to_string(),
         freeze_after_hide: true,
         ..DeckScope::default()
     };
-    scope.apply(&mut hotkey, &mut setting);
+    scope.apply(&mut setting);
 
-    assert_eq!(hotkey.hide_hotkey, "Ctrl+9", "工作区级字段被覆盖");
-    assert!(setting.freeze_after_hide);
+    assert!(setting.freeze_after_hide, "工作区级字段被覆盖");
     assert_eq!(setting.language, "en", "通用设置不受切换影响");
     assert_eq!(setting.log_level, LOG_LEVEL_DEBUG);
     assert!(!setting.tray_enabled);
     assert!(setting.autostart_admin);
-    assert_eq!(hotkey.close_hotkey, "Win+F12", "关闭核心是应用级热键");
-    assert_eq!(hotkey.deck_cycle_hotkey, "Ctrl+Tab", "循环切换键全局共享");
+    assert!(setting.hide_icon_after_hide, "「隐藏时」选项是全局的");
+    assert!(!setting.hide_config_after_hide);
+    assert!(setting.show_float_window);
 }
 
-/// 没覆盖的项一律跟着全局走——这正是「使用全局配置」的含义。
+/// 没覆盖的项跟随全局配置。
 #[test]
 fn a_deck_without_overrides_follows_the_global_scope() {
     let global = DeckScope {
-        hide_hotkey: "Ctrl+G".to_string(),
+        power_scope: POWER_SCOPE_TREE.to_string(),
         freeze_after_hide: true,
         ..DeckScope::default()
     };
@@ -928,16 +927,16 @@ fn a_deck_without_overrides_follows_the_global_scope() {
 #[test]
 fn an_override_wins_over_the_global_scope_field_by_field() {
     let global = DeckScope {
-        hide_hotkey: "Ctrl+G".to_string(),
+        power_scope: POWER_SCOPE_TREE.to_string(),
         freeze_after_hide: true,
         ..DeckScope::default()
     };
     let overrides = DeckOverrides {
-        hide_hotkey: Some("Ctrl+9".to_string()),
+        power_scope: Some(POWER_SCOPE_IMAGE.to_string()),
         ..DeckOverrides::default()
     };
     let got = overrides.resolve(&global);
-    assert_eq!(got.hide_hotkey, "Ctrl+9", "覆盖过的用自己的");
+    assert_eq!(got.power_scope, POWER_SCOPE_IMAGE, "覆盖过的用自己的");
     assert!(got.freeze_after_hide, "其余仍跟着全局");
 }
 
@@ -991,10 +990,10 @@ fn merge_changes_records_only_what_actually_changed() {
     overrides.merge_changes(&scope, &effective);
 
     assert_eq!(overrides.freeze_after_hide, Some(scope.freeze_after_hide));
-    assert_eq!(overrides.hide_hotkey, None, "没动过的项仍旧用全局");
+    assert_eq!(overrides.power_scope, None, "没动过的项仍旧用全局");
 }
 
-/// 没动过的项不该因为一次回写就被钉成覆盖，否则全局从此改不动它。
+/// 没动过的项回写后仍跟随全局。
 #[test]
 fn merge_changes_leaves_untouched_fields_following_global() {
     let mut global = DeckScope::default();
@@ -1003,8 +1002,8 @@ fn merge_changes_leaves_untouched_fields_following_global() {
     overrides.merge_changes(&effective, &effective);
     assert!(overrides.is_empty(), "一项都没变就不该产生覆盖");
 
-    global.hide_hotkey = "Ctrl+G".to_string();
-    assert_eq!(overrides.resolve(&global).hide_hotkey, "Ctrl+G");
+    global.power_scope = POWER_SCOPE_TREE.to_string();
+    assert_eq!(overrides.resolve(&global).power_scope, POWER_SCOPE_TREE);
 }
 
 /// 顶层是算出来的：核心直接改了它之后，须记回当前工作区才不会被算掉。
@@ -1076,4 +1075,260 @@ fn new_config_has_a_default_deck() {
     let c = Config::default();
     assert_eq!(c.decks.len(), 1);
     assert_eq!(c.active_deck, DEFAULT_DECK_ID);
+}
+
+/// 移出工作区级、改为全局的 12 个键。
+const MOVED_KEYS: [&str; 12] = [
+    "hide_hotkey",
+    "hide_hook",
+    "hide_intercept",
+    "hide_only_hotkey",
+    "hide_only_hook",
+    "hide_only_intercept",
+    "show_only_hotkey",
+    "show_only_hook",
+    "show_only_intercept",
+    "hide_icon_after_hide",
+    "hide_config_after_hide",
+    "show_float_window",
+];
+
+/// v3.3.0.0 格式：启用工作区 A 把隐藏热键覆盖为 F12，B 覆盖为 Ctrl+W，C 跟随全局的 Ctrl+Q。
+fn pre_migration_json() -> &'static str {
+    r#"{
+        "version": "v3.3.0.0",
+        "hotkey": {"hide_hotkey": "F12"},
+        "setting": {"hide_config_after_hide": true},
+        "decks": [
+            {"id": "a", "name": "A", "overrides": {"hide_hotkey": "F12", "freeze_after_hide": true}},
+            {"id": "b", "name": "B", "overrides": {"hide_hotkey": "Ctrl+W", "hide_config_after_hide": false}},
+            {"id": "c", "name": "C"}
+        ],
+        "active_deck": "a",
+        "global_scope": {
+            "hide_hotkey": "Ctrl+Q",
+            "hide_icon_after_hide": false,
+            "hide_config_after_hide": true,
+            "show_float_window": false
+        }
+    }"#
+}
+
+/// 把 JSON 写进临时文件后走 [`Config::load_reporting`]。
+fn load_reporting_json(json: &str) -> (Config, Option<LoadNote>) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, json).unwrap();
+    Config::load_reporting(&path).unwrap()
+}
+
+fn migration_message(note: Option<LoadNote>) -> String {
+    match note {
+        Some(LoadNote::ScopeMigrated(msg)) => msg,
+        other => panic!("应报告 ScopeMigrated，实际 {other:?}"),
+    }
+}
+
+#[test]
+fn moved_fields_keep_the_active_decks_value() {
+    let c = Config::from_json(pre_migration_json()).unwrap();
+    assert_eq!(c.hotkey.hide_hotkey, "F12");
+    assert!(c.setting.hide_config_after_hide);
+    assert!(
+        c.effective_scope("a").freeze_after_hide,
+        "仍属工作区级的覆盖照旧保留"
+    );
+
+    // 切到任何工作区，热键与「隐藏时」选项都不变。
+    for deck in &c.decks {
+        let mut switched = c.clone();
+        c.effective_scope(&deck.id).apply(&mut switched.setting);
+        switched.setting.normalize();
+        assert_eq!(switched.hotkey, c.hotkey, "切到 {}", deck.id);
+        assert_eq!(
+            [
+                switched.setting.hide_icon_after_hide,
+                switched.setting.hide_config_after_hide,
+                switched.setting.show_float_window,
+            ],
+            [
+                c.setting.hide_icon_after_hide,
+                c.setting.hide_config_after_hide,
+                c.setting.show_float_window,
+            ],
+            "切到 {}",
+            deck.id
+        );
+    }
+
+    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    let decks = saved["decks"].as_array().unwrap();
+    let scopes =
+        std::iter::once(&saved["global_scope"]).chain(decks.iter().map(|d| &d["overrides"]));
+    for scope in scopes {
+        for key in MOVED_KEYS {
+            assert!(scope.get(key).is_none(), "{key} 不应再写出: {scope}");
+        }
+    }
+}
+
+#[test]
+fn scope_migration_note_lists_changed_decks() {
+    let msg = migration_message(load_reporting_json(pre_migration_json()).1);
+    assert!(
+        msg.contains("「B」hotkey.hide_hotkey：Ctrl+W → F12"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("「C」hotkey.hide_hotkey：Ctrl+Q → F12"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("「B」setting.hide_config_after_hide：关 → 开"),
+        "{msg}"
+    );
+    assert!(
+        !msg.contains("「A」"),
+        "启用工作区的值就是现在的全局值: {msg}"
+    );
+    assert!(
+        !msg.contains("「C」setting"),
+        "C 的设置本就与全局一致: {msg}"
+    );
+}
+
+#[test]
+fn scope_migration_note_is_not_repeated_after_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, pre_migration_json()).unwrap();
+
+    let (config, note) = Config::load_reporting(&path).unwrap();
+    migration_message(note);
+    config.save(&path).unwrap();
+
+    let (again, note) = Config::load_reporting(&path).unwrap();
+    assert_eq!(note, None, "迁移说明只出现一次");
+    assert_eq!(again.hotkey, config.hotkey);
+    assert_eq!(again.decks, config.decks);
+
+    let raw: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(raw["version"], "v3.3.1.0");
+}
+
+/// main 分支格式（v3.0.0.0，没有工作区）。
+#[test]
+fn v3_0_config_keeps_hotkeys_and_tray_options() {
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.0.0.0",
+            "hotkey": {"hide_hotkey": "Ctrl+Alt+Z", "hide_intercept": true},
+            "setting": {"hide_icon_after_hide": true, "hide_config_after_hide": false}
+        }"#,
+    );
+    assert_eq!(note, None);
+    assert_eq!(c.hotkey.hide_hotkey, "Ctrl+Alt+Z");
+    assert!(c.hotkey.hide_intercept && c.hotkey.hide_hook);
+    assert!(c.setting.hide_icon_after_hide);
+    assert!(!c.setting.hide_config_after_hide);
+}
+
+#[test]
+fn deck_scope_only_holds_setting_fields() {
+    let scope = serde_json::to_value(DeckScope::default()).unwrap();
+    let setting = serde_json::to_value(Setting::default()).unwrap();
+    let keys: Vec<&String> = scope.as_object().unwrap().keys().collect();
+    assert_eq!(keys.len(), 20, "{keys:?}");
+    for key in keys {
+        assert!(setting.get(key).is_some(), "{key} 不是 Setting 的字段");
+    }
+}
+
+#[test]
+fn auto_hide_time_is_clamped() {
+    assert_eq!((MIN_AUTO_HIDE_TIME, MAX_AUTO_HIDE_TIME), (1, 120));
+    for (raw, want) in [(0, 1), (500, 120), (30, 30)] {
+        let mut s = Setting {
+            auto_hide_time: raw,
+            ..Setting::default()
+        };
+        s.normalize();
+        assert_eq!(s.auto_hide_time, want, "{raw}");
+    }
+
+    let c = Config::from_json(
+        r#"{
+            "decks": [{"id": "a", "overrides": {"auto_hide_time": 500}}, {"id": "b"}],
+            "active_deck": "a",
+            "global_scope": {"auto_hide_time": 0}
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(c.global_scope.auto_hide_time, 1);
+    assert_eq!(c.setting.auto_hide_time, 120, "覆盖值归一后生效");
+}
+
+#[test]
+fn scope_migration_scan_tolerates_malformed_input() {
+    // 类型不对的值跳过、回落到全局；缺 overrides 不影响扫描，非对象的 overrides 仍按损坏处理。
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.0.0",
+            "hotkey": {"hide_hotkey": "F12"},
+            "decks": [
+                {"id": "a", "overrides": {"hide_hotkey": 5, "hide_hook": "yes"}},
+                {"id": "b"},
+                {"id": "c", "overrides": {"show_float_window": null}}
+            ],
+            "active_deck": "a",
+            "global_scope": {"hide_hotkey": "F12", "hide_intercept": []}
+        }"#,
+    );
+    assert_eq!(c.hotkey.hide_hotkey, "F12");
+    assert_eq!(note, None, "无效值一律跳过，各工作区都与全局一致");
+
+    for json in [
+        r#"{"version": "v3.3.0.0", "decks": []}"#,
+        r#"{"version": "v3.3.0.0", "decks": [{"id": "a", "overrides": {}}], "global_scope": {}}"#,
+    ] {
+        assert_eq!(load_reporting_json(json).1, None, "{json}");
+    }
+
+    // 没有名称和 id 的工作区按文件中的次序称呼。
+    let msg = migration_message(
+        load_reporting_json(
+            r#"{"version": "v3.3.0.0", "hotkey": {"hide_hotkey": "F12"}, "decks": [{"name": ""}]}"#,
+        )
+        .1,
+    );
+    assert!(
+        msg.contains("「#1」hotkey.hide_hotkey：Ctrl+Q → F12"),
+        "{msg}"
+    );
+
+    let (_, note) = load_reporting_json(r#"{"decks": [{"id": "a", "overrides": 5}]}"#);
+    assert!(matches!(note, Some(LoadNote::Corrupt(_))), "{note:?}");
+}
+
+#[test]
+fn a_newer_schema_note_wins_over_the_migration_note() {
+    let json = pre_migration_json().replace("v3.3.0.0", "v9.9.9.9");
+    let (_, note) = load_reporting_json(&json);
+    assert!(matches!(note, Some(LoadNote::NewerSchema(_))), "{note:?}");
+}
+
+/// 已是新格式的配置里残留的移出字段只会被忽略，不产生迁移说明。
+#[test]
+fn a_current_schema_config_gets_no_migration_note() {
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.1.0",
+            "hotkey": {"hide_hotkey": "F12"},
+            "decks": [{"id": "a"}, {"id": "b", "overrides": {"hide_hotkey": "Ctrl+W"}}],
+            "active_deck": "b"
+        }"#,
+    );
+    assert_eq!(note, None);
+    assert_eq!(c.hotkey.hide_hotkey, "F12");
 }

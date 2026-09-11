@@ -26,7 +26,7 @@ pub fn load_config() -> Result<LoadedConfig, String> {
     // 采集的开闸状态不落盘，每次读配置都要重新对齐一次。
     analytics::apply_consent(config.verhub.analytics);
     let (fallback, schema_note) = match note {
-        None => (None, None),
+        None | Some(LoadNote::ScopeMigrated(_)) => (None, None),
         Some(LoadNote::Corrupt(s)) => (Some(s), None),
         Some(LoadNote::NewerSchema(s)) => (None, Some(s)),
     };

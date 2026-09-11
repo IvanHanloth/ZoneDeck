@@ -70,7 +70,7 @@ pub struct Hotkey {
     /// 隐藏前台窗口热键是否不传递给其他程序。
     #[serde(default)]
     pub hide_foreground_intercept: bool,
-    /// 循环切换工作区的热键；空串关闭。核心侧支持将在后续阶段加入。
+    /// 循环切换工作区的热键；空串关闭。
     #[serde(default)]
     pub deck_cycle_hotkey: String,
     /// 循环切换热键是否改用低级键盘钩子触发。

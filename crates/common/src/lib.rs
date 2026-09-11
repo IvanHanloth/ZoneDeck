@@ -23,7 +23,7 @@ pub use model::{Deck, ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 
 pub const APP_NAME: &str = "ZoneDeck";
 /// 配置 schema 版本：配置结构变动时才动，与程序版本无关。
-pub const APP_CONFIG_VERSION: &str = "v3.3.0.0";
+pub const APP_CONFIG_VERSION: &str = "v3.3.1.0";
 /// 程序版本，真源是根 `Cargo.toml`。见 [`Config::app_version`]。
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const NO_TITLE: &str = "无标题窗口";

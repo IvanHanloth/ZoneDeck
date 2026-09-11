@@ -47,6 +47,9 @@ pub fn normalize_power_scope(value: &str) -> String {
 /// 旧配置迁移出的默认工作区 id。
 pub const DEFAULT_DECK_ID: &str = "default";
 pub const DEFAULT_AUTO_HIDE_TIME: u32 = 5;
+/// 空闲自动隐藏时长（分钟）的取值范围，与界面一致。
+pub const MIN_AUTO_HIDE_TIME: u32 = 1;
+pub const MAX_AUTO_HIDE_TIME: u32 = 120;
 /// 日志默认保留天数（`0` 表示关闭日志）。
 pub const DEFAULT_LOG_RETENTION_DAYS: u32 = 7;
 
@@ -226,7 +229,7 @@ impl Default for Setting {
 
 impl Setting {
     /// 迁移旧版扁平鼠标开关、「冻结完整进程」与「单击托盘图标切换隐藏」，
-    /// 并把连击次数、连击窗口夹到合法范围。幂等。
+    /// 并把连击次数、连击窗口、空闲时长夹到合法范围。幂等。
     pub fn normalize(&mut self) {
         if !self.mouse.any_enabled() {
             self.mouse.middle.enabled = self.middle_button_hide;
@@ -261,6 +264,9 @@ impl Setting {
         self.tray_clicks.normalize();
         self.tray_badges.normalize();
         self.mouse.normalize();
+        self.auto_hide_time = self
+            .auto_hide_time
+            .clamp(MIN_AUTO_HIDE_TIME, MAX_AUTO_HIDE_TIME);
         self.language = crate::i18n::normalize_pref(&self.language);
         self.log_level = normalize_log_level(&self.log_level);
     }

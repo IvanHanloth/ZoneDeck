@@ -17,9 +17,9 @@ pub use hotkey::{
 };
 pub use setting::{
     DEFAULT_AUTO_HIDE_TIME, DEFAULT_DECK_ID, DEFAULT_LOG_LEVEL, DEFAULT_LOG_RETENTION_DAYS,
-    LOG_LEVEL_DEBUG, LOG_LEVEL_ERROR, LOG_LEVEL_INFO, LOG_LEVEL_WARN, LOG_LEVELS, Notifications,
-    POWER_SCOPE_IMAGE, POWER_SCOPE_SELF, POWER_SCOPE_TREE, POWER_SCOPES, Setting, Verhub,
-    normalize_log_level, normalize_power_scope,
+    LOG_LEVEL_DEBUG, LOG_LEVEL_ERROR, LOG_LEVEL_INFO, LOG_LEVEL_WARN, LOG_LEVELS,
+    MAX_AUTO_HIDE_TIME, MIN_AUTO_HIDE_TIME, Notifications, POWER_SCOPE_IMAGE, POWER_SCOPE_SELF,
+    POWER_SCOPE_TREE, POWER_SCOPES, Setting, Verhub, normalize_log_level, normalize_power_scope,
 };
 pub use store::{ConfigError, LoadNote};
 pub use tray::{
@@ -34,7 +34,10 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Deck, ProcessRule, WhitelistRule, WindowInfo, WindowRule};
-use store::{backup_newer_schema, is_newer_schema, quarantine_corrupt, strip_nulls, tmp_path};
+use store::{
+    ScopeMigrationScan, backup_newer_schema, is_newer_schema, quarantine_corrupt, strip_nulls,
+    tmp_path,
+};
 
 /// `serde(default)` 用：布尔字段缺省为真。
 pub(crate) fn default_true() -> bool {
@@ -68,10 +71,10 @@ pub struct Config {
     pub notifications: Notifications,
     #[serde(default)]
     pub verhub: Verhub,
-    /// 「窗口」规则（细粒度）；恒为当前启用工作区规则的权威副本。
+    /// 「窗口」规则（细粒度）；恒为启用工作区规则的镜像。
     #[serde(default)]
     pub window_rules: Vec<WindowRule>,
-    /// 「进程」规则（粗粒度）；恒为当前启用工作区规则的权威副本。
+    /// 「进程」规则（粗粒度）；恒为启用工作区规则的镜像。
     #[serde(default)]
     pub process_rules: Vec<ProcessRule>,
     /// 工作区列表；[`Config::normalize`] 保证至少含一个（默认工作区）。
@@ -147,6 +150,13 @@ impl Config {
         Ok(config)
     }
 
+    /// 同 [`Config::from_json`]，并在反序列化前摘出移出工作区级字段的原始取值。
+    fn from_json_scanned(s: &str) -> Result<(Self, ScopeMigrationScan), ConfigError> {
+        let raw: serde_json::Value = serde_json::from_str(s)?;
+        let scan = ScopeMigrationScan::from_raw(&raw);
+        Ok((Self::from_value(raw)?, scan))
+    }
+
     pub fn to_json(&self) -> Result<String, ConfigError> {
         Ok(serde_json::to_string_pretty(self)?)
     }
@@ -161,15 +171,20 @@ impl Config {
         }
     }
 
-    /// 同 [`Config::load`]，但额外报告加载异常：解析失败已回退默认值（原文件改名为
-    /// 同目录 `*.bad` 备份），或配置来自更高的 schema 版本（原文件复制一份留底）。
-    /// 返回 `(配置, 说明)`；一切正常时第二项为 `None`。
+    /// 同 [`Config::load`]，但额外报告加载异常与迁移说明，见 [`LoadNote`]；
+    /// 同时出现时以 `Corrupt`、`NewerSchema` 为准。返回 `(配置, 说明)`，一切正常时第二项为 `None`。
     pub fn load_reporting(path: &Path) -> Result<(Self, Option<LoadNote>), ConfigError> {
         match std::fs::read_to_string(path) {
-            Ok(s) => match Self::from_json(&s) {
-                Ok(config) => {
-                    let note = is_newer_schema(&config.version)
-                        .then(|| LoadNote::NewerSchema(backup_newer_schema(path, &config.version)));
+            Ok(s) => match Self::from_json_scanned(&s) {
+                Ok((config, scan)) => {
+                    let note = if is_newer_schema(&config.version) {
+                        Some(LoadNote::NewerSchema(backup_newer_schema(
+                            path,
+                            &config.version,
+                        )))
+                    } else {
+                        scan.note(&config)
+                    };
                     Ok((config, note))
                 }
                 Err(e) => Ok((
@@ -205,13 +220,11 @@ impl Config {
     }
 
     /// 工作区归一：旧配置迁移出默认工作区，保证 id 非空唯一、`active_deck` 有效，
-    /// 并把顶层规则回灌当前启用的工作区（顶层是它的权威副本，核心与旧界面
-    /// 继续读写顶层，规则改动由此同步进工作区条目）。幂等。
+    /// 并以工作区的规则为准回写顶层。幂等。
     fn normalize_decks(&mut self) {
-        // 旧配置迁移：用户手上这套设置成为全局配置的起点，规则收进「默认工作区」。
-        // 默认工作区一项都不覆盖——它就是全局配置本身。
+        // 旧配置迁移：顶层设置作为全局配置，规则收进不带覆盖项的默认工作区。
         if self.decks.is_empty() {
-            self.global_scope = DeckScope::capture(&self.hotkey, &self.setting);
+            self.global_scope = DeckScope::capture(&self.setting);
             self.decks.push(Deck {
                 id: DEFAULT_DECK_ID.to_string(),
                 window_rules: self.window_rules.clone(),
@@ -246,31 +259,26 @@ impl Config {
         }
 
         self.global_scope.normalize();
-        let global = self.global_scope.clone();
 
-        // 顶层是「当前工作区实际生效的配置」，核心只读它：
-        // 全局配置叠上当前工作区的覆盖项，再走一遍各自的归一。
+        // 顶层的工作区级字段 = 全局配置叠上启用工作区的覆盖项。
         let active = self
             .decks
             .iter()
             .find(|d| d.id == self.active_deck)
             .expect("active_deck 刚被归一为有效 id");
-        let effective = active.overrides.resolve(&global);
+        let effective = active.overrides.resolve(&self.global_scope);
         let (window_rules, process_rules) =
             (active.window_rules.clone(), active.process_rules.clone());
-        effective.apply(&mut self.hotkey, &mut self.setting);
-        self.hotkey.normalize();
+        effective.apply(&mut self.setting);
         self.setting.normalize();
         self.window_rules = window_rules;
         self.process_rules = process_rules;
     }
 
-    /// 把顶层配置此刻的值记回当前工作区的覆盖项：与全局一致的收回，不一致的记下。
-    ///
-    /// 顶层是「全局 + 当前工作区覆盖」算出来的，所以直接改顶层（如托盘里切换
-    /// 自动隐藏）之后必须调用它，否则下一次归一会把那次改动算回去。
+    /// 把顶层工作区级字段此刻的值记回启用工作区的覆盖项，只记与生效值不同的项。
+    /// 直接改了顶层工作区级字段后须调用，否则下次归一会被算回去。
     pub fn capture_active_overrides(&mut self) {
-        let scope = DeckScope::capture(&self.hotkey, &self.setting);
+        let scope = DeckScope::capture(&self.setting);
         let effective = self.effective_scope(&self.active_deck.clone());
         let active = self.active_deck.clone();
         if let Some(deck) = self.decks.iter_mut().find(|d| d.id == active) {

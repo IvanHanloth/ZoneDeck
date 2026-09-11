@@ -60,6 +60,8 @@ pub enum Msg {
     CaptureDoneBody,
     CaptureNoneTitle,
     CaptureNoneBody,
+    ScopeMigratedTitle,
+    ScopeMigratedBody,
     ErrReloadConfig,
     ErrCoreExited,
     ErrNotifyCore,
@@ -141,6 +143,10 @@ impl Msg {
             Msg::CaptureDoneBody => "新增 {count} 条窗口绑定",
             Msg::CaptureNoneTitle => "没有可收录的窗口",
             Msg::CaptureNoneBody => "当前没有可见且带标题的窗口，或它们都已经绑定过了",
+            Msg::ScopeMigratedTitle => "设置已迁移",
+            Msg::ScopeMigratedBody => {
+                "隐藏类热键与「隐藏时」选项改为全局设置，个别工作区原来的值已统一，详见日志。"
+            }
             Msg::ErrReloadConfig => "重载配置失败：{err}",
             Msg::ErrCoreExited => "核心已退出",
             Msg::ErrNotifyCore => "无法通知核心",
@@ -221,6 +227,10 @@ impl Msg {
             Msg::CaptureNoneBody => {
                 "There are no visible titled windows right now, or they are all bound already"
             }
+            Msg::ScopeMigratedTitle => "Settings migrated",
+            Msg::ScopeMigratedBody => {
+                "The hide / show hotkeys and the “When hiding” options are now shared by all workspaces. Values that differed in some workspaces were unified; see the log for details."
+            }
             Msg::ErrReloadConfig => "Failed to reload configuration: {err}",
             Msg::ErrCoreExited => "The core has exited",
             Msg::ErrNotifyCore => "Cannot reach the core",
@@ -299,6 +309,10 @@ impl Msg {
             Msg::CaptureDoneBody => "新增 {count} 條視窗綁定",
             Msg::CaptureNoneTitle => "沒有可收錄的視窗",
             Msg::CaptureNoneBody => "目前沒有可見且帶標題的視窗，或它們都已經綁定過了",
+            Msg::ScopeMigratedTitle => "設定已移轉",
+            Msg::ScopeMigratedBody => {
+                "隱藏類快速鍵與「隱藏時」選項改為所有工作區共用，個別工作區原本的值已統一，詳見記錄檔。"
+            }
             Msg::ErrReloadConfig => "重新載入設定失敗：{err}",
             Msg::ErrCoreExited => "核心已結束",
             Msg::ErrNotifyCore => "無法通知核心",
