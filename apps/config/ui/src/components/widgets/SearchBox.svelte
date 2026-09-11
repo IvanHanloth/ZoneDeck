@@ -5,8 +5,10 @@
   import IconX from "~icons/lucide/x";
   import Flyout from "../fluent/Flyout.svelte";
   import { navItem } from "../../lib/ui/nav.js";
-  import { search } from "../../lib/domain/search.js";
-  import {app} from "../../lib/stores/app.svelte.js";
+  import { routeHit, routeLabel, search } from "../../lib/domain/search.js";
+  import {app, goTab} from "../../lib/stores/app.svelte.js";
+  import {deckName} from "../../lib/stores/decks.svelte.js";
+  import {editingDeck} from "../../lib/stores/editing.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   let query = $state("");
@@ -17,6 +19,8 @@
   let open = $state(false);
 
   const hits = $derived(search(query));
+  /** 落到工作区层的结果以它为前缀。 */
+  const editingName = $derived(deckName(editingDeck()));
 
   // 有输入就展开（没结果也开着，好把「无匹配」说出来），清空则收起。
   // 换关键字后高亮回到第一条。
@@ -63,8 +67,9 @@
   async function go(hit) {
     query = "";
     input?.blur();
-    const switched = app.tab !== hit.tab;
-    app.tab = hit.tab;
+    const {tab, section} = routeHit(hit, app.level);
+    const switched = app.tab !== tab || (!!section && section !== app.globalSection);
+    goTab(tab, {section});
     if (hit.kind === "page") return;
 
     // 等页面换完再找锚点；标题即锚点，不用逐项登记 id。
@@ -152,6 +157,7 @@
   {#if hits.length}
     {#each hits as hit, i (hit.labelKey)}
       {@const Icon = navItem(hit.tab).icon}
+      {@const page = routeLabel(routeHit(hit, app.level), editingName)}
       <button
         class="res"
         class:active={i === active}
@@ -167,7 +173,7 @@
           <span class="res-label">{hit.label}</span>
           {#if hit.desc}<span class="res-desc">{hit.desc}</span>{/if}
         </span>
-        {#if hit.kind !== "page"}<span class="res-page">{hit.page}</span>{/if}
+        {#if page !== hit.label}<span class="res-page">{page}</span>{/if}
       </button>
     {/each}
   {:else}
@@ -215,7 +221,7 @@
     outline: none;
   }
   input::placeholder {
-    color: var(--text-3);
+    color: var(--text-2);
   }
 
   .x {
@@ -286,7 +292,7 @@
     flex: none;
     max-width: 40%;
     font-size: 12px;
-    color: var(--text-3);
+    color: var(--text-2);
   }
 
   .empty {

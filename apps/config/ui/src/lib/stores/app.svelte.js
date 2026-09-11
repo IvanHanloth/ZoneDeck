@@ -3,7 +3,7 @@
 // 只放状态与直接改状态的小动作（导航、报错）。会发起 IPC 的行为按主题分在
 // 同目录的其他 store 里：core / windows / save / updates / telemetry / session。
 
-import {DECK_HOME, ROOT_HOME, levelOf} from "../ui/nav.js";
+import {DECK_HOME, GLOBAL_SECTIONS, ROOT_HOME, levelOf} from "../ui/nav.js";
 
 export const app = $state({
   /** config.json 的完整内容；表单直接 bind 到它的字段。 */
@@ -42,6 +42,8 @@ export const app = $state({
     level: "root",
     /** 二级页正在编辑哪个工作区；编辑不要求它是启用中的那个。 */
     editingDeck: "",
+    /** 「全局配置」当前显示的分段。 */
+    globalSection: GLOBAL_SECTIONS[0],
     /** 上一次换层的方向，决定进场动画朝哪边推："in" 进二级，"out" 回一级。 */
     navDir: "in",
   /** 窗口恢复工具弹窗，可由托盘菜单直接拉起。 */
@@ -72,10 +74,7 @@ export const app = $state({
   broadPatterns: new Set(),
 });
 
-/**
- * 进入工作区二级页面。参考 Windows 设置：二级页从右侧推入盖住一级页。
- * `tab` 省略时停在窗口绑定。
- */
+/** 进入工作区层；`tab` 省略时停在概览。 */
 export function enterDeck(tab = DECK_HOME) {
     app.navDir = "in";
     app.level = "deck";
@@ -89,8 +88,12 @@ export function exitDeck(tab = ROOT_HOME) {
     app.tab = tab;
 }
 
-/** 跳到任意页签，自动切到它所属的那一层。搜索结果与托盘直达都走它。 */
-export function goTab(tab) {
+/**
+ * 跳到任意页签，自动切到它所属的那一层；`section` 指定「全局配置」的分段。
+ * 搜索结果与托盘直达都走它。
+ */
+export function goTab(tab, {section} = {}) {
+    if (section) app.globalSection = section;
     const level = levelOf(tab);
     if (level === app.level) {
         app.tab = tab;

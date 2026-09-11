@@ -1,9 +1,8 @@
 // 页签清单：导航栏与搜索结果共用一份，图标即页面的身份标识。
 //
 // 界面分两层，各有一套导航：
-//   根层（level "root"）——管工作区本身，以及全实例共享的东西。
-//   工作区层（level "deck"）——只管当前这一个工作区的配置，由首页的
-//   「编辑配置」进入，可随时返回根层。
+//   根层（level "root"）——工作区列表，以及全实例共享的设置。
+//   工作区层（level "deck"）——只管正在编辑的那一个工作区。
 // 两层的页签 id 不重叠，`navItem` 因而能只凭 id 认出它属于哪一层。
 
 import IconLayers from "~icons/lucide/layers";
@@ -11,6 +10,7 @@ import IconHouse from "~icons/lucide/house";
 import IconAppWindow from "~icons/lucide/app-window";
 import IconShieldCheck from "~icons/lucide/shield-check";
 import IconKeyboard from "~icons/lucide/keyboard";
+import IconMouse from "~icons/lucide/mouse";
 import IconEyeOff from "~icons/lucide/eye-off";
 import IconZap from "~icons/lucide/zap";
 import IconChartColumn from "~icons/lucide/chart-column";
@@ -29,11 +29,11 @@ export const ROOT_NAV = [
     {id: "options", labelKey: "tab.options", icon: IconSettings, footer: true},
 ];
 
-/** 工作区层页签：只作用于当前工作区，因而没有「关于」「通用设置」。 */
+/** 工作区层页签：只作用于正在编辑的工作区。 */
 export const DECK_NAV = [
     {id: "deckHome", labelKey: "tab.deckHome", icon: IconHouse},
     {id: "binding", labelKey: "tab.binding", icon: IconAppWindow},
-  { id: "hotkeys", labelKey: "tab.hotkeys", icon: IconKeyboard },
+  { id: "hotkeys", labelKey: "tab.hotkeys", icon: IconMouse },
   { id: "hide", labelKey: "tab.hide", icon: IconEyeOff },
   { id: "power", labelKey: "tab.power", icon: IconZap },
 ];
@@ -41,6 +41,9 @@ export const DECK_NAV = [
 /** 进入某一层时默认停在哪一页。 */
 export const ROOT_HOME = "home";
 export const DECK_HOME = "deckHome";
+
+/** 「全局配置」的分段，与工作区层的三页一一对应、共用 id。 */
+export const GLOBAL_SECTIONS = ["hotkeys", "hide", "power"];
 
 /** 两层合并的清单，供按 id 查找与搜索索引使用。 */
 export const NAV = [...ROOT_NAV, ...DECK_NAV];

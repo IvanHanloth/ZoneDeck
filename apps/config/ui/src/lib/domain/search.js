@@ -4,11 +4,13 @@
 //   `<前缀>.<名字>` 且存在同名的 `<名字>Desc`  → 一条设置项（标题 + 说明）
 //   `<前缀>.<名字>Card`（或就叫 `card`）        → 一个分组小标题
 //   `tab.<页签>`                               → 一个页面
+//   `KEY_TAB` 登记的键                          → 一条设置项，可以没有说明
 // 前缀决定条目属于哪一页。键的归属与语言无关，故骨架取自简中 catalog；
 // 三份 catalog 键集一致由 i18n 单测保证。
 
 import zhCN from "../../locales/zh-CN.js";
 import { t } from "../stores/i18n.svelte.js";
+import {GLOBAL_SECTIONS, levelOf} from "../ui/nav.js";
 
 /** 文案键前缀 → 所在页签。未列出的前缀不参与搜索。 */
 const PREFIX_TAB = {
@@ -25,27 +27,25 @@ const PREFIX_TAB = {
   hotkeys: "hotkeys",
   hide: "hide",
   power: "power",
-  // 提示设置已并入通用设置页
   notify: "options",
   tray: "options",
   options: "options",
   about: "about",
 };
 
-/**
- * 界面改版后被搬到别的页面上、前缀已经推不准的文案键，逐条改判。
- * 键名保持原样是有意的——改名等于把三份 catalog 与用到它的组件一起动，
- * 换来的只是让这张表变短。
- */
+/** 所在页与前缀不符的文案键，逐条指定所在页。 */
 const KEY_TAB = {
+    "hotkeys.hideShow": "globalHotkeys",
+    "hotkeys.hideOnly": "globalHotkeys",
+    "hotkeys.showOnly": "globalHotkeys",
+    "hotkeys.hideForeground": "globalHotkeys",
     "hotkeys.deckCycle": "globalHotkeys",
     "hotkeys.captureWindows": "globalHotkeys",
     "hotkeys.captureDeck": "globalHotkeys",
-    "hotkeys.hideForeground": "globalHotkeys",
-    "home.deckHotkey": "hotkeys",
+    "home.deckHotkey": "deckHome",
 };
 
-/** 能效统计整块搬去了根层，其余 power.* 仍在工作区的能效控制页。 */
+/** power.stats* 属于能效统计页，其余按前缀归属。 */
 function tabOf(prefix, name) {
     if (prefix === "power" && name.startsWith("stats")) return "stats";
     return PREFIX_TAB[prefix];
@@ -79,6 +79,8 @@ function buildIndex() {
       entries.push({ kind: "group", tab, labelKey: key });
     } else if (has.has(`${key}Desc`)) {
       entries.push({ kind: "setting", tab, labelKey: key, descKey: `${key}Desc` });
+    } else if (Object.hasOwn(KEY_TAB, key)) {
+      entries.push({ kind: "setting", tab, labelKey: key });
     }
   }
 
@@ -95,6 +97,24 @@ export function entryText(entry) {
     desc: entry.descKey ? t(entry.descKey) : "",
     page: t(`tab.${entry.tab}`),
   };
+}
+
+/**
+ * 条目的落点 `{tab, section}`：工作区级设置在根层落到「全局配置」的同名分段，
+ * 在工作区层落到正在编辑的工作区的对应页；其余条目原样落位。
+ */
+export function routeHit(hit, level) {
+    if (level === "root" && GLOBAL_SECTIONS.includes(hit.tab)) {
+        return {tab: "globalScope", section: hit.tab};
+    }
+    return {tab: hit.tab};
+}
+
+/** 落点的页名，带上层级：「全局配置 › 分段名」「工作区名 › 页名」。 */
+export function routeLabel({tab, section}, deckName) {
+    if (section) return `${t("tab.globalScope")} › ${t(`tab.${section}`)}`;
+    const page = t(`tab.${tab}`);
+    return levelOf(tab) === "deck" ? `${deckName} › ${page}` : page;
 }
 
 // 打分：命中标题优于命中说明，从头匹配优于中间匹配。

@@ -5,13 +5,13 @@ export default {
   "app.loadingConfig": "正在載入設定…",
 
   "tab.home": "工作區",
-  "tab.deckHome": "首頁",
-    "tab.globalHotkeys": "全域快速鍵",
+  "tab.deckHome": "概覽",
+    "tab.globalHotkeys": "快速鍵",
     "tab.globalScope": "全域設定",
     "tab.stats": "能效統計",
   "tab.binding": "視窗綁定",
   "tab.whitelist": "白名單",
-  "tab.hotkeys": "快速鍵與滑鼠",
+  "tab.hotkeys": "滑鼠與閒置",
   "tab.hide": "隱藏設定",
   "tab.power": "能效控制",
   "tab.options": "通用設定",
@@ -20,9 +20,8 @@ export default {
   "nav.expand": "展開導覽",
   "nav.collapse": "摺疊導覽",
 
-    "deck.back": "返回工作區管理",
-    "deck.editing": "正在設定「{name}」",
-    "deck.notActive": "未啟用，變更下次啟用時生效",
+    "deck.notActive": "未啟用",
+    "deck.activate": "啟用",
     "deckHome.rename": "重新命名",
     "deckHome.renameAria": "工作區名稱",
     "deckHome.counts": "已繫結 {w} 個視窗 / {p} 個處理程序",
@@ -478,6 +477,19 @@ export default {
     "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
   "options.taskbarSettings": "Windows 工作列設定",
 
+
+  "options.hidingCard": "隱藏時",
+  "options.hideIcon": "一併隱藏通知區域圖示",
+  "options.hideIconDesc":
+    "隱藏視窗時連 ZoneDeck 自身的通知區域圖示一起隱藏，更為隱密；不影響其他程式的通知區域圖示。再次觸發快速鍵即可復原。",
+  "options.needTrayFirst": "需先開啟「顯示通知區域圖示」",
+  "options.hideConfig": "一併隱藏設定視窗",
+  "options.hideConfigDesc":
+    "觸發隱藏時，設定視窗正開著就把它一起隱藏，復原時一併顯示；沒開著則不去動它。",
+  "options.helpOtherIcons": "想要隱藏其他應用程式的通知區域圖示？",
+  "options.helpOtherIconsUrl":
+    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
+  "options.taskbarSettings": "Windows 工作列設定",
 
   "options.logCard": "記錄檔",
   "options.logRetention": "記錄檔保留天數",

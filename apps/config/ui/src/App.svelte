@@ -43,6 +43,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
   const PageIcon = $derived(navItem(app.tab).icon);
   const fill = $derived(FILL_TABS.includes(app.tab));
   const inDeck = $derived(app.level === "deck");
+  const bodyKey = $derived(inDeck ? `${app.tab}@${editingDeck()?.id}` : app.tab);
 
   // 导航折叠：窄窗口自动收起，点汉堡后以用户意愿为准。
   let innerWidth = $state(globalThis.innerWidth ?? 1024);
@@ -155,16 +156,16 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
       <!-- 标题不进 key 块：同 Win11 设置，换页时标题直接切换，不跟正文动画。 -->
         <div class="head" class:wide={fill}>
             {#if inDeck}
-                <DeckBar/>
+                <DeckBar page={pageTitle}/>
+            {:else}
+                <h1 class="type-subtitle page-title">
+                    <PageIcon width="22" height="22"/>
+                    {pageTitle}
+                </h1>
             {/if}
-            <h1 class="type-subtitle page-title">
-                <PageIcon width="22" height="22"/>
-                {pageTitle}
-            </h1>
         </div>
-      <!-- key 到 tab 上：换页时正文整块重建，进场动画随之重播，
-           滚动容器也一并新建，新页面自然从顶部开始看。 -->
-      {#key app.tab}
+      <!-- 换页或换编辑的工作区时正文整块重建，进场动画随之重播，滚动也回到顶部。 -->
+      {#key bodyKey}
         <div class="page-body" class:fill>
           <div class="page-inner">
             {#if !app.config}

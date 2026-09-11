@@ -1,6 +1,7 @@
-import {describe, expect, it} from "vitest";
-import {INDEX, search} from "./search.js";
-import {NAV} from "../ui/nav.js";
+import {afterEach, describe, expect, it} from "vitest";
+import {INDEX, routeHit, routeLabel, search} from "./search.js";
+import {GLOBAL_SECTIONS, NAV} from "../ui/nav.js";
+import {setLangPref} from "../stores/i18n.svelte.js";
 
 /** 索引里某条目的页签。 */
 function tabOfKey(key) {
@@ -20,22 +21,101 @@ describe("INDEX", () => {
         for (const nav of NAV) expect(pages, nav.id).toContain(nav.id);
     });
 
-    it("搬去根层的工作区热键指向全局热键页，不再指向工作区的热键页", () => {
-        expect(tabOfKey("hotkeys.deckCycle")).toBe("globalHotkeys");
-        expect(tabOfKey("hotkeys.captureWindows")).toBe("globalHotkeys");
-        expect(tabOfKey("hotkeys.captureDeck")).toBe("globalHotkeys");
+    it("键盘热键都指向「热键」页", () => {
+        for (const key of [
+            "hotkeys.hideShow",
+            "hotkeys.hideOnly",
+            "hotkeys.showOnly",
+            "hotkeys.hideForeground",
+            "hotkeys.deckCycle",
+            "hotkeys.captureWindows",
+            "hotkeys.captureDeck",
+        ]) {
+            expect(tabOfKey(key), key).toBe("globalHotkeys");
+        }
     });
 
-    it("同前缀里没搬走的热键仍属工作区的热键页", () => {
+    it("其余 hotkeys.* 属于工作区层的「鼠标与空闲」页", () => {
         expect(tabOfKey("hotkeys.autoHide")).toBe("hotkeys");
         expect(tabOfKey("hotkeys.cornerRestore")).toBe("hotkeys");
     });
 
-    it("能效统计指向根层的统计页，其余能效项仍在工作区的能效控制页", () => {
+    it("直达热键指向概览", () => {
+        expect(tabOfKey("home.deckHotkey")).toBe("deckHome");
+    });
+
+    it("能效统计指向根层的统计页，其余能效项在工作区层的能效控制页", () => {
         expect(tabOfKey("power.statsCard")).toBe("stats");
         expect(tabOfKey("power.statsFreeze")).toBe("stats");
         expect(tabOfKey("power.freezeAfterHide")).toBe("power");
         expect(tabOfKey("power.scopeFreeze")).toBe("power");
+    });
+});
+
+describe("隐藏类热键", () => {
+    afterEach(() => setLangPref("zh-CN"));
+
+    it("没有说明也收录为「热键」页的设置项", () => {
+        for (const key of ["hotkeys.hideShow", "hotkeys.hideOnly", "hotkeys.showOnly"]) {
+            const entry = INDEX.find((e) => e.labelKey === key);
+            expect(entry, key).toMatchObject({kind: "setting", tab: "globalHotkeys"});
+        }
+    });
+
+    it.each([
+        ["zh-CN", "隐藏 / 显示"],
+        ["en", "Hide / show"],
+        ["zh-TW", "隱藏 / 顯示"],
+    ])("%s 下搜「%s」命中「热键」页的对应行", (lang, query) => {
+        setLangPref(lang);
+        const hit = search(query).find((h) => h.labelKey === "hotkeys.hideShow");
+        expect(hit?.tab).toBe("globalHotkeys");
+    });
+});
+
+describe("routeHit", () => {
+    it("根层把工作区级设置落到「全局配置」的同名分段", () => {
+        for (const tab of GLOBAL_SECTIONS) {
+            expect(routeHit({tab}, "root")).toEqual({tab: "globalScope", section: tab});
+        }
+    });
+
+    it("工作区层落到正在编辑的工作区的对应页", () => {
+        for (const tab of GLOBAL_SECTIONS) {
+            expect(routeHit({tab}, "deck")).toEqual({tab});
+        }
+    });
+
+    it("其余页面在两层都原样落位", () => {
+        for (const level of ["root", "deck"]) {
+            for (const tab of ["home", "globalHotkeys", "whitelist", "options", "deckHome", "binding"]) {
+                expect(routeHit({tab}, level), `${level} / ${tab}`).toEqual({tab});
+            }
+        }
+    });
+
+    it("搜「静音」的首条在根层进全局配置的隐藏设置，在工作区层进隐藏设置页", () => {
+        const [hit] = search("静音");
+        expect(hit.labelKey).toBe("hide.muteAfterHide");
+        expect(routeHit(hit, "root")).toEqual({tab: "globalScope", section: "hide"});
+        expect(routeHit(hit, "deck")).toEqual({tab: "hide"});
+    });
+});
+
+describe("routeLabel", () => {
+    it("全局配置的分段写成「全局配置 › 分段名」", () => {
+        expect(routeLabel({tab: "globalScope", section: "hide"}, "摸鱼专用")).toBe("全局配置 › 隐藏设置");
+        expect(routeLabel({tab: "globalScope", section: "hotkeys"}, "摸鱼专用")).toBe("全局配置 › 鼠标与空闲");
+    });
+
+    it("工作区层的页写成「工作区名 › 页名」", () => {
+        expect(routeLabel({tab: "hide"}, "摸鱼专用")).toBe("摸鱼专用 › 隐藏设置");
+        expect(routeLabel({tab: "binding"}, "摸鱼专用")).toBe("摸鱼专用 › 窗口绑定");
+    });
+
+    it("根层的页只写页名", () => {
+        expect(routeLabel({tab: "whitelist"}, "摸鱼专用")).toBe("白名单");
+        expect(routeLabel({tab: "globalScope"}, "摸鱼专用")).toBe("全局配置");
     });
 });
 
