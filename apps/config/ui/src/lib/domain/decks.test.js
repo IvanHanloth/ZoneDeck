@@ -1,28 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
     capturable,
   cascadeStyle,
   deckName,
-  deckNameKey,
+  fallbackName,
   itemLabel,
-  mouseEnabled,
   newDeckId,
+  nextDeckName,
   previewItems,
+  replaceSummary,
   scopeTargetOf,
 } from "./decks.js";
+import { setLangPref, t as translate } from "../stores/i18n.svelte.js";
 
-/** 取文案的替身：直接返回键，断言里看得出回退到了哪个键。 */
-const t = (key) => key;
+/** 取文案的替身：返回键，带序号时附在 # 后，断言里看得出回退到了哪个键。 */
+const t = (key, params) => (params?.n == null ? key : `${key}#${params.n}`);
 
-describe("deckNameKey", () => {
-  it("默认工作区与新建工作区回退到不同的文案", () => {
-    expect(deckNameKey({ id: "default" })).toBe("home.defaultDeck");
-    expect(deckNameKey({ id: "deck-abc" })).toBe("home.unnamed");
+describe("fallbackName", () => {
+  it("默认工作区回退到专名", () => {
+    expect(fallbackName({ id: "default", order: 0 }, t)).toBe("home.defaultDeck");
   });
 
-  it("缺失的工作区按新建处理", () => {
-    expect(deckNameKey(null)).toBe("home.unnamed");
-    expect(deckNameKey(undefined)).toBe("home.unnamed");
+  it("其余工作区按序号回退到「工作区 {n}」", () => {
+    expect(fallbackName({ id: "deck-abc", order: 2 }, t)).toBe("home.unnamed#3");
+  });
+
+  it("缺失的工作区按第 1 个处理", () => {
+    expect(fallbackName(null, t)).toBe("home.unnamed#1");
   });
 });
 
@@ -31,9 +35,42 @@ describe("deckName", () => {
     expect(deckName({ id: "default", name: "摸鱼" }, t)).toBe("摸鱼");
   });
 
-  it("空名字回退到文案", () => {
+  it("空名字回退到默认名称", () => {
     expect(deckName({ id: "default", name: "" }, t)).toBe("home.defaultDeck");
-    expect(deckName({ id: "deck-1", name: "" }, t)).toBe("home.unnamed");
+    expect(deckName({ id: "deck-1", name: "", order: 1 }, t)).toBe("home.unnamed#2");
+  });
+});
+
+describe("nextDeckName", () => {
+  afterEach(() => setLangPref("zh-CN"));
+
+  /** 同 mock：未命名的默认工作区与另外两个。 */
+  const mockDecks = [
+    { id: "default", name: "", order: 0 },
+    { id: "deck-work", name: "摸鱼专用", order: 1 },
+    { id: "deck-empty", name: "会议模式", order: 2 },
+  ];
+
+  it("从现有数量加 1 起", () => {
+    expect(nextDeckName(mockDecks, t)).toBe("home.unnamed#4");
+    expect(nextDeckName([], t)).toBe("home.unnamed#1");
+  });
+
+  it("名称已被占用就继续递增", () => {
+    const decks = [
+      { id: "a", name: "工作区 3", order: 0 },
+      { id: "b", name: "工作区 4", order: 1 },
+    ];
+    expect(nextDeckName(decks, translate)).toBe("工作区 5");
+  });
+
+  it.each([
+    ["zh-CN", "工作区 4"],
+    ["en", "Workspace 4"],
+    ["zh-TW", "工作區 4"],
+  ])("%s 下已有 3 个工作区时得到「%s」", (lang, name) => {
+    setLangPref(lang);
+    expect(nextDeckName(mockDecks, translate)).toBe(name);
   });
 });
 
@@ -105,13 +142,15 @@ describe("cascadeStyle", () => {
   });
 
   it("窗口再多也不越出预览区", () => {
-    for (const n of [2, 3, 4, 5]) {
-      for (let i = 0; i < n; i++) {
-        const s = cascadeStyle(i, n);
-        expect(pct(s, "left")).toBeGreaterThanOrEqual(0);
-        expect(pct(s, "left") + 46).toBeLessThanOrEqual(100);
-        expect(pct(s, "top")).toBeGreaterThanOrEqual(0);
-        expect(pct(s, "top") + 55).toBeLessThanOrEqual(100);
+    for (const h of [0, 112, 400]) {
+      for (const n of [2, 3, 4, 5]) {
+        for (let i = 0; i < n; i++) {
+          const s = cascadeStyle(i, n, h);
+          expect(pct(s, "left")).toBeGreaterThanOrEqual(0);
+          expect(pct(s, "left") + 46).toBeLessThanOrEqual(100);
+          expect(pct(s, "top")).toBeGreaterThanOrEqual(0);
+          expect(pct(s, "top") + 55).toBeLessThanOrEqual(100);
+        }
       }
     }
   });
@@ -119,6 +158,14 @@ describe("cascadeStyle", () => {
   it("后面的窗口盖在前面的上方", () => {
     expect(cascadeStyle(0, 3)).toContain("z-index: 1");
     expect(cascadeStyle(2, 3)).toContain("z-index: 3");
+  });
+
+  it("矮的预览区加大纵向错位，露出下层的标题栏；够高时不变", () => {
+    const stepPx = (n, h) =>
+      ((pct(cascadeStyle(1, n, h), "top") - pct(cascadeStyle(0, n, h), "top")) / 100) * h;
+    expect(stepPx(2, 112)).toBeCloseTo(25);
+    expect(stepPx(3, 112)).toBeGreaterThan(20);
+    expect(cascadeStyle(1, 3, 400)).toBe(cascadeStyle(1, 3));
   });
 });
 
@@ -131,18 +178,15 @@ describe("newDeckId", () => {
   });
 });
 
-describe("mouseEnabled", () => {
-  const withMouse = (m) => ({ mouse: m });
-
-  it("任一按键启用即为真", () => {
-    expect(mouseEnabled(withMouse({ middle: { enabled: true } }))).toBe(true);
-    expect(mouseEnabled(withMouse({ side2: { enabled: true } }))).toBe(true);
+describe("replaceSummary", () => {
+  it("计出将移除的窗口规则与进程规则", () => {
+    const deck = { window_rules: [{ title: "a" }], process_rules: [{ process: "b" }, { process: "c" }] };
+    expect(replaceSummary(deck)).toEqual({ windows: 1, processes: 2 });
   });
 
-  it("全部关闭或字段缺失时为假", () => {
-    expect(mouseEnabled(withMouse({ middle: { enabled: false } }))).toBe(false);
-    expect(mouseEnabled(withMouse({}))).toBe(false);
-    expect(mouseEnabled(null)).toBe(false);
+  it("没有规则或没有工作区时都为 0", () => {
+    expect(replaceSummary({})).toEqual({ windows: 0, processes: 0 });
+    expect(replaceSummary(null)).toEqual({ windows: 0, processes: 0 });
   });
 });
 

@@ -30,7 +30,7 @@
 import {refreshStatus, startCore, startStatusPolling} from "./lib/stores/core.svelte.js";
 import {flushSave, hasUnsavedChanges, scheduleSave} from "./lib/stores/save.svelte.js";
 import {loadAll} from "./lib/stores/session.svelte.js";
-import {trackFeatures} from "./lib/stores/telemetry.svelte.js";
+import {analyticsUnanswered, trackFeatures} from "./lib/stores/telemetry.svelte.js";
 import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/stores/updates.svelte.js";
   import { flush as flushAnalytics } from "./lib/services/analytics.js";
   import { resolve, setLangPref, t } from "./lib/stores/i18n.svelte.js";
@@ -93,7 +93,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
       // 配置读完才知道用户授权没有，埋点一律排在它后面。
       trackFeatures();
       checkForUpdate();
-      loadAnnouncements({ popNew: true });
+      loadAnnouncements({ popNew: !analyticsUnanswered() });
     });
     const stopPolling = startStatusPolling(2000);
     const stopRestoreEvent = onAppEvent("open-restore", openRestoreTool);

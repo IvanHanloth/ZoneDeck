@@ -1,7 +1,6 @@
-// 工作区（Deck）的纯逻辑：命名回退、规则取用、预览排布与结构修复。
+// 工作区（Deck）的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
 
 import {NO_TITLE} from "./grouping.js";
-// 与 Svelte 状态无关的部分都放这里，便于单测；有状态的操作见 decks.svelte.js。
 
 /** 旧配置迁移出的默认工作区 id，与后端 `DEFAULT_DECK_ID` 一致。 */
 export const DEFAULT_DECK_ID = "default";
@@ -16,14 +15,27 @@ export const PREVIEW_MAX = 5;
 const WIN_W = 46;
 const WIN_H = 55;
 
-/** 名称留空时的回退文案键：迁移出的默认工作区与新建工作区各有一个。 */
-export function deckNameKey(deck) {
-  return deck?.id === DEFAULT_DECK_ID ? "home.defaultDeck" : "home.unnamed";
+/** 线框窗口标题栏的高度（px），与 .mw-bar 一致。 */
+const BAR_H = 25;
+
+/** 名称留空时的显示名：默认工作区有专名，其余为「工作区 {n}」，n 为序号，与核心一致。 */
+export function fallbackName(deck, t) {
+  if (deck?.id === DEFAULT_DECK_ID) return t("home.defaultDeck");
+  return t("home.unnamed", { n: (deck?.order ?? 0) + 1 });
 }
 
 /** 工作区的显示名；`t` 为取文案的函数。 */
 export function deckName(deck, t) {
-  return deck?.name || t(deckNameKey(deck));
+  return deck?.name || fallbackName(deck, t);
+}
+
+/** 新建时名称留空写入的「工作区 {n}」：n 从现有数量加 1 起，与已有名称重复就继续递增。 */
+export function nextDeckName(decks, t) {
+  const taken = new Set(decks.map((d) => deckName(d, t)));
+  for (let n = decks.length + 1; ; n++) {
+    const name = t("home.unnamed", { n });
+    if (!taken.has(name)) return name;
+  }
 }
 
 /** 两类规则合并为预览条目；超出 `max` 的只记数量。 */
@@ -43,10 +55,14 @@ export function itemLabel(item) {
   return r.process || r.path?.split(/[\\/]/).pop() || "";
 }
 
-/** 级联摆位：沿对角线错落体现堆叠与相对位置，整块在预览区内居中。 */
-export function cascadeStyle(i, n) {
+/**
+ * 级联摆位：沿对角线错落体现堆叠与相对位置，整块在预览区内居中。
+ * `height` 为预览区高度（px）；矮的预览区加大纵向错位，尽量露出下层的整条标题栏。
+ */
+export function cascadeStyle(i, n, height = 0) {
+  const minStepY = height > 0 ? (BAR_H / height) * 100 : 0;
   const stepX = n > 1 ? Math.min(12, (94 - WIN_W) / (n - 1)) : 0;
-  const stepY = n > 1 ? Math.min(10, (92 - WIN_H) / (n - 1)) : 0;
+  const stepY = n > 1 ? Math.min(Math.max(10, minStepY), (92 - WIN_H) / (n - 1)) : 0;
   const left = (100 - (WIN_W + stepX * (n - 1))) / 2 + i * stepX;
   const top = (100 - (WIN_H + stepY * (n - 1))) / 2 + i * stepY;
   return `left: ${left}%; top: ${top}%; z-index: ${i + 1};`;
@@ -57,10 +73,12 @@ export function newDeckId(rand = Math.random) {
   return `deck-${Date.now().toString(36)}${rand().toString(36).slice(2, 6)}`;
 }
 
-/** 任一鼠标键触发是否启用。 */
-export function mouseEnabled(setting) {
-  const m = setting?.mouse;
-  return ["left", "middle", "right", "side1", "side2"].some((k) => m?.[k]?.enabled);
+/** 用当前窗口替换绑定时将移除的窗口规则数与进程规则数。 */
+export function replaceSummary(deck) {
+  return {
+    windows: deck?.window_rules?.length ?? 0,
+    processes: deck?.process_rules?.length ?? 0,
+  };
 }
 
 /**

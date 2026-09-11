@@ -101,6 +101,18 @@ describe("routeHit", () => {
         expect(routeHit(hit, "root")).toEqual({tab: "globalScope", section: "hide"});
         expect(routeHit(hit, "deck")).toEqual({tab: "hide"});
     });
+
+    it("搜「直达热键」在两层都落到概览", () => {
+        const hit = search("直达热键").find((h) => h.labelKey === "home.deckHotkey");
+        expect(routeHit(hit, "root")).toEqual({tab: "deckHome"});
+        expect(routeHit(hit, "deck")).toEqual({tab: "deckHome"});
+    });
+
+    it("根层搜「直达」不会落到全局配置", () => {
+        for (const hit of search("直达")) {
+            expect(routeHit(hit, "root").tab, hit.labelKey).not.toBe("globalScope");
+        }
+    });
 });
 
 describe("routeLabel", () => {

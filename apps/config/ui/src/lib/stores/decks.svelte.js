@@ -107,14 +107,14 @@ export function switchDeck(id) {
   return true;
 }
 
-/** 新建工作区，返回其 id。一项都不覆盖——新工作区一律从全局配置起步。 */
+/** 新建工作区，返回其 id；名称留空时写入「工作区 {n}」。新工作区不带覆盖项，从全局配置起步。 */
 export function addDeck(name = "", hotkey = "") {
   const cfg = app.config;
   if (!cfg) return null;
   const id = pure.newDeckId();
     cfg.decks.push({
         id,
-        name,
+        name: name || pure.nextDeckName(cfg.decks, t),
         hotkey,
         order: cfg.decks.length,
         window_rules: [],
@@ -124,29 +124,28 @@ export function addDeck(name = "", hotkey = "") {
     return id;
 }
 
-/** 把一组窗口写成某个工作区的窗口规则，覆盖它原有的绑定。 */
+/** 用一组窗口替换某个工作区的全部绑定，返回移除的规则数。 */
 export function setDeckWindows(deck, windows) {
-    if (!deck) return 0;
+    const removed = pure.replaceSummary(deck);
+    if (!deck) return removed;
     deck.window_rules = windows.map(windowRuleFromWindow);
     deck.process_rules = [];
-    return deck.window_rules.length;
+    return removed;
 }
 
 /** 按一组窗口新建工作区，返回其 id。 */
-export function addDeckFromWindows(windows, name = "") {
+export function addDeckFromWindows(windows) {
     const cfg = app.config;
     if (!cfg || windows.length === 0) return null;
-    const id = addDeck(name);
+    const id = addDeck();
     if (!id) return null;
     setDeckWindows(deckById(id), windows);
   return id;
 }
 
-/** 把某个工作区的所有配置改回跟随全局。返回它原本有没有覆盖项。 */
-export function clearOverrides(deck) {
-    if (!deck || !Object.keys(deck.overrides ?? {}).length) return false;
-    deck.overrides = {};
-    return true;
+/** 改工作区自身的字段，如名称与直达热键。 */
+export function updateDeck(deck, fields) {
+    if (deck) Object.assign(deck, fields);
 }
 
 /** 删除工作区；最后一个不可删。删的是启用中的则先切到相邻一个。 */

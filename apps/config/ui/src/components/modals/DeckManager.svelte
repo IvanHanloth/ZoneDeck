@@ -1,14 +1,13 @@
 <script>
-    // 工作区管理：一次看全部工作区，拖动或改编号来排序，删除不要的。
-    //
-    // 排序有两条路：拖动适合就近微调，直接改编号适合列表长了之后一步到位。
-    // 两者都落到同一个 moveTo 上，编号一律重排成连续的 1..n。
+    // 工作区管理：拖动或输入序号排序，删除工作区。
+    import {tick} from "svelte";
     import IconGripVertical from "~icons/lucide/grip-vertical";
     import IconTrash from "~icons/lucide/trash-2";
     import IconCheck from "~icons/lucide/check";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import TextBox from "../fluent/TextBox.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
+    import {toast} from "../../lib/stores/toast.svelte.js";
     import {activeDeckId, deckName, decks, moveDeckTo, removeDeck} from "../../lib/stores/decks.svelte.js";
 
     let {open = $bindable(false)} = $props();
@@ -18,6 +17,7 @@
     let dragging = $state(null);
     /** 待确认删除的工作区；有值即弹出二次确认。 */
     let pending = $state(null);
+    let closeBtn = $state(null);
 
     /** 编号输入框里的临时值，失焦或回车才生效。 */
     let draftIndex = $state({});
@@ -46,9 +46,15 @@
         moveDeckTo(deck.id, to);
     }
 
-    function confirmDelete() {
-        if (pending) removeDeck(pending.id);
+    /** 删掉的那一行随之消失，焦点交给「关闭」。 */
+    async function confirmDelete() {
+        const deck = pending;
         pending = null;
+        const name = deckName(deck);
+        if (!deck || !removeDeck(deck.id)) return;
+        toast(t("home.deleted", {name}));
+        await tick();
+        closeBtn?.focus();
     }
 </script>
 
@@ -105,7 +111,7 @@
     </ul>
 
     {#snippet footer()}
-        <button class="btn primary" onclick={() => (open = false)}>{t("common.close")}</button>
+        <button bind:this={closeBtn} class="btn primary" onclick={() => (open = false)}>{t("common.close")}</button>
     {/snippet}
 </ContentDialog>
 

@@ -1,6 +1,5 @@
 <script>
-    // 工作区布局预览：线框图 + 图标展示它绑定的窗口 / 进程的堆叠关系。
-    // 根层首页的卡片与工作区二级页的首页共用这一份。
+    // 绑定预览：线框图 + 图标展示工作区绑定的窗口 / 进程的堆叠关系，首页与概览共用。
     import IconAppWindow from "~icons/lucide/app-window";
     import IconBoxes from "~icons/lucide/boxes";
     import IconRegex from "~icons/lucide/regex";
@@ -9,24 +8,27 @@
     import {deckRules} from "../../lib/stores/decks.svelte.js";
     import {cascadeStyle, itemLabel, previewItems} from "../../lib/domain/decks.js";
 
-    /** 画哪个工作区；`empty` 为空状态下追加的操作（如「去添加绑定」）。 */
-    let {deck = null, empty = null} = $props();
+    /** 画哪个工作区；`onbind` 为空状态下主按钮的动作，不传则不显示按钮。 */
+    let {deck = null, onbind = null} = $props();
 
     const items = $derived(previewItems(deckRules(deck)));
+    let height = $state(0);
 </script>
 
-<div class="preview">
+<div class="preview" bind:clientHeight={height}>
     {#if items.shown.length === 0}
         <div class="empty">
             <p class="hint">{t("home.empty")}</p>
-            {@render empty?.()}
+            {#if onbind}
+                <button class="btn primary" onclick={onbind}>{t("home.goBind")}</button>
+            {/if}
         </div>
     {:else}
         {#each items.shown as item, j}
             <div
                     class="mini-win"
                     class:process={item.kind === "process"}
-                    style={cascadeStyle(j, items.shown.length)}
+                    style={cascadeStyle(j, items.shown.length, height)}
             >
                 <div class="mw-bar">
                     {#if app.icons[item.rule.path]}
@@ -72,6 +74,8 @@
         align-items: center;
         justify-content: center;
         gap: 12px;
+        padding: 8px;
+        text-align: center;
     }
 
     .mini-win {

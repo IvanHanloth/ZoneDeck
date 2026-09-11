@@ -1,50 +1,54 @@
 <script>
-    // 工作区二级页的首页：上面是它的布局预览与名称，下面是这个工作区的常用入口。
-    // 与 Windows 设置首页同一个路数——概览在上，逐项设置各自有页，这里只作跳板。
-    import IconAppWindow from "~icons/lucide/app-window";
-    import IconCheck from "~icons/lucide/check";
-    import IconCrosshair from "~icons/lucide/crosshair";
-    import IconEyeOff from "~icons/lucide/eye-off";
+    // 工作区概览：预览与改名、直达热键、替换绑定、单独设置的项与删除。
+    import {tick} from "svelte";
     import IconKeyboard from "~icons/lucide/keyboard";
     import IconPencil from "~icons/lucide/pencil";
+    import IconReplace from "~icons/lucide/replace";
     import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
     import IconTrash from "~icons/lucide/trash-2";
-    import IconZap from "~icons/lucide/zap";
     import SettingsCard from "../fluent/SettingsCard.svelte";
-    import SettingsGroup from "../fluent/SettingsGroup.svelte";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import DeckPreview from "../widgets/DeckPreview.svelte";
+    import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
     import {app, exitDeck, goTab} from "../../lib/stores/app.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {toast} from "../../lib/stores/toast.svelte.js";
     import {
-        activeDeckId,
-        clearOverrides,
         deckName,
         deckRules,
         effectiveScope,
+        globalScope,
         removeDeck,
         setDeckWindows,
-        switchDeck,
+        updateDeck,
     } from "../../lib/stores/decks.svelte.js";
+    import {revertWithUndo} from "../../lib/stores/override.svelte.js";
     import {refreshWindows} from "../../lib/stores/windows.svelte.js";
-    import {capturable, deckNameKey} from "../../lib/domain/decks.js";
-    import {overriddenCount} from "../../lib/domain/scopeView.js";
+    import {capturable, fallbackName, replaceSummary} from "../../lib/domain/decks.js";
+    import {formatField, scopeSections} from "../../lib/domain/scopeView.js";
 
     /** 正在配置的工作区，由 App 传入。 */
     let {deck} = $props();
 
     const name = $derived(deckName(deck));
-    const isActive = $derived(!!deck && deck.id === activeDeckId());
     const rules = $derived(deckRules(deck));
-    const overrides = $derived(overriddenCount(effectiveScope(deck), deck?.overrides, t));
+    /** 单独设置的行，按页面顺序排成一列。 */
+    const custom = $derived(
+        scopeSections(effectiveScope(deck), deck?.overrides, t, true).flatMap((s) => s.rows),
+    );
 
     /** 改名：点名字就地编辑，回车或失焦落定，Esc 放弃。 */
     let renaming = $state(false);
     let draft = $state("");
+    let nameBtn = $state(null);
 
-    /** 待确认的动作："capture" | "revert" | "delete"；null 表示没有。 */
+    /** 待确认的动作："replace" | "revertAll" | "delete"；null 表示没有。 */
     let pending = $state(null);
+    /** 待替换的当前窗口与将移除的规则数。 */
+    let replacement = $state({windows: [], removed: replaceSummary(null)});
+
+    /** 「单独设置的项」整块；最后一行改回后焦点落在这里。 */
+    let block = $state(null);
 
     function startRename() {
         draft = deck?.name ?? "";
@@ -54,12 +58,18 @@
     function commitRename() {
         if (!renaming) return;
         renaming = false;
-        if (deck) deck.name = draft.trim();
+        updateDeck(deck, {name: draft.trim()});
     }
 
-    function onRenameKey(e) {
+    /** 回车落定、Esc 放弃，焦点回到名字上。 */
+    async function onRenameKey(e) {
         if (e.key === "Enter") commitRename();
         else if (e.key === "Escape") renaming = false;
+        else return;
+        // 拦下随后的 keypress，否则焦点回到名字按钮后会被当成一次点击。
+        e.preventDefault();
+        await tick();
+        nameBtn?.focus();
     }
 
     /** 挂上就聚焦并全选，点一下名字即可直接改。 */
@@ -68,185 +78,154 @@
         node.select();
     }
 
-    /** 按当前桌面上的窗口重写这个工作区的绑定；已有绑定时先确认。 */
-    async function capture() {
+    /** 用当前窗口替换绑定；会移除已有规则时先确认。 */
+    async function replace() {
         await refreshWindows().catch(() => {});
-        if (capturable(app.available).length === 0) return toast(t("home.captureNone"), true);
-        if (rules.windows.length || rules.processes.length) {
-            pending = "capture";
-            return;
-        }
-        doCapture();
+        const windows = capturable(app.available);
+        if (windows.length === 0) return toast(t("home.captureNone"), true);
+        replacement = {windows, removed: replaceSummary(deck)};
+        if (replacement.removed.windows || replacement.removed.processes) pending = "replace";
+        else doReplace();
     }
 
-    function doCapture() {
+    function doReplace() {
         pending = null;
-        const n = setDeckWindows(deck, capturable(app.available));
-        toast(t("home.capturedHere", {n, name}));
+        setDeckWindows(deck, replacement.windows);
+        toast(t("home.capturedHere", {n: replacement.windows.length, name}));
     }
 
-    function doRevert() {
+    /** 改回一行：焦点先交给相邻一行，没有就交给整块；键盘触发时再移到提示的「撤销」上。 */
+    function revert(row, e) {
+        const buttons = [...block.querySelectorAll(".revert")];
+        const i = custom.indexOf(row);
+        (buttons[i + 1] ?? buttons[i - 1] ?? block).focus();
+        revertWithUndo(deck, row.fields, {focus: e.detail === 0});
+    }
+
+    function revertAll(e) {
+        block.focus();
         pending = null;
-        if (clearOverrides(deck)) toast(t("deckHome.reverted", {name}));
+        revertWithUndo(deck, Object.keys(deck.overrides ?? {}), {focus: e.detail === 0});
     }
 
-    /** 删掉之后这一层就没有可配置的对象了，退回根层。 */
+    /** 删除后回到根层。 */
     function doDelete() {
         pending = null;
-        if (removeDeck(deck.id)) exitDeck();
+        const removed = name;
+        if (!removeDeck(deck.id)) return;
+        toast(t("home.deleted", {name: removed}));
+        exitDeck();
     }
 </script>
 
 {#if deck}
     <div class="hero surface">
         <div class="preview-slot">
-            <DeckPreview {deck}>
-                {#snippet empty()}
-                    <button class="btn" onclick={() => goTab("binding")}>{t("home.goBind")}</button>
-                {/snippet}
-            </DeckPreview>
+            <DeckPreview {deck} onbind={() => goTab("binding")}/>
         </div>
 
-        <div class="title">
+        <div class="info">
             {#if renaming}
                 <input
                         class="name-input type-subtitle"
                         aria-label={t("deckHome.renameAria")}
-                        placeholder={t(deckNameKey(deck))}
+                        placeholder={fallbackName(deck, t)}
                         bind:value={draft}
                         onblur={commitRename}
                         onkeydown={onRenameKey}
                         use:focused
                 />
             {:else}
-                <button class="name" onclick={startRename} title={t("deckHome.rename")}>
+                <button bind:this={nameBtn} class="name" onclick={startRename} title={t("deckHome.rename")}>
                     <span class="type-subtitle">{name}</span>
                     <IconPencil height="15" width="15"/>
                 </button>
             {/if}
-
-            {#if isActive}
-                <span class="chip on"><IconCheck height="12" width="12"/>{t("home.active")}</span>
-            {:else}
-                <button class="chip act" onclick={() => switchDeck(deck.id)}>
-                    {t("home.activate")}
-                </button>
-            {/if}
+            <p class="hint">{t("deckHome.counts", {w: rules.windows.length, p: rules.processes.length})}</p>
         </div>
-
-        <p class="hint counts">
-            {t("deckHome.counts", {w: rules.windows.length, p: rules.processes.length})}
-            {#if !isActive}· {t("deck.notActive")}{/if}
-        </p>
     </div>
 
-    <SettingsGroup title={t("deckHome.quickCard")}>
-        <SettingsCard
-                description={t("deckHome.bindingDesc")}
-                icon={IconAppWindow}
-                label={t("deckHome.binding")}
-        >
-            {#snippet control()}
-                <span class="muted">{t("home.windowCount", {n: rules.windows.length})}</span>
-                <span class="muted">{t("home.processCount", {n: rules.processes.length})}</span>
-                <button class="btn" onclick={() => goTab("binding")}>{t("common.open")}</button>
-            {/snippet}
-        </SettingsCard>
+    <div class="stack">
+        <HotkeyRecorder
+                icon={IconKeyboard}
+                label={t("home.deckHotkey")}
+                description={t("home.deckHotkeyDesc")}
+                bind:value={() => deck.hotkey, (hotkey) => updateDeck(deck, {hotkey})}
+                switches={false}
+                owner={"deck:" + deck.id}
+        />
 
         <SettingsCard
                 description={t("deckHome.captureDesc")}
-                icon={IconCrosshair}
+                icon={IconReplace}
                 label={t("deckHome.capture")}
         >
             {#snippet control()}
-                <button class="btn" onclick={capture}>{t("common.save")}</button>
+                <button class="btn" onclick={replace}>{t("deckHome.replace")}</button>
             {/snippet}
         </SettingsCard>
 
-        <SettingsCard
-                description={t("home.deckHotkeyDesc")}
-                icon={IconKeyboard}
-                label={t("home.deckHotkey")}
-        >
+        <div bind:this={block} class="custom" tabindex="-1" data-setting={t("deckHome.overrides")}>
+            <div class="head">
+                <span class="icon" aria-hidden="true"><IconSlidersHorizontal height="20" width="20"/></span>
+                {#if custom.length}
+                    <div class="text">
+                        <div class="label">
+                            {t("deckHome.overrides")}<span class="count">{custom.length}</span>
+                        </div>
+                        <div class="desc">{t("deckHome.overridesDesc")}</div>
+                    </div>
+                    <button class="btn" onclick={() => (pending = "revertAll")}>{t("deckHome.revertAll")}</button>
+                {:else}
+                    <span>{t("deckHome.noOverrides")}</span>
+                {/if}
+            </div>
+            {#if custom.length}
+                <ul class="rows" aria-label={t("deckHome.overrides")}>
+                    {#each custom as row (row.field)}
+                        <li class="row">
+                            <span class="row-label">{row.label}</span>
+                            <span class="value" title={row.value}>{row.value}</span>
+                            <button
+                                    class="revert"
+                                    title={t("override.globalValue", {value: formatField(row.field, globalScope(), t)})}
+                                    onclick={(e) => revert(row, e)}
+                            >
+                                {t("override.revertTitle")}
+                            </button>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        </div>
+
+        <SettingsCard icon={IconTrash} label={t("home.delete")}>
             {#snippet control()}
-                <span class="muted">{deck.hotkey || t("home.hotkeyUnset")}</span>
-                <button class="btn" onclick={() => goTab("hotkeys")}>{t("deckHome.goSet")}</button>
+                <button class="btn danger" onclick={() => (pending = "delete")}>{t("common.delete")}</button>
             {/snippet}
         </SettingsCard>
-    </SettingsGroup>
+    </div>
 
-    <SettingsGroup title={t("deckHome.configCard")}>
-        <SettingsCard
-                description={t("deckHome.hotkeysPageDesc")}
-                icon={IconKeyboard}
-                label={t("tab.hotkeys")}
-        >
-            {#snippet control()}
-                <button class="btn" onclick={() => goTab("hotkeys")}>{t("common.open")}</button>
-            {/snippet}
-        </SettingsCard>
-
-        <SettingsCard
-                description={t("deckHome.hidePageDesc")}
-                icon={IconEyeOff}
-                label={t("tab.hide")}
-        >
-            {#snippet control()}
-                <button class="btn" onclick={() => goTab("hide")}>{t("common.open")}</button>
-            {/snippet}
-        </SettingsCard>
-
-        <SettingsCard
-                description={t("deckHome.powerPageDesc")}
-                icon={IconZap}
-                label={t("tab.power")}
-        >
-            {#snippet control()}
-                <button class="btn" onclick={() => goTab("power")}>{t("common.open")}</button>
-            {/snippet}
-        </SettingsCard>
-
-        <SettingsCard
-                description={t("deckHome.overridesDesc")}
-                icon={IconSlidersHorizontal}
-                label={t("deckHome.overrides")}
-        >
-            {#snippet control()}
-                <span class="muted">{t("home.overriddenCount", {n: overrides})}</span>
-                <button class="btn" disabled={overrides === 0} onclick={() => (pending = "revert")}>
-                    {t("deckHome.revertAll")}
-                </button>
-            {/snippet}
-        </SettingsCard>
-    </SettingsGroup>
-
-    <SettingsGroup title={t("deckHome.manageCard")}>
-        <SettingsCard
-                description={t("deckHome.deleteDesc")}
-                icon={IconTrash}
-                label={t("deckHome.delete")}
-        >
-            {#snippet control()}
-                <button class="btn danger" onclick={() => (pending = "delete")}>
-                    {t("common.delete")}
-                </button>
-            {/snippet}
-        </SettingsCard>
-    </SettingsGroup>
-
-    <ContentDialog closable={false} bind:open={() => pending === "capture", () => (pending = null)} title={t("deckHome.captureTitle")}>
-        <p>{t("deckHome.captureBody", {name, n: capturable(app.available).length})}</p>
+    <ContentDialog closable={false} bind:open={() => pending === "replace", () => (pending = null)} title={t("deckHome.capture")}>
+        <p>
+            {t("deckHome.captureBody", {
+                name,
+                n: replacement.windows.length,
+                w: replacement.removed.windows,
+                p: replacement.removed.processes,
+            })}
+        </p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
-            <button class="btn primary" onclick={doCapture}>{t("home.captureOverwrite")}</button>
+            <button class="btn danger" onclick={doReplace}>{t("home.captureOverwrite", {name})}</button>
         {/snippet}
     </ContentDialog>
 
-    <ContentDialog closable={false} bind:open={() => pending === "revert", () => (pending = null)} title={t("deckHome.revertAll")}>
-        <p>{t("deckHome.revertAllBody", {name, n: overrides})}</p>
+    <ContentDialog closable={false} bind:open={() => pending === "revertAll", () => (pending = null)} title={t("deckHome.revertAll")}>
+        <p>{t("deckHome.revertAllBody", {name})}</p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
-            <button class="btn primary" onclick={doRevert}>{t("deckHome.revertAll")}</button>
+            <button class="btn primary" onclick={revertAll}>{t("deckHome.revertAll")}</button>
         {/snippet}
     </ContentDialog>
 
@@ -260,25 +239,28 @@
 {/if}
 
 <style>
-    /* 不挂 .pad：概览区的内边距比通用卡片大一档 */
+    /* 预览在左，名称与计数在右；放不下时上下排 */
     .hero {
         display: flex;
-        flex-direction: column;
-        gap: 14px;
-        padding: 20px;
-    }
-
-    /* 预览高度写死：卡片本身跟着内容长，预览再按比例撑就没有基准了 */
-    .preview-slot {
-        display: flex;
-        height: 220px;
-    }
-
-    .title {
-        display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 12px;
+        gap: 16px;
+        padding: 14px;
+    }
+
+    .preview-slot {
+        flex: 1 1 240px;
+        display: flex;
+        height: 112px;
+    }
+
+    .info {
+        flex: 1 1 180px;
         min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
     }
 
     /* 名字即改名入口：平时只是标题，指上去才浮出可点的底 */
@@ -312,8 +294,8 @@
     }
 
     .name-input {
+        width: 100%;
         min-width: 0;
-        flex: 0 1 360px;
         padding: 2px 8px;
         margin-left: -8px;
         color: var(--text);
@@ -330,39 +312,131 @@
         border-bottom: 2px solid var(--accent);
     }
 
-    .counts {
-        margin-top: -6px;
+    .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
     }
 
-    .chip {
+    /* 「单独设置的项」：头部同 SettingsCard，下接逐行列表 */
+    .custom {
+        background: var(--card);
+        border: 1px solid var(--stroke);
+        border-radius: var(--r-card);
+    }
+
+    .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 20px;
+        min-height: 52px;
+        padding: 10px 16px;
+    }
+
+    .head:has(.desc) {
+        min-height: 68px;
+    }
+
+    .icon {
         flex: none;
         display: inline-flex;
+        color: var(--text-2);
+    }
+
+    .text {
+        flex: 1 1 160px;
+        min-width: 0;
+    }
+
+    .label {
+        display: flex;
         align-items: center;
-        gap: 5px;
-        padding: 3px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--stroke);
-        background: var(--card);
+        gap: 8px;
+        line-height: 20px;
+    }
+
+    .count {
+        padding: 0 8px;
+        border-radius: 99px;
+        background: var(--control-alt);
         color: var(--text-2);
         font-size: 12px;
         line-height: 18px;
+    }
+
+    .desc {
+        margin-top: 2px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--text-2);
+    }
+
+    .head .btn {
+        margin-inline-start: auto;
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-top: 1px solid var(--divider);
+        background: var(--card-2);
+    }
+
+    /* 行首与头部标题对齐 */
+    .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 12px;
+        min-height: 32px;
+        padding: 0 10px 0 56px;
+    }
+
+    .row + .row {
+        border-top: 1px solid var(--divider);
+    }
+
+    .row-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 
-    .chip.on {
-        border-color: transparent;
-        background: var(--accent);
-        color: var(--on-accent);
+    .value {
+        max-width: 16em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text-2);
+        font-size: 12px;
     }
 
-    .chip.act {
-        border-color: var(--accent);
+    /* 所在行悬停或有焦点时显出「改回全局」；隐去时仍在 Tab 序列里 */
+    .revert {
+        padding: 3px 8px;
+        border-radius: var(--r-control);
+        opacity: 0;
         color: var(--accent);
-        transition: background var(--dur-fast) var(--ease-standard);
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+        transition:
+            opacity var(--dur-fast) var(--ease-standard),
+            background var(--dur-fast) var(--ease-standard);
     }
 
-    .chip.act:hover {
+    .row:is(:hover, :focus-within) .revert {
+        opacity: 1;
+    }
+
+    .revert:hover {
         background: var(--subtle-hover);
+    }
+
+    .revert:active {
+        background: var(--subtle-pressed);
     }
 
     .danger {

@@ -1,77 +1,69 @@
 <script>
-  // 工作区首页：上 5/6 为堆叠卡片轮播（每次聚焦一个工作区，左右切换），
-  // 卡片内以线框图展示其窗口/进程的堆叠关系（见 DeckPreview）；下 1/6 左侧为
-  // 配置徽章，右侧为查看与编辑入口。编辑不要求先启用该工作区。
-  import { onMount } from "svelte";
+  // 工作区首页：堆叠卡片轮播，每次聚焦一个工作区；底栏是它的状态与「启用 / 打开」。
+  import { onMount, tick } from "svelte";
   import IconChevronLeft from "~icons/lucide/chevron-left";
   import IconChevronRight from "~icons/lucide/chevron-right";
+  import IconChevronDown from "~icons/lucide/chevron-down";
   import IconPlus from "~icons/lucide/plus";
   import IconKeyboard from "~icons/lucide/keyboard";
   import IconAppWindow from "~icons/lucide/app-window";
   import IconBoxes from "~icons/lucide/boxes";
-  import IconRegex from "~icons/lucide/regex";
-  import IconMouse from "~icons/lucide/mouse";
-  import IconTimer from "~icons/lucide/timer";
   import IconCheck from "~icons/lucide/check";
-  import IconSnowflake from "~icons/lucide/snowflake";
-  import IconCrosshair from "~icons/lucide/crosshair";
   import IconSettings2 from "~icons/lucide/settings-2";
-  import IconUndo from "~icons/lucide/undo-2";
+  import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
   import DeckManagerDialog from "../modals/DeckManager.svelte";
   import DeckPreview from "../widgets/DeckPreview.svelte";
   import ContentDialog from "../fluent/ContentDialog.svelte";
+  import Flyout from "../fluent/Flyout.svelte";
   import TextBox from "../fluent/TextBox.svelte";
-  import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
   import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
   import {app, enterDeck} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
+  import {toast} from "../../lib/stores/toast.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {
     activeDeckId,
     addDeck,
-      addDeckFromWindows,
-      deckById,
+    addDeckFromWindows,
+    deckById,
     deckName,
     deckRules,
     decks,
-      effectiveScope,
+    effectiveScope,
     ensureDecks,
-      setDeckWindows,
     switchDeck,
   } from "../../lib/stores/decks.svelte.js";
   import {setEditingDeck} from "../../lib/stores/editing.svelte.js";
-  import {capturable, deckNameKey, mouseEnabled} from "../../lib/domain/decks.js";
-  import {revertFields} from "../../lib/domain/scope.js";
-  import {overriddenCount, scopeSections} from "../../lib/domain/scopeView.js";
+  import {refreshWindows} from "../../lib/stores/windows.svelte.js";
+  import {capturable, nextDeckName} from "../../lib/domain/decks.js";
+  import {overriddenCount} from "../../lib/domain/scopeView.js";
+  import {moveActive} from "../../lib/ui/listbox.js";
 
   /** 轮播中聚焦的工作区下标。 */
   let selected = $state(0);
-  let configOpen = $state(false);
-  /** 配置一览：只列这个工作区自己改过的那些项。 */
-  let onlyOverridden = $state(false);
 
-  /** 新建向导：名称与直达热键，建之前先问清楚。 */
+  /** 新建对话框：名称与直达热键。 */
   let createOpen = $state(false);
   let newName = $state("");
   let newHotkey = $state("");
   /** 工作区管理弹窗：排序与删除都在里面。 */
   let manageOpen = $state(false);
-  /** 捕获当前布局时，若目标工作区已有绑定，先问是覆盖还是另存。 */
-  let captureAskOpen = $state(false);
-  /** 上面那个问询的载荷：待写入的窗口与目标工作区。 */
-  let captureAsk = $state(null);
+
+  /** 「新建工作区 ▾」菜单。 */
+  let menuOpen = $state(false);
+  let menuRoot = $state(null);
+  let menuBtn = $state(null);
+  let menu = $state(null);
+
+  let openBtn = $state(null);
 
   const list = $derived(decks());
   const count = $derived(list.length);
   const current = $derived(list[selected] ?? null);
   const isActive = $derived(!!current && current.id === activeDeckId());
   const rules = $derived(current ? deckRules(current) : { windows: [], processes: [] });
-  // 徽章反映所看那个工作区实际生效的配置：全局叠上它自己的覆盖项。
-  const scope = $derived(current ? effectiveScope(current) : {});
-  const mouseOn = $derived(mouseEnabled(scope));
-  // 配置一览的行。t 进依赖，切语言时跟着重算。
-  const sections = $derived(scopeSections(scope, current?.overrides, t, onlyOverridden));
-  const overrideTotal = $derived(overriddenCount(scope, current?.overrides, t));
+  const overrideTotal = $derived(
+    current ? overriddenCount(effectiveScope(current), current.overrides, t) : 0,
+  );
 
   // 列表缩短（删除）后聚焦位置回夹到合法范围。
   $effect(() => {
@@ -92,97 +84,145 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     if (count > 1) selected = (selected + 1) % count;
   }
 
-  /** 方向键切换；输入框内或弹窗打开时不抢键。 */
+  /** 方向键切换；输入框内或弹窗、菜单打开时不抢键。 */
   function onKey(e) {
-      if (app.tab !== "home" || configOpen || createOpen || captureAskOpen || manageOpen) return;
+    if (app.tab !== "home" || createOpen || manageOpen || menuOpen) return;
     if (e.target.closest?.("input, textarea, [contenteditable]")) return;
     if (e.key === "ArrowLeft") prev();
     else if (e.key === "ArrowRight") next();
   }
 
-  /** 把一行改回全局。 */
-  function revert(row) {
-      if (current?.overrides) revertFields(current.overrides, row.fields);
+  /** 启用后「启用」按钮随即卸载，焦点移到「打开」上。 */
+  async function activate() {
+    if (!current) return;
+    switchDeck(current.id);
+    await tick();
+    openBtn?.focus();
   }
 
-  function activate() {
-    if (current) switchDeck(current.id);
+  /** 打开这个工作区的配置页，不启用它。 */
+  function openDeck(deck = current, tab = undefined) {
+    if (!deck) return;
+    setEditingDeck(deck.id);
+    enterDeck(tab);
   }
 
-  /** 编辑配置：推入这个工作区的二级页。不启用它——编辑与启用是两回事。 */
-  function editConfig(deck = current, tab = undefined) {
-      if (!deck) return;
-      setEditingDeck(deck.id);
-      configOpen = false;
-      enterDeck(tab);
+  // --- 新建菜单 ---
+
+  function toggleMenu() {
+    menuOpen = !menuOpen;
+    if (menuOpen) focusItem(0);
+  }
+
+  /** 菜单挂上后聚焦第 i 项，-1 为末项。 */
+  async function focusItem(i) {
+    await tick();
+    const items = menu?.querySelectorAll("[role=menuitem]") ?? [];
+    items[i < 0 ? items.length - 1 : i]?.focus();
+  }
+
+  /** 触发按钮上按 ↓ / ↑ 展开，并聚焦首项 / 末项。 */
+  function onMenuBtnKey(e) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    menuOpen = true;
+    focusItem(e.key === "ArrowDown" ? 0 : -1);
+  }
+
+  /** 菜单里 ↑↓ / Home / End 移动焦点。 */
+  function onMenuKey(e) {
+    const items = [...menu.querySelectorAll("[role=menuitem]")];
+    const to = moveActive(e.key, items.indexOf(document.activeElement), items.length);
+    if (to === null) return;
+    e.preventDefault();
+    items[to].focus();
+  }
+
+  function onMenuFocusOut(e) {
+    if (e.relatedTarget && !menuRoot.contains(e.relatedTarget)) menuOpen = false;
+  }
+
+  // 菜单收起时焦点若还在菜单里，交还给触发按钮。
+  $effect.pre(() => {
+    if (!menuOpen && menuRoot?.contains(document.activeElement) && document.activeElement !== menuBtn) {
+      menuBtn?.focus();
+    }
+  });
+
+  function pick(action) {
+    menuOpen = false;
+    action();
   }
 
   // --- 新建 ---
 
   function openCreate() {
-      newName = "";
-      newHotkey = "";
-      createOpen = true;
+    newName = "";
+    newHotkey = "";
+    createOpen = true;
   }
 
   /** 建好、聚焦过去，并直接进它的配置页。不启用它。 */
   function confirmCreate() {
-      const id = addDeck(newName.trim(), newHotkey);
-      if (!id) return;
-      createOpen = false;
-      selected = decks().length - 1;
-      editConfig(deckById(id));
+    const id = addDeck(newName.trim(), newHotkey);
+    if (!id) return;
+    createOpen = false;
+    selected = decks().length - 1;
+    openDeck(deckById(id));
   }
 
-  // --- 按当前窗口布局捕获 ---
-
-  /** 默认写进当前所看的工作区；它已有绑定时先问覆盖还是另存。 */
-  function capture() {
-      const windows = capturable(app.available);
-      if (windows.length === 0) return toast(t("home.captureNone"), true);
-      const target = current;
-      const busy = target && (target.window_rules?.length || target.process_rules?.length);
-      if (busy) {
-          captureAsk = {windows, deck: target};
-          captureAskOpen = true;
-          return;
-      }
-      const n = setDeckWindows(target, windows);
-      toast(t("home.capturedHere", {n, name: deckName(target)}));
+  /** 用当前窗口新建工作区，并在轮播里聚焦它。 */
+  async function createFromWindows() {
+    await refreshWindows().catch(() => {});
+    const id = addDeckFromWindows(capturable(app.available));
+    if (!id) return toast(t("home.captureNone"), true);
+    selected = decks().length - 1;
+    toast(t("home.capturedInto", { name: deckName(deckById(id)) }));
   }
-
-  function captureOverwrite() {
-      const {windows, deck} = captureAsk;
-      captureAskOpen = false;
-      const n = setDeckWindows(deck, windows);
-      toast(t("home.capturedHere", {n, name: deckName(deck)}));
-  }
-
-  function captureAsNew() {
-      const {windows} = captureAsk;
-      captureAskOpen = false;
-      const id = addDeckFromWindows(windows);
-      if (!id) return;
-      selected = decks().length - 1;
-      toast(t("home.capturedInto", {n: windows.length}));
-  }
-
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 <div class="home">
-    <button
-            aria-label={t("manage.title")}
-            class="manage mini"
-            onclick={() => (manageOpen = true)}
-            title={t("manage.title")}
-    >
-        <IconSettings2 height="14" width="14"/>
-        {t("manage.title")}
+  <div class="toolbar">
+    <span bind:this={menuRoot} class="menu-root" onfocusout={onMenuFocusOut}>
+      <button
+        bind:this={menuBtn}
+        class="mini"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onclick={toggleMenu}
+        onkeydown={onMenuBtnKey}
+      >
+        <IconPlus width="14" height="14" />
+        {t("home.add")}
+        <IconChevronDown width="12" height="12" />
+      </button>
+      <Flyout bind:open={menuOpen} anchor={menuBtn} align="end" minWidth={160} role="presentation">
+        <div
+          bind:this={menu}
+          class="menu"
+          role="menu"
+          tabindex="-1"
+          aria-label={t("home.add")}
+          onkeydown={onMenuKey}
+        >
+          <button class="item" role="menuitem" tabindex="-1" onclick={() => pick(openCreate)}>
+            {t("home.newBlank")}
+          </button>
+          <button class="item" role="menuitem" tabindex="-1" onclick={() => pick(createFromWindows)}>
+            {t("home.newFromWindows")}
+          </button>
+        </div>
+      </Flyout>
+    </span>
+    <button class="mini" onclick={() => (manageOpen = true)}>
+      <IconSettings2 width="14" height="14" />
+      {t("home.manage")}
     </button>
+  </div>
 
-    <section aria-label={t("home.deckAria")} class="stage">
+  <section aria-label={t("home.deckAria")} class="stage">
     <button
       class="arrow left"
       title={t("home.prev")}
@@ -208,19 +248,10 @@ import {toast} from "../../lib/stores/toast.svelte.js";
           <header class="deck-head">
             <span class="deck-index type-caption">{i + 1}</span>
             <h2 class="type-body-strong deck-name">{deckName(deck)}</h2>
-            {#if deck.id === activeDeckId()}
-              <span class="chip on"><IconCheck width="12" height="12" />{t("home.active")}</span>
-            {/if}
           </header>
 
           <div class="preview-slot">
-            <DeckPreview {deck}>
-              {#snippet empty()}
-                {#if k === 0}
-                    <button class="btn" onclick={() => editConfig(deck, "binding")}>{t("home.goBind")}</button>
-                {/if}
-              {/snippet}
-            </DeckPreview>
+            <DeckPreview {deck} onbind={k === 0 ? () => openDeck(deck, "binding") : null} />
           </div>
         </article>
       {/each}
@@ -248,17 +279,6 @@ import {toast} from "../../lib/stores/toast.svelte.js";
         onclick={() => (selected = i)}
       ></button>
     {/each}
-      <button aria-label={t("home.add")} class="add" onclick={openCreate} title={t("home.add")}>
-      <IconPlus width="14" height="14" />
-    </button>
-      <button
-              aria-label={t("home.capture")}
-              class="add"
-              onclick={capture}
-              title={t("home.capture")}
-      >
-          <IconCrosshair height="14" width="14"/>
-      </button>
   </div>
 
   {#if current}
@@ -266,8 +286,6 @@ import {toast} from "../../lib/stores/toast.svelte.js";
       <div class="badges">
         {#if isActive}
           <span class="chip on"><IconCheck width="12" height="12" />{t("home.active")}</span>
-        {:else}
-          <button class="chip act" onclick={activate}>{t("home.activate")}</button>
         {/if}
         <span class="chip" title={t("home.deckHotkey")}>
           <IconKeyboard width="12" height="12" />
@@ -281,30 +299,20 @@ import {toast} from "../../lib/stores/toast.svelte.js";
           <IconBoxes width="12" height="12" />
           {t("home.processCount", { n: rules.processes.length })}
         </span>
-        <span class="chip" class:off={!app.config.hotkey.hide_hotkey}>
-          <IconKeyboard width="12" height="12" />
-          {t("home.hideHotkeyBadge", { key: app.config.hotkey.hide_hotkey || t("common.empty") })}
-        </span>
-        <span class="chip" class:off={!scope.freeze_after_hide}>
-          <IconSnowflake width="12" height="12" />
-          {t("home.freezeBadge")}
-          {t(scope.freeze_after_hide ? "common.on" : "common.off")}
-        </span>
-        <span class="chip" class:off={!mouseOn}>
-          <IconMouse width="12" height="12" />
-          {t("home.mouseBadge")} {t(mouseOn ? "common.on" : "common.off")}
-        </span>
-        <span class="chip" class:off={!scope.auto_hide_enabled}>
-          <IconTimer width="12" height="12" />
-          {t("home.autoHideBadge")}
-          {scope.auto_hide_enabled
-            ? t("home.autoHideMinutes", { n: scope.auto_hide_time })
-            : t("common.off")}
-        </span>
+        {#if overrideTotal > 0}
+          <span class="chip">
+            <IconSlidersHorizontal width="12" height="12" />
+            {t("home.overriddenCount", { n: overrideTotal })}
+          </span>
+        {/if}
       </div>
       <div class="actions">
-        <button class="btn" onclick={() => (configOpen = true)}>{t("home.viewConfig")}</button>
-          <button class="btn primary" onclick={() => editConfig()}>{t("home.editConfig")}</button>
+        <button bind:this={openBtn} class="btn" class:primary={isActive} onclick={() => openDeck()}>
+          {t("common.open")}
+        </button>
+        {#if !isActive}
+          <button class="btn primary" onclick={activate}>{t("deck.activate")}</button>
+        {/if}
       </div>
     </footer>
   {/if}
@@ -313,130 +321,24 @@ import {toast} from "../../lib/stores/toast.svelte.js";
 <DeckManagerDialog bind:open={manageOpen}/>
 
 <ContentDialog bind:open={createOpen} title={t("home.createTitle")}>
-    <div class="cfg">
-        <p class="hint">{t("home.createHint")}</p>
-        <label class="cfg-row">
-            <span class="cfg-label">{t("home.name")}</span>
-            <TextBox bind:value={newName} placeholder={t("home.unnamed")} width="240px"/>
-        </label>
-        <HotkeyRecorder
-                bind:value={newHotkey}
-                description={t("home.deckHotkeyDesc")}
-                icon={IconKeyboard}
-                label={t("home.deckHotkey")}
-                switches={false}
-        />
-    </div>
-    {#snippet footer()}
-        <button class="btn" onclick={() => (createOpen = false)}>{t("common.cancel")}</button>
-        <button class="btn primary" onclick={confirmCreate}>{t("home.create")}</button>
-    {/snippet}
+  <div class="create">
+    <label class="name-row">
+      <span>{t("home.name")}</span>
+      <TextBox bind:value={newName} placeholder={nextDeckName(list, t)} width="240px"/>
+    </label>
+    <HotkeyRecorder
+      bind:value={newHotkey}
+      description={t("home.deckHotkeyDesc")}
+      icon={IconKeyboard}
+      label={t("home.deckHotkey")}
+      switches={false}
+    />
+  </div>
+  {#snippet footer()}
+    <button class="btn" onclick={() => (createOpen = false)}>{t("common.cancel")}</button>
+    <button class="btn primary" onclick={confirmCreate}>{t("home.create")}</button>
+  {/snippet}
 </ContentDialog>
-
-{#if current}
-  <ContentDialog title={t("home.configTitle")} bind:open={configOpen}>
-    <div class="cfg">
-      <label class="cfg-row">
-        <span class="cfg-label">{t("home.name")}</span>
-        <TextBox
-          bind:value={current.name}
-          placeholder={t(deckNameKey(current))}
-          width="240px"
-        />
-      </label>
-
-      <p class="hint">{t("home.scopeHint")}</p>
-
-        <div class="filter">
-            <ToggleSwitch bind:checked={onlyOverridden} label={t("home.onlyOverridden")}/>
-            <span class="muted">{t("home.overriddenCount", {n: overrideTotal})}</span>
-        </div>
-
-        {#if sections.length === 0}
-            <p class="hint">{t("home.noOverrides")}</p>
-        {/if}
-        {#each sections as section (section.title)}
-            <h4 class="type-body-strong cfg-title">{section.title}</h4>
-            <table class="scope">
-                <tbody>
-                {#each section.rows as row (row.field)}
-                    <tr>
-                        <th scope="row">{row.label}</th>
-                        <td class="val">{row.value}</td>
-                        <td class="tag">
-                            {#if row.overridden}
-                                <button
-                                        class="badge"
-                                        title={t("override.revertTitle")}
-                                        onclick={() => revert(row)}
-                                >
-                                    {t("override.custom")}
-                                    <IconUndo width="11" height="11"/>
-                                </button>
-                            {/if}
-                        </td>
-                    </tr>
-                {/each}
-                </tbody>
-            </table>
-        {/each}
-
-        <h4 class="type-body-strong cfg-title">
-        {t("home.windowRules")}
-        <span class="muted">{rules.windows.length}</span>
-      </h4>
-      {#if rules.windows.length === 0}
-        <p class="hint">{t("common.empty")}</p>
-      {:else}
-        <ul class="rule-list">
-          {#each rules.windows as r}
-            <li>
-              {#if r.regex != null}<IconRegex width="12" height="12" />{:else}<IconAppWindow width="12" height="12" />{/if}
-              <span>{r.regex ?? (r.title || r.process)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <h4 class="type-body-strong cfg-title">
-        {t("home.processRules")}
-        <span class="muted">{rules.processes.length}</span>
-      </h4>
-      {#if rules.processes.length === 0}
-        <p class="hint">{t("common.empty")}</p>
-      {:else}
-        <ul class="rule-list">
-          {#each rules.processes as r}
-            <li>
-              {#if r.regex != null}<IconRegex width="12" height="12" />{:else}<IconBoxes width="12" height="12" />{/if}
-              <span>{r.regex ?? (r.process || r.path)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-
-    {#snippet footer()}
-        <button class="btn" onclick={() => editConfig(current, "binding")}>{t("home.editInBinding")}</button>
-      <button class="btn primary" onclick={() => (configOpen = false)}>{t("common.close")}</button>
-    {/snippet}
-  </ContentDialog>
-
-    <ContentDialog title={t("home.captureAskTitle")} bind:open={captureAskOpen}>
-        <p>
-            {t("home.captureAskBody", {
-                name: deckName(captureAsk?.deck),
-                n: captureAsk?.windows.length ?? 0,
-            })}
-        </p>
-    {#snippet footer()}
-        <button class="btn" data-autofocus onclick={() => (captureAskOpen = false)}>{t("common.cancel")}</button>
-        <button class="btn" onclick={captureAsNew}>{t("home.captureAsNew")}</button>
-        <button class="btn primary" onclick={captureOverwrite}>{t("home.captureOverwrite")}</button>
-    {/snippet}
-  </ContentDialog>
-
-{/if}
 
 <style>
   .home {
@@ -446,13 +348,33 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     min-height: 0;
   }
 
-  /* 管理入口贴在舞台右上角，不占卡片的位置 */
-  .manage {
-      align-self: flex-end;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      flex: none;
+  .toolbar {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .item {
+    min-height: 32px;
+    padding: 6px 12px;
+    border-radius: var(--r-control);
+    text-align: start;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease-standard);
+  }
+  .item:hover,
+  .item:focus-visible {
+    background: var(--subtle-hover);
+  }
+  .item:active {
+    background: var(--subtle-pressed);
+    color: var(--text-2);
   }
 
   /* 上 5/6：卡片舞台。可压缩，把空间让给徽章换行后变高的底栏。 */
@@ -494,9 +416,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     cursor: default;
     background: var(--solid-bg);
   }
-  /* 只有当前卡露出内容，邻卡一律只留一片轮廓。
-     位移按层数递增，隔两位的卡片反而比近邻更靠外，
-     内容不藏起来的话，最外侧漏出的标题会是隔位工作区的。 */
+  /* 只有当前卡露出内容，否则最外侧漏出的会是隔位卡片的标题 */
   .deck-card:not(.front) .deck-head,
   .deck-card:not(.front) .preview-slot {
     opacity: 0;
@@ -565,7 +485,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     opacity: 0.35;
   }
 
-  /* 指示点 + 新建 */
+  /* 指示点 */
   .dots {
     flex: none;
     display: flex;
@@ -590,26 +510,8 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     background: var(--accent);
     scale: 1.25;
   }
-  .add {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    margin-left: 4px;
-    border-radius: 50%;
-    border: 1px dashed var(--stroke);
-    color: var(--text-2);
-    transition: background var(--dur-fast) var(--ease-standard);
-  }
-  .add:hover {
-    background: var(--subtle-hover);
-    color: var(--text);
-  }
 
-  /* 下 1/6：徽章 + 操作。与 .stage 同取 0 基准，5:1 才精确成立；
-     basis 若取内容高，剩余空间会按比例再分一次，底栏被撑出一片空洞。
-     窄窗口下徽章换行超过 1/6 时由 min-content 顶开，不会压住指示点那一行。 */
+  /* 下 1/6：状态与操作。与 .stage 同取 0 基准才是 5:1；换行变高时由 min-content 顶开。 */
   .bar {
     flex: 1 1 0;
     min-height: min-content;
@@ -646,125 +548,21 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     background: var(--accent);
     color: var(--on-accent);
   }
-  .chip.off {
-    opacity: 0.6;
-  }
-  .chip.act {
-    cursor: pointer;
-    border-color: var(--accent);
-    color: var(--accent);
-    transition: background var(--dur-fast) var(--ease-standard);
-  }
-  .chip.act:hover {
-    background: var(--subtle-hover);
-  }
   .actions {
     flex: none;
     display: flex;
     gap: 8px;
   }
 
-  /* 完整配置弹窗 */
-  .cfg {
+  .create {
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
-  .cfg-row {
+  .name-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
   }
-  .cfg-title {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .rule-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .rule-list li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border: 1px solid var(--divider);
-    border-radius: var(--r-control);
-    background: var(--card);
-    color: var(--text);
-  }
-  .rule-list li span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .filter {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin: 4px 0 2px;
-  }
-
-  .scope {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-  }
-
-  .scope th,
-  .scope td {
-      padding: 5px 8px;
-      text-align: left;
-      vertical-align: top;
-      border-bottom: 1px solid var(--card-stroke);
-  }
-
-  .scope th {
-      font-weight: 400;
-      color: var(--text-secondary);
-      width: 45%;
-  }
-
-  .scope .val {
-      color: var(--text-primary);
-  }
-
-  /* 徽章列宽度跟着内容走，没徽章的行不留空档 */
-  .scope .tag {
-      width: 1%;
-      white-space: nowrap;
-  }
-
-  .scope .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 1px 7px;
-      border-radius: 999px;
-      border: 1px solid var(--accent);
-      color: var(--accent);
-      font-size: 11px;
-      line-height: 16px;
-      white-space: nowrap;
-      transition: background var(--dur-fast) var(--ease-standard);
-  }
-
-  .scope .badge:hover {
-      background: var(--subtle-hover);
-  }
-
-  .scope .badge:active {
-      background: var(--subtle-pressed);
-  }
-
 </style>

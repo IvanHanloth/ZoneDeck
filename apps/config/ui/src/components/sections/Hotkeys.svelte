@@ -7,9 +7,7 @@
   import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
   import TextBox from "../fluent/TextBox.svelte";
   import CornerPicker from "../widgets/CornerPicker.svelte";
-  import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
   import MousePicker from "../widgets/MousePicker.svelte";
-  import IconLayers from "~icons/lucide/layers";
   import IconUndo from "~icons/lucide/undo-2";
   import IconTimer from "~icons/lucide/timer";
   import IconZap from "~icons/lucide/zap";
@@ -25,13 +23,10 @@
     MIN_AUTO_HIDE_TIME,
   } from "../../lib/ui/sanitize.js";
   import {CORNER_FIELDS} from "../../lib/domain/scopeView.js";
-  import {app} from "../../lib/stores/app.svelte.js";
-import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
+  import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
 
-  // 全局配置页传入 global_scope，工作区页传入摊开的生效配置；deck 只有工作区页会传，用来编辑直达热键。
-  let {setting = null, deck = null} = $props();
-
-  const s = $derived(setting ?? app.config.setting);
+  // 全局配置页传入 global_scope，工作区页传入摊开的生效配置。
+  let {setting: s} = $props();
 
   // 数字输入框清空或越界时失焦归位。
   function fixMultiClickMs() {
@@ -72,18 +67,6 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
   onpointerenter={() => suspendMonitoring(REASON)}
   onpointerleave={() => resumeMonitoring(REASON)}
 >
-  {#if deck}
-    <SettingsGroup title={t("hotkeys.deckCard")}>
-      <HotkeyRecorder
-        icon={IconLayers}
-        label={t("home.deckHotkey")}
-        description={t("home.deckHotkeyDesc")}
-        bind:value={deck.hotkey}
-        switches={false}
-      />
-    </SettingsGroup>
-  {/if}
-
   <SettingsGroup title={t("hotkeys.mouseCard")} fields={["mouse"]}>
     <div class="surface pad"><MousePicker bind:mouse={s.mouse} /></div>
     <SettingsCard
