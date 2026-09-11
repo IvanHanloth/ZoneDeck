@@ -1,6 +1,6 @@
 <script>
   // Win11 ToggleSwitch：轨道 40×20，thumb 12px；hover 涨到 14px，按下拉成胶囊。
-  import { t } from "../../lib/i18n.svelte.js";
+  import { t } from "../../lib/stores/i18n.svelte.js";
 
   let {
     checked = $bindable(false),

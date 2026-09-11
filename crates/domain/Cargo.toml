@@ -1,0 +1,18 @@
+[package]
+name = "zonedeck-domain"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# 纯逻辑层：隐藏编排、恢复快照、能效统计、热键解析。
+# 只依赖数据与端口（trait），不碰操作系统，故可在无窗口会话下完整测试。
+[dependencies]
+zonedeck-common = { path = "../common" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

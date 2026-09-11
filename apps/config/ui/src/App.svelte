@@ -1,51 +1,42 @@
 <script>
   import { onMount } from "svelte";
-  import TitleBar from "./components/TitleBar.svelte";
-  import NavView from "./components/NavView.svelte";
-  import ResizeHandles from "./components/ResizeHandles.svelte";
-  import HomePanel from "./components/HomePanel.svelte";
-  import GlobalHotkeysPanel from "./components/GlobalHotkeysPanel.svelte";
-  import GlobalScopePanel from "./components/GlobalScopePanel.svelte";
-  import DeckScopePanel from "./components/DeckScopePanel.svelte";
-  import StatsPanel from "./components/StatsPanel.svelte";
-  import DeckBar from "./components/DeckBar.svelte";
-  import BindingPanel from "./components/BindingPanel.svelte";
-  import WhitelistPanel from "./components/WhitelistPanel.svelte";
-  import OptionsPanel from "./components/OptionsPanel.svelte";
-  import AboutPanel from "./components/AboutPanel.svelte";
-  import StatusBar from "./components/StatusBar.svelte";
-  import RestoreWindowsModal from "./components/RestoreWindowsModal.svelte";
-  import UpdateModal from "./components/UpdateModal.svelte";
-  import AnnouncementModal from "./components/AnnouncementModal.svelte";
-  import ErrorReportModal from "./components/ErrorReportModal.svelte";
-  import DataNoticeModal from "./components/DataNoticeModal.svelte";
-  import AnalyticsConsentModal from "./components/AnalyticsConsentModal.svelte";
-  import BroadRegexModal from "./components/BroadRegexModal.svelte";
-  import Toast from "./components/Toast.svelte";
-  import {navItem, navOf} from "./lib/nav.js";
-  import {editingDeck} from "./lib/editing.svelte.js";
-  import { invoke, onAppEvent, win } from "./lib/ipc.js";
-  import {
-    app,
-    checkForUpdate,
-    flushSave,
-    hasUnsavedChanges,
-    loadAll,
-    loadAnnouncements,
-    openAboutTab,
-    openRestoreTool,
-    refreshLocalizedContent,
-    refreshStatus,
-    scheduleSave,
-    startCore,
-    startStatusPolling,
-    trackFeatures,
-  } from "./lib/state.svelte.js";
-  import { flush as flushAnalytics } from "./lib/analytics.js";
-  import { resolve, setLangPref, t } from "./lib/i18n.svelte.js";
-  import { applyTheme, loadPreference } from "./lib/theme.js";
+  import TitleBar from "./components/shell/TitleBar.svelte";
+  import NavView from "./components/shell/NavView.svelte";
+  import ResizeHandles from "./components/shell/ResizeHandles.svelte";
+  import HomePanel from "./components/pages/Home.svelte";
+  import DeckHomePanel from "./components/pages/DeckHome.svelte";
+  import GlobalHotkeysPanel from "./components/pages/GlobalHotkeys.svelte";
+  import GlobalScopePanel from "./components/pages/GlobalScope.svelte";
+  import DeckScopePanel from "./components/pages/DeckScope.svelte";
+  import StatsPanel from "./components/pages/Stats.svelte";
+  import DeckBar from "./components/shell/DeckBar.svelte";
+  import BindingPanel from "./components/pages/Binding.svelte";
+  import WhitelistPanel from "./components/pages/Whitelist.svelte";
+  import OptionsPanel from "./components/pages/Options.svelte";
+  import AboutPanel from "./components/pages/About.svelte";
+  import StatusBar from "./components/shell/StatusBar.svelte";
+  import RestoreWindowsModal from "./components/modals/RestoreWindows.svelte";
+  import UpdateModal from "./components/modals/Update.svelte";
+  import AnnouncementModal from "./components/modals/Announcement.svelte";
+  import ErrorReportModal from "./components/modals/ErrorReport.svelte";
+  import DataNoticeModal from "./components/modals/DataNotice.svelte";
+  import AnalyticsConsentModal from "./components/modals/AnalyticsConsent.svelte";
+  import BroadRegexModal from "./components/modals/BroadRegex.svelte";
+  import Toast from "./components/shell/Toast.svelte";
+  import {navItem, navOf} from "./lib/ui/nav.js";
+  import {editingDeck} from "./lib/stores/editing.svelte.js";
+  import { invoke, onAppEvent, win } from "./lib/ipc/index.js";
+  import {app, openAboutTab, openRestoreTool} from "./lib/stores/app.svelte.js";
+import {refreshStatus, startCore, startStatusPolling} from "./lib/stores/core.svelte.js";
+import {flushSave, hasUnsavedChanges, scheduleSave} from "./lib/stores/save.svelte.js";
+import {loadAll} from "./lib/stores/session.svelte.js";
+import {trackFeatures} from "./lib/stores/telemetry.svelte.js";
+import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/stores/updates.svelte.js";
+  import { flush as flushAnalytics } from "./lib/services/analytics.js";
+  import { resolve, setLangPref, t } from "./lib/stores/i18n.svelte.js";
+  import { applyTheme, loadPreference } from "./lib/ui/theme.js";
 
-  // 双栏页与工作区首页要撑满可用高度，其余页按内容自然增高后滚动。
+  // 双栏页与根层首页要撑满可用高度，其余页按内容自然增高后滚动。
   const FILL_TABS = ["home", "binding", "whitelist"];
 
   const pageTitle = $derived(t(navItem(app.tab).labelKey));
@@ -186,6 +177,8 @@
                 <GlobalScopePanel/>
             {:else if app.tab === "stats"}
                 <StatsPanel/>
+            {:else if app.tab === "deckHome"}
+                <DeckHomePanel deck={editingDeck()}/>
             {:else if app.tab === "binding"}
                 <BindingPanel deck={editingDeck()}/>
             {:else if app.tab === "whitelist"}

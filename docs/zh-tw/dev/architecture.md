@@ -63,62 +63,106 @@ ZoneDeck v3 採用 **核心＋設定分離** 的**雙程序架構**，兩者透�
 
 ## 工程結構（Cargo workspace）
 
+分五層，相依單向向下：**上層可以用下層，下層不認識上層**。
+
+```
+zonedeck-common ← zonedeck-domain ← zonedeck-platform ← zonedeck-picker
+
+zonedeck-agent   → common, domain, platform            常駐核心（core.exe）
+apps/config      → common, domain, platform, picker    設定程式（zonedeck-config.exe）
+```
+
+設定程式**不連結 agent**——常駐核心的訊息迴圈、掛鉤與狀態機不會被編進設定程式。
+反過來 agent 也不連結 picker：視窗選取是設定介面上的操作，常駐核心用不著。
+
 ```
 ZoneDeck/
 ├── Cargo.toml                      workspace（含 release profile 調校）
 ├── crates/
-│   ├── common/                     共用程式庫（無平台相依，可跨平台編譯）
-│   │   └── src/{model,config,matching,ipc,i18n,paths}.rs
-│   │       model     WindowInfo / WindowRule / ProcessRule（serde 相容舊 config.json，PID 大寫）
-│   │       config    Config/Setting/Hotkey（相容讀取舊設定 + 移轉；儲存走 tmp + rename 原子取代）
-│   │       matching  視窗比對邏輯
-│   │       paths     資料目錄定位（安裝版走 %APPDATA%，可攜版就地，見下）
-│   │       ipc       Command/Response 協定 + PipeClient 用戶端
-│   │       i18n      介面語言標籤（Lang）與語言偏好解析，核心與設定程式共用
-│   └── core/                       常駐核心（lib + bin）
+│   ├── common/                     資料與協定（無平台相依，可跨平台編譯）
+│   │   └── src/
+│   │       model.rs      WindowInfo / WindowRule / ProcessRule（serde 相容舊 config.json）
+│   │       config/       設定的記憶體表示與讀寫，按主題分塊：
+│   │                     hotkey（快速鍵與滑鼠觸發）/ tray（工作列圖示外觀與點擊）
+│   │                     setting（一般設定）/ deck（工作區層級設定）
+│   │                     store（不可分割寫入、schema 遷移、毀損隔離）
+│   │       matching.rs   視窗 / 處理程序規則與白名單比對
+│   │       paths.rs      資料目錄定位（安裝版走 %APPDATA%，可攜版就地，見下）
+│   │       ipc.rs        Command/Response 協定 + PipeClient 用戶端
+│   │       i18n/         語言標籤與解析 + 文案目錄（catalog.rs）
+│   │       logging.rs    分級檔案記錄（按日切割 + 等級過濾 + 去識別化 + panic 掛鉤）
+│   │
+│   ├── domain/                     純邏輯與連接埠（無平台相依，可脫離視窗工作階段測試）
+│   │   └── src/
+│   │       ports/        邏輯層向外界要求的能力，實作由平台層提供：
+│   │                     WindowManager（列舉/隱藏/顯示）、Effects（靜音/凍結/暫停媒體）
+│   │       hide/         隱藏選擇邏輯 + HideController（plan/commit 兩段式編排，
+│   │                     含失效控制代碼修剪與還原前的視窗/處理程序身分驗證）；用例在 hide/tests.rs
+│   │       recovery.rs   當機還原快照（意圖先行寫入 + 不可分割寫入，帶開機時刻與處理程序建立時刻）
+│   │       stats.rs      能源效率統計的累計與節流寫入
+│   │       hotkey.rs     快速鍵組合的解析、格式化與虛擬按鍵碼互轉
+│   │       idle.rs       自動隱藏的判定規則（讀閒置時間見平台層）
+│   │
+│   ├── platform/                   Win32 轉接層：domain 連接埠的實作 + 系統設施
+│   │   └── src/
+│   │       window.rs     WindowManager 的 Win32 實作（列舉/隱藏/顯示/擺位）
+│   │       effects.rs    Effects 的 Win32 實作（WinEffects）
+│   │       effects_worker.rs  副作用專職執行緒（FIFO 佇列；訊息迴圈只做 SW_HIDE）
+│   │       process/      freeze（NtSuspend + pssuspend64 增強凍結）/ efficiency（EcoQoS）
+│   │                     / elevation（系統管理員偵測 + UAC 提升權限重啟）
+│   │       media/        audio（Core Audio 工作階段靜音）/ session（SMTC 精確暫停）/ keys（媒體鍵）
+│   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）
+│   │       ui/           tray / tray_badge / toast / float_window / monitor / icon
+│   │       hotkey.rs     RegisterHotKey 註冊與佔用偵測（組合怎麼解析見 domain）
+│   │       autostart.rs  開機自動啟動（排程工作 XML 含失敗自動重啟 + 登錄檔回退）
+│   │       win_event.rs  SetWinEventHook 視窗事件追蹤（終結/顯示/改標題）
+│   │       clock.rs / locale.rs / idle.rs   系統時間、UI 語言、閒置時間
+│   │       logging.rs / i18n.rs             把系統時鐘與系統語言接到 common 上
+│   │       single_instance.rs  具名 mutex 單一執行個體
+│   │
+│   ├── picker/                     覆蓋層視窗選取器
+│   │   └── src/{lib,snapshot}.rs   設定程式的「繫結視窗」（Bind）與
+│   │                               「檢查視窗」（Inspect）共用同一份實作
+│   │
+│   └── agent/                      常駐核心（bin：core.exe）
 │       └── src/
-│           platform/win32.rs  視窗列舉/隱藏/顯示（WindowManager trait）
-│           agent.rs      訊息迴圈，彙整快速鍵/通知區域/IPC/滑鼠/計時器
-│           hotkey.rs     快速鍵字串 → RegisterHotKey 解析
-│           hide.rs       隱藏選擇邏輯 + HideController（plan/commit 兩段式編排，
-│                         含死控制代碼剪枝與復原前的視窗/處理程序身分校驗）
-│           effects.rs    Effects trait（靜音/凍結/暫停媒體，可注入 mock）
-│           effects_worker.rs  副作用專職執行緒（FIFO 佇列；訊息迴圈只做 SW_HIDE）
-│           audio.rs      Core Audio 工作階段靜音（逐工作階段記帳）+ 目標出聲判定
-│           media.rs      SMTC 媒體工作階段（依應用精確暫停，逾時回退全域媒體鍵）
-│           freeze.rs     NtSuspend/Resume + pssuspend64 增強凍結
-│           input_hooks.rs 輸入掛鉤專職執行緒（承載兩個低階掛鉤，優先權 above normal）
-│           mouse_hook.rs WH_MOUSE_LL（中鍵/側鍵/四角）
-│           keyboard_hook.rs WH_KEYBOARD_LL（走掛鉤的快速鍵：可選吞鍵、純修飾鍵、多主鍵）
-│           idle.rs       GetLastInputInfo 閒置 + 自動隱藏判定
-│           tray.rs       Shell_NotifyIcon 通知區域 + 通知
-│           ipc_server.rs 具名管道伺服端（建立失敗退避重試，不結束）
-│           autostart.rs  開機自動啟動（排程工作 XML 含失敗自動重新啟動 + 登錄檔回落）
-│           elevation.rs  系統管理員偵測 + UAC 提升權限重新啟動
-│           i18n.rs       核心使用者可見文案 catalog（通知區域選單／通知／IPC 錯誤；記錄檔不走它）
-│           logging.rs    分級檔案記錄（按日切割 + 等級過濾 + 去識別化 + panic 掛鉤）
-│           recovery.rs   當機復原（意圖先行寫入 + 原子寫；快照帶開機時刻與
-│                         處理程序建立時刻，跨重新開機的快照會被丟棄）
-│           stats.rs      能效統計（凍結/效率模式/釋放記憶體的累計量，節流寫入 stats.json）
-│           icon.rs       程序圖示擷取（HICON → 手寫 PNG/base64 編碼）
-│           single_instance.rs  具名互斥鎖單一執行個體
+│           main.rs       單一執行個體、記錄初始化、提升權限交接
+│           ipc.rs        具名管道伺服端（建立失敗退避重試，不結束）
+│           runtime/      代理視窗：AgentState 編排 + 訊息迴圈，方法按職責分塊：
+│                         hotkeys（註冊與佔用記憶）/ decks（工作區切換與寄存）
+│                         hide_flow（隱藏還原編排）/ capture（一鍵收錄）
+│                         tray_ui（圖示標記與通知）/ persist（寫入磁碟）
+│                         commands（IPC 命令）/ menu / click / log_fmt
 └── apps/config/                    設定介面（Tauri 2 + Svelte 5）
-    ├── src-tauri/  Rust 後端命令 + tauri.conf.json + capabilities
-    │   └── src/verhub.rs  Verhub 用戶端（版本／公告／回饋／日誌／專案連結，基於 verhub-sdk；
-    │                      回饋可選轉為 GitHub Issue，由 Verhub 機器人建立，此時須填 GitHub 帳號；
-    │                      版本說明／公告／專案資訊依介面語言取譯文，缺譯文時回落預設內容；
-    │                      專案連結帶快取：記憶體 + 資料目錄下的 verhub_cache.json，有效期一天，換語言即失效）
-    │   └── src/analytics.rs  匿名使用統計（啟動時回報一份功能採用快照 + 設定變更事件，
-    │                      事件名與屬性都有白名單，規則與白名單只回報條數；
-    │                      未獲授權前一位元組不採不寫，授權狀態存在 config 的 verhub.analytics）
+    ├── src-tauri/  Rust 後端 + tauri.conf.json + capabilities
+    │   └── src/
+    │       lib.rs        只做組裝：註冊命令、初始化記錄、啟動 Tauri
+    │       paths.rs      本程式的目錄與檔案位置
+    │       core_proc.rs  與核心處理程序的往來（拉起/重啟/結束/問狀態）
+    │       commands/     介面能呼叫的命令，按主題分組：
+    │                     config / windows / power / hotkeys / system / verhub / analytics
+    │       verhub.rs     Verhub 用戶端（版本/公告/意見回饋/記錄/專案連結，基於 verhub-sdk）
+    │       analytics.rs  匿名使用統計（事件名與屬性都有白名單，未授權前一位元組不採不寫）
     ├── ui/         前端原始碼（Vite + Svelte 5）
-    │   └── src/    lib/（純邏輯 + vitest 測試）+ components/（Svelte 元件）
-    │                + locales/（三語文案 catalog，以 zh-CN.js 為基準）
+    │   └── src/
+    │       components/  pages（路由頁）/ sections（跨頁重用的設定區塊）
+    │                    widgets（清單、選取器、卡片）/ modals / shell（外殼）
+    │                    fluent（設計系統控制項）
+    │       lib/         ipc（Tauri 橋接 + 僅開發建置的 mock）
+    │                    stores（應用程式狀態，按主題分：app/core/windows/save/
+    │                            updates/telemetry/session/toast/decks…）
+    │                    domain（純邏輯 + vitest 用例）/ ui（佈景主題、導覽、文字處理）
+    │                    services（verhub、analytics）
+    │       locales/     三語文案 catalog，以 zh-CN.js 為基準
     └── dist/       前端建置產物（gitignore；由 ui/ 經 vite build 產生）
 ```
 
-::: tip common 為什麼無平台相依
-`crates/common` 刻意不相依於 Windows API，因此可以跨平台編譯，其純邏輯（設定解析、比對、協定）也更易做單元測試。平台相關程式碼集中在 `crates/core`。
+::: tip 為什麼分成 common / domain / platform
+`common` 與 `domain` 都不相依 Windows API：前者是資料與協定，後者是決策邏輯。
+需要外界配合的地方走 `domain::ports` 裡的 trait，由 `platform` 提供 Win32 實作。
+
+這樣帶來兩件事：隱藏、還原、工作區寄存這些邏輯能用假實作完整測試，不需要真實視窗工作階段；
+設定程式也不必為了幾個工具函式把整個常駐核心連結進去。
 :::
 
 ## 資料目錄
@@ -160,7 +204,7 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 
 ## 核心內部：Agent 訊息迴圈
 
-`agent.rs` 是核心的中樞：它建立一個**隱藏的訊息視窗**並執行 Windows 訊息迴圈，彙整以下事件來源：
+`agent/runtime/` 是核心的中樞：它建立一個**隱藏的訊息視窗**並執行 Windows 訊息迴圈，彙整以下事件來源：
 
 - 全域快速鍵（`WM_HOTKEY`）；
 - 滑鼠掛鉤（中鍵／側鍵／四角）；
@@ -205,7 +249,7 @@ agent 執行緒本身**不**提優先權：它做的是列舉／凍結／寫入�
 
 ## 記錄分級與去識別化
 
-`crates/core/src/logging.rs` 提供 `debug`／`info`／`warn`／`error` 四級與兩條工作階段標記，寫入前統一去識別化。使用者在設定介面選擇的 `log_level` 是**記錄門檻**：低於它的記錄直接丟棄，預設 `warn` 即只留警告與錯誤。等級在 `reload_config` 時即時生效，無須重新啟動核心。
+`crates/common/src/logging.rs` 提供 `debug`／`info`／`warn`／`error` 四級與兩條工作階段標記，寫入前統一去識別化。使用者在設定介面選擇的 `log_level` 是**記錄門檻**：低於它的記錄直接丟棄，預設 `warn` 即只留警告與錯誤。等級在 `reload_config` 時即時生效，無須重新啟動核心。
 
 新增記錄時按下表歸類：
 
@@ -235,7 +279,7 @@ agent 執行緒本身**不**提優先權：它做的是列舉／凍結／寫入�
 - **後果**：哪個功能因此不可用、資料是否可能遺失，而不是只說「失敗」。
 - **位置**：用 `log_error!`／`log_warn!` 巨集，自動附上 `檔案:行號`。
 
-例：`重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <路徑> — <原因> (agent.rs:123)`。
+例：`重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <路徑> — <原因> (runtime/commands.rs:123)`。
 
 ## 介面語言
 
@@ -243,7 +287,7 @@ agent 執行緒本身**不**提優先權：它做的是列舉／凍結／寫入�
 
 | 位置 | 文案載體 | 說明 |
 | --- | --- | --- |
-| `crates/core/src/i18n.rs` | `Msg` 列舉 + 三語 `match` | 通知區域選單、通知、IPC 錯誤；`tf()` 負責 `{名字}` 佔位符替換 |
+| `crates/common/src/i18n/catalog.rs` | `Msg` 列舉 + 三語 `match` | 通知區域選單、通知、IPC 錯誤；`tf()` 負責 `{名字}` 佔位符替換 |
 | `apps/config/ui/src/locales/*.js` | 扁平鍵值表 | 設定介面全部文案；`t(key, params)` 查表並替換佔位符 |
 
 - 生效語言由 `setting.language` 決定：`auto` 時按系統顯示語言推斷（核心用 `GetUserDefaultLocaleName`，前端用 `navigator.language`），推斷不出回落到簡體中文。

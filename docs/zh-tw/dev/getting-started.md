@@ -31,14 +31,14 @@ cd ZoneDeck
 
 在**儲存庫根目錄**執行：
 
-### 核心（zonedeck-core）
+### 核心（zonedeck-agent）
 
 ```bash
 # 執行核心（開發）
-cargo run -p zonedeck-core
+cargo run -p zonedeck-agent
 
 # 核心冒煙自測：N 毫秒後自動結束
-cargo run -p zonedeck-core -- smoke 3000
+cargo run -p zonedeck-agent -- smoke 3000
 ```
 
 ### 前端（apps/config/ui）
@@ -97,8 +97,8 @@ powershell -File scripts/package.ps1 -Installer
 
 | 目的 | 命令 |
 | --- | --- |
-| 執行核心 | `cargo run -p zonedeck-core` |
-| 核心冒煙自測 | `cargo run -p zonedeck-core -- smoke 3000` |
+| 執行核心 | `cargo run -p zonedeck-agent` |
+| 核心冒煙自測 | `cargo run -p zonedeck-agent -- smoke 3000` |
 | 前端安裝相依套件 | `npm --prefix apps/config/ui install` |
 | 前端建置 | `npm --prefix apps/config/ui run build` |
 | 前端測試 | `npm --prefix apps/config/ui test` |
@@ -118,5 +118,5 @@ powershell -File scripts/package.ps1 -Installer
 :::
 
 ::: tip 核心測試需單執行緒執行
-部分核心測試涉及 COM 初始化，多執行緒並行可能導致當機。若遇到此類問題，使用 `cargo test -p zonedeck-core -- --test-threads=1` 單執行緒執行。詳見 [測試策略](/zh-tw/dev/testing)。
+部分核心測試涉及 COM 初始化，多執行緒並行可能導致當機。若遇到此類問題，使用 `cargo test -p zonedeck-platform -- --test-threads=1` 單執行緒執行。詳見 [測試策略](/zh-tw/dev/testing)。
 :::

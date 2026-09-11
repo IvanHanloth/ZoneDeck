@@ -1,6 +1,6 @@
 <script>
   // Win11 ContentDialog：遮罩 + 居中对话框，底部按钮区自成一条。
-  import { t } from "../../lib/i18n.svelte.js";
+  import { t } from "../../lib/stores/i18n.svelte.js";
   import IconX from "~icons/lucide/x";
 
   let {

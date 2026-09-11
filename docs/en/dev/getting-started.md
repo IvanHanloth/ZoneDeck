@@ -31,14 +31,14 @@ cd ZoneDeck
 
 Run these from the **repository root**:
 
-### Core (zonedeck-core)
+### Core (zonedeck-agent)
 
 ```bash
 # Run the core (development)
-cargo run -p zonedeck-core
+cargo run -p zonedeck-agent
 
 # Core smoke test: exits automatically after N milliseconds
-cargo run -p zonedeck-core -- smoke 3000
+cargo run -p zonedeck-agent -- smoke 3000
 ```
 
 ### Frontend (apps/config/ui)
@@ -97,8 +97,8 @@ For packaging details see [Packaging & releasing](/en/dev/release).
 
 | Purpose | Command |
 | --- | --- |
-| Run the core | `cargo run -p zonedeck-core` |
-| Core smoke test | `cargo run -p zonedeck-core -- smoke 3000` |
+| Run the core | `cargo run -p zonedeck-agent` |
+| Core smoke test | `cargo run -p zonedeck-agent -- smoke 3000` |
 | Install frontend deps | `npm --prefix apps/config/ui install` |
 | Build the frontend | `npm --prefix apps/config/ui run build` |
 | Frontend tests | `npm --prefix apps/config/ui test` |
@@ -118,5 +118,5 @@ If you see `os error 5 access denied`, antivirus software has usually locked the
 :::
 
 ::: tip Core tests must run single-threaded
-Some core tests initialise COM, and running them in parallel can crash. If you hit this, run them single-threaded with `cargo test -p zonedeck-core -- --test-threads=1`. See [Testing strategy](/en/dev/testing).
+Some core tests initialise COM, and running them in parallel can crash. If you hit this, run them single-threaded with `cargo test -p zonedeck-platform -- --test-threads=1`. See [Testing strategy](/en/dev/testing).
 :::

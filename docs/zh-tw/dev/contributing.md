@@ -75,7 +75,7 @@ cargo build --release
 新增任何使用者可見文案都必須補齊三種語言，否則測試不通過：
 
 - **設定介面**：先在 `apps/config/ui/src/locales/zh-CN.js`（文案基準）加鍵，再同步 `en.js` 與 `zh-TW.js`。
-- **核心**（通知區域選單／通知／IPC 錯誤）：在 `crates/core/src/i18n.rs` 的 `Msg` 列舉加變體，補齊三種語言，並登記到測試模組的 `ALL_MSGS`。
+- **核心**（通知區域選單／通知／IPC 錯誤）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 列舉加變體，補齊三種語言，並登記到測試模組的 `ALL_MSGS`。
 - 繁體中文使用台灣用語（如「視窗」「程式」「檔案」「滑鼠」「快速鍵」），不要只做簡繁字形轉換。
 - **記錄檔不翻譯**，一律使用簡體中文。
 

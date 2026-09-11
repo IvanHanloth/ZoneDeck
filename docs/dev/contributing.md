@@ -75,7 +75,7 @@ cargo build --release
 新增任何用户可见文案都必须补齐三种语言，否则测试不通过：
 
 - **配置界面**：先在 `apps/config/ui/src/locales/zh-CN.js`（文案基准）加键，再同步 `en.js` 与 `zh-TW.js`。
-- **核心**（托盘菜单 / 通知 / IPC 错误）：在 `crates/core/src/i18n.rs` 的 `Msg` 枚举加变体，补齐三种语言，并登记到测试模块的 `ALL_MSGS`。
+- **核心**（托盘菜单 / 通知 / IPC 错误）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 枚举加变体，补齐三种语言，并登记到测试模块的 `ALL_MSGS`。
 - 繁体中文使用台湾用语（如「视窗」「程式」「档案」「滑鼠」「快速键」），不要只做简繁字形转换。
 - **日志不翻译**，一律使用简体中文。
 

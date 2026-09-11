@@ -1,6 +1,7 @@
 pub mod config;
 pub mod i18n;
 pub mod ipc;
+pub mod logging;
 pub mod matching;
 pub mod model;
 pub mod paths;
@@ -11,7 +12,7 @@ pub use config::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE, TRAY_ACTIONS,
     TrayClicks, Verhub,
 };
-pub use i18n::{LANG_AUTO, Lang};
+pub use i18n::{LANG_AUTO, Lang, Msg};
 pub use ipc::{Command, Response};
 pub use matching::{
     BUILTIN_FREEZE_GUARDS, BuiltinGuard, CONFIG_IMAGE_NAMES, IgnoreMode, WindowResolution,

@@ -4462,13 +4462,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
-name = "window-inspector"
-version = "3.2.0-rc.1"
-dependencies = [
- "windows 0.62.2",
-]
-
-[[package]]
 name = "window-vibrancy"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5175,6 +5168,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 
 [[package]]
+name = "zonedeck-agent"
+version = "3.2.0-rc.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri-winres",
+ "tempfile",
+ "windows 0.62.2",
+ "zonedeck-common",
+ "zonedeck-domain",
+ "zonedeck-platform",
+]
+
+[[package]]
 name = "zonedeck-common"
 version = "3.2.0-rc.1"
 dependencies = [
@@ -5197,20 +5204,42 @@ dependencies = [
  "tempfile",
  "verhub-sdk",
  "zonedeck-common",
- "zonedeck-core",
+ "zonedeck-domain",
+ "zonedeck-picker",
+ "zonedeck-platform",
 ]
 
 [[package]]
-name = "zonedeck-core"
+name = "zonedeck-domain"
 version = "3.2.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
- "tauri-winres",
+ "tempfile",
+ "thiserror 2.0.18",
+ "zonedeck-common",
+]
+
+[[package]]
+name = "zonedeck-picker"
+version = "3.2.0-rc.1"
+dependencies = [
+ "windows 0.62.2",
+ "zonedeck-common",
+ "zonedeck-platform",
+]
+
+[[package]]
+name = "zonedeck-platform"
+version = "3.2.0-rc.1"
+dependencies = [
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.18",
  "windows 0.62.2",
  "zonedeck-common",
+ "zonedeck-domain",
 ]
 
 [[package]]

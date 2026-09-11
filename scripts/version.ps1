@@ -3,7 +3,7 @@
 # 版本号只写在 Cargo.toml 的 [workspace.package] version 一处，Cargo.lock 跟着它走。
 # 其余地方都取真实版本号，不再各存一份，从源头上没有「对不上」的可能：
 #   - 两个 exe 的文件版本信息：CARGO_PKG_VERSION（tauri-winres / tauri-build）
-#   - 核心清单的 assemblyIdentity：crates/core/build.rs 按 CARGO_PKG_VERSION 填
+#   - 核心清单的 assemblyIdentity：crates/agent/build.rs 按 CARGO_PKG_VERSION 填
 #   - 安装包的 MyAppVersion：scripts/package.ps1 从 Cargo.toml 读出后传入
 #   - 程序内与上报给 Verhub 的版本：env!("CARGO_PKG_VERSION")
 # 发版与构建同在 .github/workflows/release.yml：先 apply 写入并经 API 提交打 tag，

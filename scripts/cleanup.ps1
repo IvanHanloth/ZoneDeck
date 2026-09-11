@@ -76,8 +76,8 @@ $t = $catalog[$lang]
 # 以下各项须与程序保持一致，带 Boss/bosskey 的为改名（Boss Key → ZoneDeck）前的旧名：
 #   用户数据目录    crates/common/src/paths.rs（USER_DIR_NAME / LEGACY_USER_DIR_NAME）
 #   浏览器数据目录  apps/config/src-tauri/tauri.conf.json（identifier）
-#   自启任务与注册表项  crates/core/src/autostart.rs（TASK_NAME / REG_VALUE_NAME 及 LEGACY_*）
-#   开始菜单快捷方式  crates/core/src/toast.rs（SHORTCUT_NAME）
+#   自启任务与注册表项  crates/platform/src/autostart.rs（TASK_NAME / REG_VALUE_NAME 及 LEGACY_*）
+#   开始菜单快捷方式  crates/platform/src/ui/toast.rs（SHORTCUT_NAME）
 $dataDirs = @('ZoneDeck', 'BossKey') | ForEach-Object { Join-Path $env:APPDATA $_ }
 $webViewDirs = @('cn.hanloth.zonedeck.config', 'cn.hanloth.bosskey.config') |
     ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }

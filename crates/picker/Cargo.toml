@@ -1,0 +1,25 @@
+[package]
+name = "zonedeck-picker"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# 覆盖层窗口拾取器：配置程序的「绑定窗口」与「检查窗口」共用同一份实现。
+[dependencies]
+zonedeck-common = { path = "../common" }
+zonedeck-platform = { path = "../platform" }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

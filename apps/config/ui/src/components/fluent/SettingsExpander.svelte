@@ -1,9 +1,9 @@
 <script>
-    import OverrideBadge from "../OverrideBadge.svelte";
+    import OverrideBadge from "../widgets/OverrideBadge.svelte";
   // Win11 SettingsExpander：头部同 SettingsCard，展开区收纳依赖于本项的子设置。
   // 展开动画走 grid-template-rows 0fr→1fr，不必预先知道内容高度。
   import IconChevronDown from "~icons/lucide/chevron-down";
-  import { t } from "../../lib/i18n.svelte.js";
+  import { t } from "../../lib/stores/i18n.svelte.js";
 
   let {
     icon: Icon = null,

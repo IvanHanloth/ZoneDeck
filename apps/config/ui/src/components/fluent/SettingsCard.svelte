@@ -1,5 +1,5 @@
 <script>
-    import OverrideBadge from "../OverrideBadge.svelte";
+    import OverrideBadge from "../widgets/OverrideBadge.svelte";
   // Win11 SettingsCard：一项一卡。icon 传 unplugin-icons 组件本身。
   // variant="sub" 用于 Expander 内的子行：无独立卡面，靠分隔线区分。
   let {

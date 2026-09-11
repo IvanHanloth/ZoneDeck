@@ -75,7 +75,7 @@ The version lives only in `[workspace.package] version` in `Cargo.toml`, with `C
 Any new user-visible string must be added to all three languages, otherwise the tests fail:
 
 - **Settings window**: add the key to `apps/config/ui/src/locales/zh-CN.js` first (the source of truth), then mirror it into `en.js` and `zh-TW.js`.
-- **Core** (tray menu / notifications / IPC errors): add a variant to the `Msg` enum in `crates/core/src/i18n.rs`, provide all three translations, and register it in `ALL_MSGS` in the test module.
+- **Core** (tray menu / notifications / IPC errors): add a variant to the `Msg` enum in `crates/common/src/i18n/catalog.rs`, provide all three translations, and register it in `ALL_MSGS` in the test module.
 - Traditional Chinese uses Taiwanese terminology (視窗, 程式, 檔案, 滑鼠, 快速鍵); do not simply convert Simplified characters to Traditional ones.
 - **Logs are not translated** and stay in Simplified Chinese.
 

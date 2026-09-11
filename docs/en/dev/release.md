@@ -57,7 +57,7 @@ The version is written in exactly one place, `[workspace.package] version` in `C
 | Place | Where the version comes from |
 | --- | --- |
 | The version resources of both exes | `CARGO_PKG_VERSION` (tauri-winres / tauri-build; leaving `version` out of `tauri.conf.json` falls back to Cargo.toml) |
-| The core's manifest `assemblyIdentity` | Filled in by `crates/core/build.rs` from `CARGO_PKG_VERSION` (converted to a numeric four-part version) |
+| The core's manifest `assemblyIdentity` | Filled in by `crates/agent/build.rs` from `CARGO_PKG_VERSION` (converted to a numeric four-part version) |
 | The installer's `MyAppVersion` | `scripts/package.ps1` reads it from `Cargo.toml` and passes it to Inno; compilation fails if it is missing, rather than falling back to a stale default |
 | The version shown in the app and reported to Verhub | `env!("CARGO_PKG_VERSION")` |
 | `app_version` in the configuration file | Written by the core on start from `zonedeck_common::APP_VERSION` |

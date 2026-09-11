@@ -1,0 +1,37 @@
+[package]
+name = "zonedeck-agent"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# 托盘运行时：消息循环、热键派发、工作区切换、IPC 服务端。
+[[bin]]
+name = "core"
+path = "src/main.rs"
+
+[dependencies]
+zonedeck-common = { path = "../common" }
+zonedeck-domain = { path = "../domain" }
+zonedeck-platform = { path = "../platform" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[build-dependencies]
+tauri-winres = "0.3"

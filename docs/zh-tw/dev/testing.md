@@ -17,10 +17,10 @@ npm --prefix apps/config/ui test
 ```
 
 ::: warning 核心並行測試可能因 COM 當機
-`zonedeck-core` 的部分測試涉及 COM（如靜音鏈路）初始化，多執行緒並行執行可能當機。遇到此類問題時改用單執行緒：
+`zonedeck-platform` 的部分測試涉及 COM（如靜音鏈路）初始化，多執行緒並行執行可能當機。遇到此類問題時改用單執行緒：
 
 ```bash
-cargo test -p zonedeck-core -- --test-threads=1
+cargo test -p zonedeck-platform -- --test-threads=1
 ```
 :::
 
@@ -38,7 +38,7 @@ cargo test -p zonedeck-core -- --test-threads=1
 - 資料目錄定位與移轉（可攜版就地／安裝版走使用者資料夾／不可寫入時回退並報明原因／標記檔案與解除安裝程式的辨識／舊設定搬過去、原檔案刪不掉、目標已有設定不覆蓋）；
 - 設定寫入的原子性（寫入失敗不截斷原檔案、不留臨時檔案，錯誤訊息帶路徑）。
 
-### `zonedeck-core`
+### `zonedeck-agent`
 
 系統行為的整合測試（多為建立真實資源來回驗證）：
 

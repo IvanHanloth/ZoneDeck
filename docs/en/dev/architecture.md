@@ -63,67 +63,113 @@ The core defaults to `asInvoker` and **does not force UAC**. Only these two need
 
 ## Project layout (Cargo workspace)
 
+Five layers, with dependencies pointing one way only: **upper layers may use lower ones, never the reverse.**
+
+```
+zonedeck-common ← zonedeck-domain ← zonedeck-platform ← zonedeck-picker
+
+zonedeck-agent   → common, domain, platform            tray runtime (core.exe)
+apps/config      → common, domain, platform, picker    settings app (zonedeck-config.exe)
+```
+
+The settings app does **not** link agent — the tray runtime's message loop, hooks and state
+machine never end up inside it. Nor does agent link picker: window picking is something you
+do in the settings UI, and the resident core has no use for it.
+
 ```
 ZoneDeck/
-├── Cargo.toml                      workspace (including release profile tuning)
+├── Cargo.toml                      workspace (incl. tuned release profile)
 ├── crates/
-│   ├── common/                     Shared library (no platform dependency; builds cross-platform)
-│   │   └── src/{model,config,matching,ipc,i18n,paths}.rs
-│   │       model     WindowInfo / WindowRule / ProcessRule (serde-compatible with the old config.json; PID uppercase)
-│   │       config    Config/Setting/Hotkey (reads old configurations + migration; saves via tmp + rename)
-│   │       matching  Window matching logic
-│   │       paths     Data folder resolution (%APPDATA% when installed, in place when portable; see below)
-│   │       ipc       Command/Response protocol + PipeClient
-│   │       i18n      Language tags (Lang) and preference resolution, shared by core and settings
-│   └── core/                       Resident core (lib + bin)
+│   ├── common/                     Data and protocol (no platform deps, builds anywhere)
+│   │   └── src/
+│   │       model.rs      WindowInfo / WindowRule / ProcessRule (serde-compatible with old config.json)
+│   │       config/       In-memory config and its file I/O, split by topic:
+│   │                     hotkey (hotkeys and mouse triggers) / tray (tray look and clicks)
+│   │                     setting (general settings) / deck (per-workspace config)
+│   │                     store (atomic writes, schema migration, corruption quarantine)
+│   │       matching.rs   Window / process rule and whitelist matching
+│   │       paths.rs      Data-folder resolution (%APPDATA% when installed, in place when portable)
+│   │       ipc.rs        Command/Response protocol + PipeClient
+│   │       i18n/         Language tags and resolution + message catalog (catalog.rs)
+│   │       logging.rs    Levelled file log (daily rotation, level filter, redaction, panic hook)
+│   │
+│   ├── domain/                     Pure logic and ports (no platform deps; testable without a window session)
+│   │   └── src/
+│   │       ports/        What the logic asks of the outside world; implemented by the platform layer:
+│   │                     WindowManager (enumerate/hide/show), Effects (mute/freeze/pause media)
+│   │       hide/         Target selection + HideController (two-phase plan/commit, with dead-handle
+│   │                     pruning and window/process identity checks before restoring);
+│   │                     its cases live in hide/tests.rs
+│   │       recovery.rs   Crash-recovery snapshot (intent persisted first, atomic write, stamped with
+│   │                     boot time and process creation time)
+│   │       stats.rs      Power-efficiency tallies and throttled persistence
+│   │       hotkey.rs     Parsing, formatting and virtual-key mapping for hotkey combinations
+│   │       idle.rs       The auto-hide rule (reading actual idle time lives in the platform layer)
+│   │
+│   ├── platform/                   Win32 adapters: implementations of the domain ports + system facilities
+│   │   └── src/
+│   │       window.rs     Win32 WindowManager (enumerate/hide/show/placement)
+│   │       effects.rs    Win32 Effects (WinEffects)
+│   │       effects_worker.rs  Dedicated side-effect thread (FIFO queue; the message loop only does SW_HIDE)
+│   │       process/      freeze (NtSuspend + pssuspend64 enhanced freeze) / efficiency (EcoQoS)
+│   │                     / elevation (admin detection + UAC relaunch)
+│   │       media/        audio (Core Audio session mute) / session (precise SMTC pause) / keys (media keys)
+│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture
+│   │       ui/           tray / tray_badge / toast / float_window / monitor / icon
+│   │       hotkey.rs     RegisterHotKey registration and occupancy probing (parsing lives in domain)
+│   │       autostart.rs  Startup entry (scheduled-task XML with auto-restart + registry fallback)
+│   │       win_event.rs  SetWinEventHook window tracking (destroy/show/title change)
+│   │       clock.rs / locale.rs / idle.rs   System time, UI language, idle time
+│   │       logging.rs / i18n.rs             Wire the system clock and language into common
+│   │       single_instance.rs  Named-mutex single instance
+│   │
+│   ├── picker/                     Overlay window picker
+│   │   └── src/{lib,snapshot}.rs   One implementation shared by the settings app's
+│   │                               "Bind window" (Bind) and "Inspect window" (Inspect)
+│   │
+│   └── agent/                      Resident core (bin: core.exe)
 │       └── src/
-│           platform/win32.rs  Window enumeration/hiding/showing (WindowManager trait)
-│           agent.rs      Message loop; aggregates hotkeys/tray/IPC/mouse/timers
-│           hotkey.rs     Hotkey string → RegisterHotKey parsing
-│           hide.rs       Hiding selection logic + HideController (plan/commit two-phase orchestration
-│                         with stale-handle pruning and window/process identity checks before restore)
-│           effects.rs    Effects trait (muting/freezing/pausing media; mockable)
-│           effects_worker.rs  Dedicated side-effect thread (FIFO queue; the message loop only does SW_HIDE)
-│           audio.rs      Core Audio session muting (per-session bookkeeping) + playback check
-│           media.rs      SMTC media sessions (per-app pause; falls back to the global key on timeout)
-│           freeze.rs     NtSuspend/Resume + pssuspend64 enhanced freezing
-│           input_hooks.rs Dedicated input-hook thread (owns both low-level hooks, above-normal priority)
-│           mouse_hook.rs WH_MOUSE_LL (middle/side buttons, corners)
-│           keyboard_hook.rs WH_KEYBOARD_LL (hooked hotkeys: optional swallow, modifier-only, multi-key)
-│           idle.rs       GetLastInputInfo idle detection + auto-hide decision
-│           win_event.rs  SetWinEventHook window-event tracking (destroy/show/title change → live record upkeep)
-│           tray.rs       Shell_NotifyIcon tray + balloons
-│           ipc_server.rs Named-pipe server (retries pipe creation with backoff instead of exiting)
-│           autostart.rs  Startup (scheduled-task XML with restart-on-failure + registry fallback)
-│           elevation.rs  Administrator detection + UAC elevation restart
-│           i18n.rs       Catalog of user-visible core strings (tray menu / balloons / IPC errors; logs excluded)
-│           logging.rs    Levelled file logging (daily rotation + level filter + redaction + panic hook)
-│           recovery.rs   Crash recovery (intent persisted before acting + atomic writes; snapshots carry
-│                         boot time and process creation times, snapshots from a previous boot are discarded)
-│           stats.rs      Power stats (cumulative freezing/efficiency mode/memory released; throttled writes to stats.json)
-│           icon.rs       Process icon extraction (HICON → hand-written PNG/base64 encoding)
-│           single_instance.rs  Named-mutex single instance
-└── apps/config/                    Settings window (Tauri 2 + Svelte 5)
-    ├── src-tauri/  Rust backend commands + tauri.conf.json + capabilities
-    │   └── src/verhub.rs  Verhub client (versions/announcements/feedback/logs/project links, built on verhub-sdk;
-    │                      feedback may optionally be converted into a GitHub issue by the Verhub bot,
-    │                      which makes the GitHub account mandatory;
-    │                      release notes / announcements / project info are fetched in the interface language,
-    │                      falling back to the default content when no translation exists;
-    │                      project links are cached: in memory + verhub_cache.json in the data folder,
-    │                      valid for one day and invalidated on a language change)
-    │   └── src/analytics.rs  anonymous usage statistics (a feature-adoption snapshot on launch
-    │                      plus setting-change events; event names and properties are both
-    │                      allow-listed and rules/whitelist are only counted; nothing is collected
-    │                      or written before consent, which lives in config's verhub.analytics)
+│           main.rs       Single instance, logging init, elevation handover
+│           ipc.rs        Named-pipe server (backs off and retries on failure, never exits)
+│           runtime/      The agent window: AgentState orchestration + message loop, with its
+│                         methods grouped by concern:
+│                         hotkeys (registration and conflict memory) / decks (workspace switching)
+│                         hide_flow (hide/restore orchestration) / capture (one-key capture)
+│                         tray_ui (icon, badge, notifications) / persist (writing to disk)
+│                         commands (IPC commands) / menu / click / log_fmt
+└── apps/config/                    Settings app (Tauri 2 + Svelte 5)
+    ├── src-tauri/  Rust backend + tauri.conf.json + capabilities
+    │   └── src/
+    │       lib.rs        Wiring only: register commands, init logging, start Tauri
+    │       paths.rs      This app's own folders and files
+    │       core_proc.rs  Dealings with the core process (start/restart/quit/status)
+    │       commands/     Commands the UI can call, grouped by topic:
+    │                     config / windows / power / hotkeys / system / verhub / analytics
+    │       verhub.rs     Verhub client (versions/announcements/feedback/logs/links, via verhub-sdk)
+    │       analytics.rs  Anonymous usage stats (event names and properties are allow-listed;
+    │                     nothing is collected or written before consent)
     ├── ui/         Frontend source (Vite + Svelte 5)
-    │   └── src/    lib/ (pure logic + vitest tests) + components/ (Svelte components)
-    │                + locales/ (three-language catalogs; zh-CN.js is the source of truth)
+    │   └── src/
+    │       components/  pages (routed pages) / sections (settings blocks reused across pages)
+    │                    widgets (lists, pickers, cards) / modals / shell (app chrome)
+    │                    fluent (design-system controls)
+    │       lib/         ipc (Tauri bridge + a dev-build-only mock)
+    │                    stores (app state by topic: app/core/windows/save/
+    │                            updates/telemetry/session/toast/decks…)
+    │                    domain (pure logic + vitest cases) / ui (theme, nav, text handling)
+    │                    services (verhub, analytics)
+    │       locales/     Three-language catalogs, with zh-CN.js as the baseline
     └── dist/       Frontend build output (gitignored; produced from ui/ by vite build)
 ```
 
-::: tip Why common has no platform dependency
-`crates/common` deliberately avoids the Windows API so it can be compiled cross-platform, and its pure logic (configuration parsing, matching, protocol) is easier to unit test. Platform-specific code lives in `crates/core`.
+::: tip Why common / domain / platform are separate
+Neither `common` nor `domain` touches the Windows API: the first is data and protocol, the
+second is decision logic. Anything needing the outside world goes through a trait in
+`domain::ports`, implemented by `platform`.
+
+Two things follow. Hiding, restoring and workspace stashing can be tested end to end against
+fake implementations, with no real window session. And the settings app no longer has to link
+the entire tray runtime just to reach a handful of helpers.
 :::
 
 ## Data folder
@@ -165,7 +211,7 @@ The data folder actually in use, and how it was chosen, are written to the log's
 
 ## Inside the core: the agent message loop
 
-`agent.rs` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
+`agent/runtime/` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
 
 - Global hotkeys (`WM_HOTKEY`);
 - The mouse hook (middle / side buttons, corners);
@@ -210,7 +256,7 @@ For the user-facing explanation see [Window recovery & crash self-healing](/en/g
 
 ## Log levels and redaction
 
-`crates/core/src/logging.rs` provides four levels — `debug` / `info` / `warn` / `error` — plus two session markers, and redacts every entry before it is written. The `log_level` the user picks in the settings program is the **recording threshold**: anything below it is dropped, and the default `warn` keeps only warnings and errors. The level is applied on `reload_config`, so it takes effect without restarting the core.
+`crates/common/src/logging.rs` provides four levels — `debug` / `info` / `warn` / `error` — plus two session markers, and redacts every entry before it is written. The `log_level` the user picks in the settings program is the **recording threshold**: anything below it is dropped, and the default `warn` keeps only warnings and errors. The level is applied on `reload_config`, so it takes effect without restarting the core.
 
 Classify new log entries as follows:
 
@@ -240,7 +286,7 @@ The feedback feature in the settings program sends log lines to Verhub, so logs 
 - **Consequence**: which feature is now unavailable, or whether data may be lost — not merely that something "failed".
 - **Location**: use the `log_error!` / `log_warn!` macros, which append `file:line` automatically.
 
-For example: `重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <path> — <cause> (agent.rs:123)`.
+For example: `重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <path> — <cause> (runtime/commands.rs:123)`.
 
 ## Display language
 
@@ -248,7 +294,7 @@ The core and the settings program share `Lang` (`zh-CN` / `en` / `zh-TW`) and pr
 
 | Location | String storage | Notes |
 | --- | --- | --- |
-| `crates/core/src/i18n.rs` | A `Msg` enum + a `match` per language | Tray menu, balloons, IPC errors; `tf()` substitutes `{name}` placeholders |
+| `crates/common/src/i18n/catalog.rs` | A `Msg` enum + a `match` per language | Tray menu, balloons, IPC errors; `tf()` substitutes `{name}` placeholders |
 | `apps/config/ui/src/locales/*.js` | Flat key–value tables | Every string in the settings window; `t(key, params)` looks up and substitutes |
 
 - The effective language comes from `setting.language`: with `auto` it is inferred from the system display language (the core uses `GetUserDefaultLocaleName`, the frontend uses `navigator.language`), falling back to Simplified Chinese when it cannot be inferred.

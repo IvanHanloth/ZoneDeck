@@ -1,0 +1,877 @@
+//! 代理窗口：热键、鼠标、IPC 与托盘的唯一收口。
+//!
+//! [`AgentState`] 是编排者，持有运行期状态并驱动消息循环。它的方法按职责分在
+//! 各子模块里，各占一个 `impl` 块：
+//!
+//! | 模块          | 管什么                                 |
+//! |---------------|----------------------------------------|
+//! | [`hotkeys`]   | 热键的注册、撤销与占用记忆（自带状态） |
+//! | [`decks`]     | 工作区的切换、寄存与取回               |
+//! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
+//! | [`capture`]   | 一键收录窗口                           |
+//! | [`tray_ui`]   | 托盘图标、角标与通知                   |
+//! | [`persist`]   | 配置与恢复快照落盘                     |
+//! | [`commands`]  | IPC 命令的执行                         |
+//! | [`menu`]      | 托盘菜单的构建                         |
+//! | [`click`]     | 托盘单击 / 双击的语义                  |
+//! | [`log_fmt`]   | 日志文案的格式化                       |
+
+mod capture;
+mod click;
+mod commands;
+mod decks;
+mod hide_flow;
+mod hotkeys;
+mod log_fmt;
+mod menu;
+mod persist;
+mod tray_ui;
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
+use decks::deck_index_from_menu_id;
+use hotkeys::{
+    HK_CAPTURE_DECK, HK_CAPTURE_WINDOWS, HK_CLOSE, HK_DECK_BASE, HK_DECK_CYCLE, HK_HIDE,
+    HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SHOW_ONLY, HotkeyRegistry,
+};
+use log_fmt::{log_hide, log_show};
+use menu::{toggle_auto_hide, toggle_autostart};
+
+pub use commands::forward_open_settings;
+use commands::{find_config_exe, launch_settings};
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CW_USEDEFAULT, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, KillTimer, MSG, MSGFLT_ALLOW,
+    PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, SetWindowLongPtrW, TranslateMessage,
+    WINDOW_EX_STYLE, WM_APP, WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+};
+use windows::core::{PCWSTR, w};
+use zonedeck_common::ipc::{Command, Response};
+use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config};
+
+use std::collections::HashMap;
+use zonedeck_platform::effects::WinEffects;
+use zonedeck_platform::effects_worker::{AsyncEffects, EffectsWorker};
+use zonedeck_platform::ui::float_window::{FLOAT_MENU, FLOAT_TOGGLE, FloatWindow, WM_APP_FLOAT};
+
+use zonedeck_common::{log_error, log_warn};
+use zonedeck_domain::hide::{DormantState, HideController};
+use zonedeck_domain::recovery;
+use zonedeck_domain::stats::{PowerStatsStore, STATS_FILE_NAME};
+use zonedeck_platform::i18n::{self, Msg};
+use zonedeck_platform::input::hooks::InputHooks;
+use zonedeck_platform::input::keyboard::WM_KEY_TRIGGER;
+use zonedeck_platform::input::mouse::{TRIGGER_CORNER, WM_MOUSE_TRIGGER};
+use zonedeck_platform::logging;
+use zonedeck_platform::ui::toast::{ToastSender, ToastWorker};
+use zonedeck_platform::ui::tray::TrayIcon;
+use zonedeck_platform::ui::tray_badge::TrayIconSet;
+use zonedeck_platform::win_event::{WM_APP_WINEVENT, WinEventHook};
+use zonedeck_platform::window::WindowsWindowManager;
+
+use crate::ipc;
+
+/// IPC 线程投递命令用的窗口消息。
+const WM_APP_IPC: u32 = WM_APP + 1;
+/// 托盘图标的回调消息；`lparam` 携带鼠标消息，集成测试据此模拟点击。
+pub const WM_APP_TRAY: u32 = WM_APP + 2;
+
+const MENU_SETTINGS: usize = 1001;
+const MENU_TOGGLE: usize = 1002;
+const MENU_QUIT: usize = 1003;
+const MENU_AUTOSTART: usize = 1004;
+const MENU_RESTORE: usize = 1005;
+const MENU_ABOUT: usize = 1006;
+const MENU_AUTO_HIDE: usize = 1007;
+/// 托盘菜单里工作区条目的 ID 起点：第 i 个工作区占 `MENU_DECK_BASE + i`。
+/// 与上面几项留出足够间距，加菜单项时不必回头挪。
+const MENU_DECK_BASE: usize = 1100;
+
+const AUTO_QUIT_TIMER_ID: usize = 10;
+const AUTO_HIDE_TIMER_ID: usize = 11;
+/// 监控停用看门狗：配置程序停用监控后须持续心跳，超时未收到就恢复监控。
+const SUSPEND_GUARD_TIMER_ID: usize = 12;
+/// 托盘图标挂载重试间隔。
+const TRAY_RETRY_TIMER_ID: usize = 13;
+/// 单击后等双击判定的定时器；到点即认定为单击。
+const TRAY_CLICK_TIMER_ID: usize = 14;
+const AUTO_HIDE_INTERVAL_MS: u32 = 5000;
+const TRAY_RETRY_INTERVAL_MS: u32 = 2000;
+const IPC_REPLY_TIMEOUT: Duration = Duration::from_secs(3);
+/// 退出时等待副作用线程排干队列（解冻 / 取消静音）的上限。
+const EFFECTS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
+/// 退出时等待通知线程弹完最后一条的上限；首次运行还要算上注册 AUMID 的时间。
+const TOAST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 一次隐藏 / 恢复的触发来源，仅用于日志。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Trigger {
+    Hotkey,
+    MouseButton,
+    Corner,
+    Idle,
+    TrayClick,
+    TrayMenu,
+    FloatWindow,
+    /// 配置程序经 IPC 下发。
+    Ipc,
+    /// 核心退出前的收尾恢复。
+    Quit,
+    /// 切换工作区时对上一个工作区的收尾隐藏。
+    DeckSwitch,
+}
+
+impl std::fmt::Display for Trigger {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Trigger::Hotkey => "热键",
+            Trigger::MouseButton => "鼠标按键",
+            Trigger::Corner => "移动到屏幕四角",
+            Trigger::Idle => "空闲自动隐藏",
+            Trigger::TrayClick => "单击托盘图标",
+            Trigger::TrayMenu => "托盘菜单",
+            Trigger::FloatWindow => "悬浮窗",
+            Trigger::Ipc => "配置程序",
+            Trigger::Quit => "核心退出前",
+            Trigger::DeckSwitch => "切换工作区",
+        };
+        f.write_str(name)
+    }
+}
+
+/// 调用方预先加载好的启动配置；加载说明待日志就绪后由 [`run`] 记录。
+pub struct StartupConfig {
+    pub config: Config,
+    /// [`Config::load_reporting`] 的说明；日志就绪后才记录。
+    pub note: Option<zonedeck_common::LoadNote>,
+    /// 读取失败（不是解析失败）的原因；此时 `config` 是默认值。
+    pub read_error: Option<String>,
+    /// 配置文件本来就不存在（首次启动）。
+    pub missing: bool,
+}
+
+impl StartupConfig {
+    pub fn load(path: &Path) -> Self {
+        // load_reporting 在文件缺失时也返回默认值，故须先按文件是否存在判断。
+        let missing = !path.exists();
+        match Config::load_reporting(path) {
+            Ok((config, note)) => Self {
+                config,
+                note,
+                read_error: None,
+                missing,
+            },
+            Err(e) => Self {
+                config: Config::default(),
+                note: None,
+                read_error: Some(e.to_string()),
+                missing,
+            },
+        }
+    }
+}
+
+pub struct AgentOptions {
+    pub config_path: PathBuf,
+    pub pipe_name: String,
+    pub enable_tray: bool,
+    pub auto_quit_ms: Option<u32>,
+    /// 已加载好的配置；`None` 时由 [`run`] 自行加载。见 [`StartupConfig`]。
+    pub preloaded: Option<StartupConfig>,
+}
+
+impl AgentOptions {
+    pub fn standard(config_path: PathBuf) -> Self {
+        Self {
+            config_path,
+            pipe_name: zonedeck_common::ipc::PIPE_NAME.to_string(),
+            enable_tray: true,
+            auto_quit_ms: None,
+            preloaded: None,
+        }
+    }
+}
+
+struct AgentState {
+    config: Config,
+    config_path: PathBuf,
+    recovery_path: PathBuf,
+    controller: HideController<WindowsWindowManager, AsyncEffects>,
+    /// 副作用专职线程；退出时须 shutdown 排干队列。
+    effects_worker: Option<EffectsWorker>,
+    /// 能效成绩单；与副作用线程共用，退出前须 flush。
+    power_stats: Arc<PowerStatsStore>,
+    /// 恢复文件写入失败是否已提醒过（每次运行只提醒一次）。
+    persist_warned: bool,
+    /// 窗口事件钩子（销毁 / 显示 / 改标题）。
+    win_event_hook: Option<WinEventHook>,
+    tray: Option<TrayIcon>,
+    /// 托盘图标的角标变体缓存；未启用托盘时为 None。
+    tray_icons: Option<TrayIconSet>,
+    /// 本次运行是否允许有托盘图标（冒烟测试关掉它，优先于配置）。
+    tray_allowed: bool,
+    /// 已按下过一次左键，正在等双击判定窗口。
+    tray_click_pending: bool,
+    /// 双击已处理，忽略随后配对的那次抬起。
+    tray_swallow_up: bool,
+    /// 通知发送端（Toast，不依赖托盘图标）。
+    toast: ToastSender,
+    /// 通知专职线程；退出时须 shutdown，否则末尾的通知来不及弹。
+    toast_worker: Option<ToastWorker>,
+    ipc_rx: Receiver<(Command, Sender<Response>)>,
+    /// 承载两个低级输入钩子的专职线程；起不来时为 None。
+    input_hooks: Option<InputHooks>,
+    float_window: Option<FloatWindow>,
+    /// 是否正在监听热键与鼠标（见 `Command::SetHotkeys`）。
+    monitoring: bool,
+    /// 热键在系统里的注册与占用记忆。
+    hotkeys: HotkeyRegistry,
+    /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
+    /// 当前启用的那个不在这里——它的记录就在 `controller` 手上。
+    deck_stash: HashMap<String, DormantState>,
+}
+
+impl AgentState {
+    /// 让热键与鼠标钩子对齐 `self.monitoring`。幂等：已是目标状态时什么都不做。
+    fn sync_monitoring(&mut self, hwnd: HWND) {
+        let fresh = self.hotkeys.sync(
+            self.monitoring,
+            hwnd,
+            &self.config,
+            self.input_hooks.as_ref(),
+        );
+        self.report_hotkey_conflicts(fresh);
+        self.refresh_runtime(hwnd);
+    }
+
+    /// 为新出现的热键占用各弹一条提醒：改走键盘钩子能绕开占用，用户未必知道。
+    fn report_hotkey_conflicts(&mut self, fresh: Vec<(Msg, String)>) {
+        for (name, raw) in fresh {
+            self.notify_with(
+                Msg::HotkeyConflictTitle,
+                Msg::HotkeyConflictBody,
+                &[("name", i18n::t(name)), ("hotkey", &raw)],
+            );
+        }
+    }
+
+    fn refresh_runtime(&mut self, hwnd: HWND) {
+        // 监控停用期间不装鼠标钩子。
+        let want_mouse =
+            self.monitoring && zonedeck_platform::input::mouse::wants_hook(&self.config.setting);
+        if want_mouse {
+            zonedeck_platform::input::mouse::set_flags(&self.config.setting);
+        }
+        let mouse_armed = self
+            .input_hooks
+            .as_ref()
+            .is_some_and(|hooks| hooks.set_mouse(want_mouse));
+        if want_mouse && !mouse_armed {
+            log_warn!("鼠标钩子安装失败，鼠标按键绑定与四角触发不生效");
+        }
+
+        unsafe {
+            let _ = KillTimer(Some(hwnd), AUTO_HIDE_TIMER_ID);
+            if self.config.setting.auto_hide_enabled {
+                SetTimer(Some(hwnd), AUTO_HIDE_TIMER_ID, AUTO_HIDE_INTERVAL_MS, None);
+            }
+        }
+
+        if self.config.setting.show_float_window {
+            if self.float_window.is_none() {
+                self.float_window = FloatWindow::create(hwnd);
+                if self.float_window.is_none() {
+                    log_warn!("悬浮窗创建失败，本次运行不显示悬浮窗，其余功能不受影响");
+                }
+            }
+        } else {
+            self.float_window = None;
+        }
+
+        self.sync_tray_presence(hwnd);
+        self.update_tray_icon();
+    }
+}
+
+/// 代理窗口 `GWLP_USERDATA` 里存放的状态单元。菜单模态循环会重入 `wndproc`，
+/// 用 `RefCell` 让重入时借用失败、事件被安全丢弃。
+fn state_cell<'a>(hwnd: HWND) -> Option<&'a RefCell<AgentState>> {
+    unsafe {
+        let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const RefCell<AgentState>;
+        ptr.as_ref()
+    }
+}
+/// 退出核心。`reason` 写进会话结束标记。
+fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
+    let outcome = state.controller.show();
+    if outcome.shown > 0 || outcome.stale > 0 {
+        log_show(Trigger::Quit, outcome);
+    }
+    state.persist_recovery();
+    state
+        .hotkeys
+        .sync(false, hwnd, &state.config, state.input_hooks.as_ref());
+    // 先摘钩子，退出过程中不再有输入事件进来。
+    state.input_hooks = None;
+    // 确保退出前解冻 / 取消静音已生效。
+    if let Some(worker) = state.effects_worker.take() {
+        worker.shutdown(EFFECTS_SHUTDOWN_TIMEOUT);
+    }
+    // 队列已排干，末尾那批解冻的时长都结算完了，此时落盘才是完整的。
+    state.power_stats.flush();
+    logging::session_exit(&format!("核心正常退出（{reason}）"));
+    if state.config.notifications.on_quit {
+        state.notify(Msg::QuitTitle, Msg::QuitBody);
+    }
+    if let Some(tray) = &mut state.tray {
+        tray.hide();
+    }
+    // 通知是异步弹的，这里排干队列，否则进程先退出、最后一条就没了。
+    if let Some(worker) = state.toast_worker.take() {
+        worker.shutdown(TOAST_SHUTDOWN_TIMEOUT);
+    }
+    unsafe {
+        PostQuitMessage(0);
+    }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let Some(cell) = state_cell(hwnd) else {
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    };
+    // 借用失败即模态菜单重入，丢弃本次事件。
+    let Ok(mut state) = cell.try_borrow_mut() else {
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    };
+    let state = &mut *state;
+    if msg != 0 && msg == zonedeck_platform::ui::tray::taskbar_created_msg() {
+        if let Some(tray) = &mut state.tray {
+            tray.on_taskbar_created();
+        }
+        return LRESULT(0);
+    }
+
+    match msg {
+        WM_HOTKEY | WM_KEY_TRIGGER => {
+            match wparam.0 as i32 {
+                HK_HIDE => state.apply_toggle(Trigger::Hotkey),
+                HK_CLOSE => quit(state, hwnd, "关闭热键"),
+                HK_HIDE_ONLY => state.apply_hide(Trigger::Hotkey),
+                HK_SHOW_ONLY => state.apply_show(Trigger::Hotkey),
+                HK_HIDE_FOREGROUND => state.apply_hide_foreground(Trigger::Hotkey),
+                HK_DECK_CYCLE => state.cycle_deck(hwnd, Trigger::Hotkey),
+                HK_CAPTURE_WINDOWS => state.apply_capture_windows(hwnd, Trigger::Hotkey),
+                HK_CAPTURE_DECK => state.apply_capture_as_deck(hwnd, Trigger::Hotkey),
+                id if id >= HK_DECK_BASE => {
+                    // ID 里带着工作区的序号，据此反查是哪一个。
+                    let i = (id - HK_DECK_BASE) as usize;
+                    if let Some(deck) = state.config.decks.get(i) {
+                        let target = deck.id.clone();
+                        state.switch_deck(hwnd, &target, Trigger::Hotkey);
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_APP_WINEVENT => {
+            state.on_win_event(wparam.0 as u32, lparam.0 as i64);
+            LRESULT(0)
+        }
+        WM_APP_IPC => {
+            let mut should_quit = false;
+            while let Ok((cmd, reply_tx)) = state.ipc_rx.try_recv() {
+                let (response, quit_flag) = state.execute(hwnd, cmd);
+                let _ = reply_tx.send(response);
+                should_quit |= quit_flag;
+            }
+            if should_quit {
+                quit(state, hwnd, "配置程序发来退出命令");
+            }
+            LRESULT(0)
+        }
+        WM_APP_TRAY => {
+            click::on_tray_message(state, hwnd, lparam.0 as u32);
+            LRESULT(0)
+        }
+        WM_APP_FLOAT => {
+            match wparam.0 {
+                // 双击悬浮窗触发。
+                FLOAT_TOGGLE => state.apply_toggle(Trigger::FloatWindow),
+                FLOAT_MENU => {
+                    zonedeck_platform::ui::float_window::show_float_menu(
+                        hwnd,
+                        MENU_SETTINGS,
+                        MENU_QUIT,
+                    );
+                    unsafe {
+                        let _ = PostMessageW(Some(hwnd), WM_APP_IPC, WPARAM(0), LPARAM(0));
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_COMMAND => {
+            match wparam.0 & 0xFFFF {
+                MENU_SETTINGS => launch_settings(state, None),
+                MENU_RESTORE => launch_settings(state, Some(ARG_RESTORE)),
+                MENU_ABOUT => launch_settings(state, Some(ARG_ABOUT)),
+                MENU_TOGGLE => state.apply_toggle(Trigger::TrayMenu),
+                MENU_AUTO_HIDE => toggle_auto_hide(state, hwnd),
+                MENU_AUTOSTART => toggle_autostart(state),
+                MENU_QUIT => quit(state, hwnd, "托盘菜单"),
+                id => {
+                    if let Some(i) = deck_index_from_menu_id(id, state.config.decks.len())
+                        && let Some(deck) = state.config.decks.get(i)
+                    {
+                        let target = deck.id.clone();
+                        state.switch_deck(hwnd, &target, Trigger::TrayMenu);
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_MOUSE_TRIGGER => {
+            // 隐藏一律生效，恢复取决于各自的开关。
+            let allow_restore = if wparam.0 == TRIGGER_CORNER {
+                state.config.setting.allow_move_restore
+            } else {
+                state.config.setting.mouse.allow_click_restore
+            };
+            let trigger = if wparam.0 == TRIGGER_CORNER {
+                Trigger::Corner
+            } else {
+                Trigger::MouseButton
+            };
+            if state.controller.is_hidden() {
+                if allow_restore {
+                    state.apply_show(trigger);
+                }
+            } else {
+                state.apply_hide(trigger);
+            }
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            match wparam.0 {
+                AUTO_QUIT_TIMER_ID => {
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), AUTO_QUIT_TIMER_ID);
+                    }
+                    quit(state, hwnd, "冒烟测试计时到点");
+                }
+                SUSPEND_GUARD_TIMER_ID => {
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), SUSPEND_GUARD_TIMER_ID);
+                    }
+                    if !state.monitoring {
+                        logging::warn("配置程序长时间未续期监控停用，已自动恢复热键与鼠标监控");
+                        state.monitoring = true;
+                        state.sync_monitoring(hwnd);
+                    }
+                }
+                // 托盘首挂失败后重试，挂载成功或超限后停表。
+                TRAY_RETRY_TIMER_ID => {
+                    let pending = state
+                        .tray
+                        .as_mut()
+                        .map(TrayIcon::retry_pending)
+                        .unwrap_or(false);
+                    if !pending {
+                        unsafe {
+                            let _ = KillTimer(Some(hwnd), TRAY_RETRY_TIMER_ID);
+                        }
+                    }
+                }
+                // 双击判定窗口到点，此前那次抬起确实是单击。
+                TRAY_CLICK_TIMER_ID => click::on_click_timer(state, hwnd),
+                AUTO_HIDE_TIMER_ID if state.config.setting.auto_hide_enabled => {
+                    let idle_ms = zonedeck_platform::idle::idle_millis().unwrap_or(0);
+                    if zonedeck_domain::idle::should_auto_hide(
+                        idle_ms,
+                        state.config.setting.auto_hide_time,
+                        state.controller.tracks_any(),
+                    ) {
+                        state.apply_hide(Trigger::Idle);
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            unsafe {
+                PostQuitMessage(0);
+            }
+            LRESULT(0)
+        }
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+fn create_agent_window() -> windows::core::Result<HWND> {
+    unsafe {
+        let hinstance = GetModuleHandleW(PCWSTR::null())?;
+        let class_name = w!("ZoneDeckAgentWindow");
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: hinstance.into(),
+            lpszClassName: class_name,
+            ..Default::default()
+        };
+        RegisterClassW(&wc);
+
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            class_name,
+            w!("ZoneDeck"),
+            WS_OVERLAPPED,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            0,
+            0,
+            None,
+            None,
+            Some(hinstance.into()),
+            None,
+        )
+    }
+}
+
+/// 记录 [`Config::load_reporting`] 的说明。解析失败是错误（本次运行的规则全部不生效），
+/// schema 偏高只是警告（配置照常生效，只是新版设置项会在下次保存时丢失）。
+fn log_load_note(path: &Path, note: Option<&zonedeck_common::LoadNote>, when: &str) {
+    match note {
+        None => {}
+        Some(zonedeck_common::LoadNote::Corrupt(reason)) => log_error!(
+            "{when}时配置解析失败，已按默认配置生效，原有热键与规则不生效: {} — {reason}",
+            path.display()
+        ),
+        Some(zonedeck_common::LoadNote::NewerSchema(reason)) => {
+            log_warn!("{when}配置: {} — {reason}", path.display())
+        }
+    }
+}
+
+/// 把启动加载的说明写进日志。须在日志系统就绪之后调用。
+fn log_startup_load(path: &Path, loaded: &StartupConfig) {
+    if let Some(e) = &loaded.read_error {
+        log_error!(
+            "配置文件读取失败，已按默认配置启动，原有热键与规则本次不生效: {} — {e}",
+            path.display()
+        );
+    }
+    log_load_note(path, loaded.note.as_ref(), "启动");
+}
+
+/// 启动时是否该拉起配置程序：首次启动，或程序版本与上次运行的不一致。
+/// `recorded` 为空一律当作版本已变。
+fn should_open_settings(config_missing: bool, recorded: &str, current: &str) -> bool {
+    config_missing || recorded != current
+}
+
+pub fn run(mut options: AgentOptions) {
+    let loaded = options
+        .preloaded
+        .take()
+        .unwrap_or_else(|| StartupConfig::load(&options.config_path));
+    log_startup_load(&options.config_path, &loaded);
+    let config_missing = loaded.missing;
+    let mut config = loaded.config;
+    i18n::set_from_pref(&config.setting.language);
+
+    // 品牌改名迁移：把旧名称的自启注册迁到新名称。冒烟测试不碰系统级注册。
+    if options.auto_quit_ms.is_none() {
+        use zonedeck_platform::autostart::LegacyMigration;
+        match zonedeck_platform::autostart::migrate_legacy(config.setting.autostart_admin) {
+            LegacyMigration::NotNeeded => {}
+            LegacyMigration::Done => {
+                log_warn!("发现旧品牌（Boss Key）的自启注册，已迁移到新名称");
+            }
+            LegacyMigration::Failed(e) => {
+                log_warn!("旧品牌自启迁移失败，保留旧注册待下次启动重试: {e}");
+            }
+        }
+    }
+
+    let open_settings = should_open_settings(
+        config_missing,
+        &config.app_version,
+        zonedeck_common::APP_VERSION,
+    );
+
+    // 冒烟测试不拉起配置程序。
+    if options.auto_quit_ms.is_none() && open_settings {
+        let reason = if config_missing {
+            "首次启动，拉起配置程序".to_string()
+        } else {
+            let was = if config.app_version.is_empty() {
+                "未记录"
+            } else {
+                &config.app_version
+            };
+            format!(
+                "更新后首次启动（{was} → {}），拉起配置程序",
+                zonedeck_common::APP_VERSION
+            )
+        };
+        logging::info(&reason);
+        // 记录当前版本并落盘，避免下次启动重复弹出。
+        config.app_version = zonedeck_common::APP_VERSION.to_string();
+        if let Err(e) = config.save(&options.config_path) {
+            log_warn!(
+                "写入程序版本到配置失败，下次启动会重复拉起配置程序: {} — {e}",
+                options.config_path.display()
+            );
+        }
+        if let Some(path) = find_config_exe() {
+            if let Err(e) = std::process::Command::new(&path).spawn() {
+                log_warn!(
+                    "启动时拉起配置程序失败（可能被安全软件拦截）: {} — {e}",
+                    path.display()
+                );
+            }
+        } else {
+            log_warn!(
+                "核心所在目录下找不到配置程序（config.exe / zonedeck-config.exe），启动时无法拉起设置界面"
+            );
+        }
+    }
+
+    // 代理窗口是热键与 IPC 的唯一收口，创建失败即核心无法工作。
+    let hwnd = match create_agent_window() {
+        Ok(hwnd) => hwnd,
+        Err(e) => {
+            log_error!(
+                "创建代理窗口失败，核心无法启动: {}",
+                zonedeck_platform::wide::win_err(&e)
+            );
+            return;
+        }
+    };
+
+    if options.enable_tray {
+        unsafe {
+            // 管理员进程默认收不到中等完整性 explorer 的 TaskbarCreated 广播，须显式放行。
+            let _ = ChangeWindowMessageFilterEx(
+                hwnd,
+                zonedeck_platform::ui::tray::taskbar_created_msg(),
+                MSGFLT_ALLOW,
+                None,
+            );
+        }
+    }
+
+    let (ipc_tx, ipc_rx) = channel::<(Command, Sender<Response>)>();
+
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    let recovery_path = options
+        .config_path
+        .with_file_name(recovery::RECOVERY_FILE_NAME);
+
+    let power_stats = PowerStatsStore::load(options.config_path.with_file_name(STATS_FILE_NAME));
+    let effects_worker = EffectsWorker::spawn(WinEffects::new(exe_dir, power_stats.clone()));
+
+    // 低级输入钩子挂在专职线程上，代理线程的重活不得拖慢全局输入。
+    let input_hooks = InputHooks::spawn(hwnd);
+    if input_hooks.is_none() {
+        log_error!(
+            "输入钩子线程未能就绪（失败原因见前一条记录），本次运行鼠标按键触发、四角触发与「不传递」热键均不可用"
+        );
+    }
+
+    // 托盘图标随后由 sync_monitoring → refresh_runtime 按配置挂上。
+    // 冒烟测试不弹通知：那会往用户的开始菜单写快捷方式（Toast 注册所需）。
+    let toast_worker = if options.auto_quit_ms.is_some() {
+        ToastWorker::silent()
+    } else {
+        ToastWorker::spawn()
+    };
+    let state = Box::new(RefCell::new(AgentState {
+        config,
+        config_path: options.config_path.clone(),
+        recovery_path,
+        controller: HideController::new(WindowsWindowManager, effects_worker.effects()),
+        deck_stash: HashMap::new(),
+        effects_worker: Some(effects_worker),
+        power_stats,
+        persist_warned: false,
+        win_event_hook: None,
+        tray: None,
+        tray_icons: None,
+        tray_allowed: options.enable_tray,
+        tray_click_pending: false,
+        tray_swallow_up: false,
+        toast: toast_worker.sender(),
+        toast_worker: Some(toast_worker),
+        ipc_rx,
+        input_hooks,
+        float_window: None,
+        monitoring: true,
+        hotkeys: HotkeyRegistry::default(),
+    }));
+
+    // 恢复文件存在即上次异常退出仍有窗口被隐藏。
+    {
+        let mut state = state.borrow_mut();
+        if let Some(snapshot) = recovery::load(&state.recovery_path) {
+            if snapshot.is_restorable(zonedeck_platform::clock::boot_time_ms()) {
+                // 上一轮是被外部干掉的，用户的隐藏意图没变：核对无误的窗口继续藏着，
+                // 不弹出来。对不上的只丢记录，并让用户知道。
+                let outcome = state.controller.adopt_from(snapshot);
+                if outcome.mismatched > 0 {
+                    let released = if outcome.released > 0 {
+                        format!("；另解除 {} 项进程副作用", outcome.released)
+                    } else {
+                        String::new()
+                    };
+                    logging::warn(&format!(
+                        "上次异常退出后接管隐藏记录：{} 个窗口仍藏着，继续保持；{} 条记录与当初对不上（窗口已关闭、句柄被复用或已被显示出来），已丢弃{released}",
+                        outcome.kept, outcome.mismatched
+                    ));
+                    if state.config.notifications.on_recovery_mismatch {
+                        state.notify_with(
+                            Msg::RecoveryMismatchTitle,
+                            Msg::RecoveryMismatchBody,
+                            &[
+                                ("kept", &outcome.kept.to_string()),
+                                ("lost", &outcome.mismatched.to_string()),
+                            ],
+                        );
+                    }
+                } else {
+                    logging::info(&format!(
+                        "上次异常退出后接管隐藏记录：{} 个窗口核对无误，继续保持隐藏",
+                        outcome.kept
+                    ));
+                }
+                // 记录已经变了，重新落盘；接管后没剩下什么时 save 内部会清掉文件。
+                state.persist_recovery();
+            } else {
+                // 跨重启或旧版格式的快照中句柄与 PID 已失效，丢弃不恢复。
+                logging::debug("恢复文件来自上一次开机或旧版本，其中的窗口句柄已失效，跳过恢复");
+                recovery::clear(&state.recovery_path);
+            }
+        }
+    }
+
+    unsafe {
+        SetWindowLongPtrW(
+            hwnd,
+            GWLP_USERDATA,
+            &*state as *const RefCell<AgentState> as isize,
+        );
+    }
+
+    {
+        let mut state = state.borrow_mut();
+        state.win_event_hook = WinEventHook::install(hwnd);
+        if state.win_event_hook.is_none() {
+            log_warn!("窗口事件钩子安装失败，隐藏记录仅在触发隐藏 / 恢复时维护");
+        }
+        state.sync_monitoring(hwnd);
+    }
+
+    let hwnd_value = hwnd.0 as isize;
+    ipc::spawn(options.pipe_name.clone(), move |cmd| {
+        let (reply_tx, reply_rx) = channel::<Response>();
+        if ipc_tx.send((cmd, reply_tx)).is_err() {
+            return Response::Error {
+                message: i18n::t(Msg::ErrCoreExited).to_string(),
+            };
+        }
+        unsafe {
+            let hwnd = HWND(hwnd_value as *mut std::ffi::c_void);
+            if PostMessageW(Some(hwnd), WM_APP_IPC, WPARAM(0), LPARAM(0)).is_err() {
+                return Response::Error {
+                    message: i18n::t(Msg::ErrNotifyCore).to_string(),
+                };
+            }
+        }
+        reply_rx
+            .recv_timeout(IPC_REPLY_TIMEOUT)
+            .unwrap_or(Response::Error {
+                message: i18n::t(Msg::ErrCoreTimeout).to_string(),
+            })
+    });
+
+    {
+        let state = state.borrow();
+        if state.config.notifications.on_start {
+            state.notify(Msg::StartTitle, Msg::StartBody);
+        }
+    }
+
+    if let Some(ms) = options.auto_quit_ms {
+        unsafe {
+            SetTimer(Some(hwnd), AUTO_QUIT_TIMER_ID, ms, None);
+        }
+    }
+
+    unsafe {
+        let mut msg: MSG = std::mem::zeroed();
+        loop {
+            let ret = GetMessageW(&mut msg, None, 0, 0);
+            if ret.0 <= 0 {
+                break;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        let _ = DestroyWindow(hwnd);
+    }
+
+    // 非 quit() 路径退出时兜底排干两条队列。
+    if let Some(worker) = state.borrow_mut().effects_worker.take() {
+        worker.shutdown(EFFECTS_SHUTDOWN_TIMEOUT);
+    }
+    state.borrow().power_stats.flush();
+    if let Some(worker) = state.borrow_mut().toast_worker.take() {
+        worker.shutdown(TOAST_SHUTDOWN_TIMEOUT);
+    }
+
+    drop(state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_open_on_first_run_and_after_every_version_change() {
+        assert!(
+            should_open_settings(true, "", "3.1.0"),
+            "首次启动（无配置文件）须拉起配置程序"
+        );
+        assert!(
+            should_open_settings(false, "3.0.0", "3.1.0"),
+            "程序版本变了须拉起配置程序"
+        );
+        assert!(
+            should_open_settings(false, "", "3.1.0"),
+            "更早的版本没记过程序版本，视为版本已变"
+        );
+        assert!(
+            !should_open_settings(false, "3.1.0", "3.1.0"),
+            "版本没变就别每次启动都弹窗"
+        );
+        assert!(
+            should_open_settings(false, "3.1.0", "3.1.0-rc.2"),
+            "回退到预发布版也是版本变动"
+        );
+    }
+}

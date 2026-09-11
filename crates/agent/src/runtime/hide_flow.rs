@@ -1,0 +1,225 @@
+//! 隐藏与恢复的编排：把配置、窗口现状与能效范围算成一份计划，交给控制器执行。
+//!
+//! 决策规则本身在 [`zonedeck_domain::hide`]，这里只负责把运行期的零件凑齐——
+//! 作用域内的进程、能效目标、副作用通道，以及事后的落盘与通知。
+
+use windows::Win32::UI::WindowsAndMessaging::{
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW,
+};
+use zonedeck_common::WindowInfo;
+use zonedeck_domain::hide::{HidePlan, Target};
+use zonedeck_platform::i18n::Msg;
+use zonedeck_platform::logging;
+
+use super::{AgentState, Trigger, log_hide, log_show};
+
+use zonedeck_common::{IgnoreMode, Setting};
+use zonedeck_domain::hide::{
+    ExternalShow, dormant_pids, expand_descendants, expand_same_image, filter_freeze_whitelist,
+    foreground_target, resolve_targets,
+};
+
+impl AgentState {
+    /// 意图先行：先落盘计划后的快照，再隐藏窗口。
+    /// `dormant` 为 [`dormant_pids`] 的结果，静音直接用它，
+    /// 冻结与效率模式各用它按自己的作用范围展开后的结果。
+    pub(super) fn hide_with_plan(
+        &mut self,
+        targets: &[zonedeck_domain::hide::Target],
+        freeze_set: &[u32],
+        efficiency_set: &[u32],
+        dormant: &[u32],
+    ) -> HidePlan {
+        let setting = self.config.setting.clone();
+        let whitelist = self.config.whitelist().to_vec();
+        let plan = self.hide_with_plan_using(
+            &setting,
+            targets,
+            freeze_set,
+            efficiency_set,
+            dormant,
+            &whitelist,
+        );
+        if self.config.notifications.on_hide && !plan.fresh.is_empty() {
+            self.notify(Msg::HiddenTitle, Msg::HiddenBody);
+        }
+        plan
+    }
+
+    /// [`Self::hide_with_plan`] 的按指定设置版本，供恢复工具的手动隐藏使用。
+    pub(super) fn hide_with_plan_using(
+        &mut self,
+        setting: &Setting,
+        targets: &[zonedeck_domain::hide::Target],
+        freeze_set: &[u32],
+        efficiency_set: &[u32],
+        mute_set: &[u32],
+        whitelist: &[zonedeck_common::WhitelistRule],
+    ) -> HidePlan {
+        let plan = self.controller.plan_hide(
+            setting,
+            targets,
+            freeze_set,
+            efficiency_set,
+            mute_set,
+            whitelist,
+        );
+        let planned = self.controller.planned_snapshot(&plan);
+        self.persist_snapshot(&planned);
+        self.controller.commit_hide(plan.clone());
+        self.sync_tray();
+        plan
+    }
+
+    /// 按作用范围展开候选 PID，再过白名单，得到要施加能效控制的集合。
+    /// 顺序不可颠倒：ZoneDeck 自己往往是展开后才出现在集合里的。
+    ///
+    /// `scope` 由调用方给出，冻结与效率模式各有各的范围设置。白名单共用
+    /// [`IgnoreMode::Freeze`]：两者都是「别动这个进程的性能」。
+    /// `snapshot` 由调用方取一次传进来。
+    pub(super) fn scoped_pids(
+        &self,
+        roots: Vec<u32>,
+        scope: &str,
+        snapshot: &zonedeck_platform::process::freeze::ProcessSnapshot,
+    ) -> Vec<u32> {
+        let names = &snapshot.names;
+        let pids = match scope {
+            zonedeck_common::POWER_SCOPE_TREE => expand_descendants(&roots, &snapshot.edges),
+            zonedeck_common::POWER_SCOPE_IMAGE => expand_same_image(&roots, names),
+            _ => roots,
+        };
+
+        let whitelist = self.config.whitelist();
+        // 完整路径要逐 PID OpenProcess，没有按路径的条目就不查。
+        let paths = if zonedeck_common::whitelist_needs_paths(whitelist, IgnoreMode::Freeze) {
+            pids.iter()
+                .map(|&pid| (pid, zonedeck_platform::window::process_path(pid)))
+                .collect()
+        } else {
+            std::collections::HashMap::new()
+        };
+
+        let mut pids = filter_freeze_whitelist(pids, names, &paths, whitelist);
+        // 无论映像名叫什么，都不能把自己冻死。
+        let self_pid = std::process::id();
+        pids.retain(|pid| *pid != self_pid);
+        pids
+    }
+
+    /// 冻结与效率模式各自的目标集合；两者范围设置独立，共用一次进程快照。
+    pub(super) fn power_targets(&self, dormant: &[u32]) -> (Vec<u32>, Vec<u32>) {
+        let setting = &self.config.setting;
+        if !setting.freeze_after_hide && !setting.efficiency_after_hide {
+            return (Vec::new(), Vec::new());
+        }
+        let snapshot = zonedeck_platform::process::freeze::process_snapshot();
+        let freeze = if setting.freeze_after_hide {
+            self.scoped_pids(dormant.to_vec(), &setting.power_scope, &snapshot)
+        } else {
+            Vec::new()
+        };
+        let efficiency = if setting.efficiency_after_hide {
+            self.scoped_pids(dormant.to_vec(), &setting.efficiency_scope, &snapshot)
+        } else {
+            Vec::new()
+        };
+        (freeze, efficiency)
+    }
+
+    /// 按规则隐藏：枚举 → 解析规则 → 展开能效目标 → 执行并记日志。
+    pub(super) fn apply_hide(&mut self, trigger: Trigger) {
+        let windows = self.controller.enumerate();
+        let foreground = self.controller.foreground();
+        let (targets, outcomes) = resolve_targets(&mut self.config, &windows, foreground);
+        let plan = self.hide_targets(&targets, &windows);
+        log_hide(trigger, &self.config, &outcomes, &plan);
+    }
+
+    /// 只隐藏当前前台窗口，可连续触发逐个隐藏。
+    pub(super) fn apply_hide_foreground(&mut self, trigger: Trigger) {
+        let windows = self.controller.enumerate();
+        let foreground = self.controller.foreground();
+        let Some(target) = foreground_target(&windows, foreground) else {
+            logging::debug(&format!(
+                "{trigger}触发隐藏前台窗口：当前没有可隐藏的前台窗口"
+            ));
+            return;
+        };
+
+        let plan = self.hide_targets(&[target], &windows);
+        if let Some(t) = plan.fresh.first() {
+            logging::debug(&format!("{trigger}触发隐藏前台窗口: {}", t.describe()));
+        }
+    }
+
+    /// 隐藏一组已选定的目标：展开冻结 / 效率模式的作用范围，再交给控制器执行。
+    pub(super) fn hide_targets(&mut self, targets: &[Target], windows: &[WindowInfo]) -> HidePlan {
+        let dormant = dormant_pids(targets, windows);
+        let (freeze_set, efficiency_set) = self.power_targets(&dormant);
+        self.hide_with_plan(targets, &freeze_set, &efficiency_set, &dormant)
+    }
+
+    /// 处理窗口事件：销毁的窗口移出隐藏记录；被外部重新显示的窗口先尝试
+    /// 升级压制（自我显示型悬浮窗），压不住才移出记录；标题变化同步进
+    /// 隐藏记录与规则（仅内存）。
+    pub(super) fn on_win_event(&mut self, event: u32, hwnd: i64) {
+        match event {
+            EVENT_OBJECT_DESTROY => {
+                if self.controller.forget_window(hwnd) {
+                    self.persist_recovery();
+                    self.sync_tray();
+                }
+            }
+            EVENT_OBJECT_SHOW => match self.controller.on_external_show(hwnd) {
+                ExternalShow::Released => {
+                    self.persist_recovery();
+                    self.sync_tray();
+                }
+                ExternalShow::Rehidden => {
+                    logging::debug(&format!(
+                        "窗口(hwnd={hwnd})被程序自我显示，已压成最小化继续隐藏"
+                    ));
+                    self.persist_recovery();
+                }
+                ExternalShow::KeptMinimized | ExternalShow::NotTracked => {}
+            },
+            EVENT_OBJECT_NAMECHANGE => {
+                let tracked_rule = self
+                    .config
+                    .window_rules
+                    .iter()
+                    .any(|r| r.regex.is_none() && r.hwnd == hwnd);
+                if !tracked_rule && !self.controller.tracks_window(hwnd) {
+                    return;
+                }
+                let title = self.controller.window_title(hwnd);
+                self.controller.update_title(hwnd, &title);
+                zonedeck_domain::hide::sync_rule_titles(
+                    &mut self.config.window_rules,
+                    hwnd,
+                    &title,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn apply_show(&mut self, trigger: Trigger) {
+        let outcome = self.controller.show();
+        log_show(trigger, outcome);
+        self.persist_recovery();
+        self.sync_tray();
+        if self.config.notifications.on_show {
+            self.notify(Msg::ShownTitle, Msg::ShownBody);
+        }
+    }
+
+    pub(super) fn apply_toggle(&mut self, trigger: Trigger) {
+        if self.controller.is_hidden() {
+            self.apply_show(trigger);
+        } else {
+            self.apply_hide(trigger);
+        }
+    }
+}

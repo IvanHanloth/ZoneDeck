@@ -18,7 +18,9 @@ tauri = { version = "2", features = [] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zonedeck-common = { path = "../../../crates/common" }
-zonedeck-core = { path = "../../../crates/core" }
+zonedeck-domain = { path = "../../../crates/domain" }
+zonedeck-platform = { path = "../../../crates/platform" }
+zonedeck-picker = { path = "../../../crates/picker" }
 tauri-plugin-single-instance = "2.4.2"
 verhub-sdk = { workspace = true }
 

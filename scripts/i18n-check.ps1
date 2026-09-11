@@ -167,15 +167,16 @@ function Test-CatalogUsage {
     }
 }
 
-# ---- 5. 核心 Msg 变体是否都登记进 ALL_MSGS ------------------------------------
+# ---- 5. Msg 变体是否都登记进 ALL_MSGS ----------------------------------------
+# 文案目录与它的跨语言校验分处两个文件：变体定义在 catalog.rs，登记表在 mod.rs 的用例里。
 function Test-RustMsgRegistration {
-    $file = Join-Path $root "crates\core\src\i18n.rs"
-    $text = Read-TextFile $file
+    $catalog = Read-TextFile (Join-Path $root "crates\common\src\i18n\catalog.rs")
+    $text = Read-TextFile (Join-Path $root "crates\common\src\i18n\mod.rs")
 
-    if ($text -notmatch '(?ms)pub enum Msg \{(.*?)^\}') { throw "未能在 i18n.rs 中找到 Msg 枚举" }
+    if ($catalog -notmatch '(?ms)pub enum Msg \{(.*?)^\}') { throw "未能在 catalog.rs 中找到 Msg 枚举" }
     $variants = [regex]::Matches($Matches[1], '(?m)^\s{4}(\w+),') | ForEach-Object { $_.Groups[1].Value }
 
-    if ($text -notmatch '(?ms)const ALL_MSGS: \[Msg; (\d+)\] = \[(.*?)^\s*\];') { throw "未能在 i18n.rs 中找到 ALL_MSGS" }
+    if ($text -notmatch '(?ms)const ALL_MSGS: \[Msg; (\d+)\] = \[(.*?)^\s*\];') { throw "未能在 i18n/mod.rs 中找到 ALL_MSGS" }
     $declared = [int]$Matches[1]
     $registered = [regex]::Matches($Matches[2], 'Msg::(\w+)') | ForEach-Object { $_.Groups[1].Value }
 
@@ -192,9 +193,9 @@ function Test-RustMsgRegistration {
 
 # ---- 6. catalog 内部一致性：复用既有 vitest 用例 ------------------------------
 function Test-CatalogWithVitest {
-    pnpm --dir $ui test -- src/lib/i18n.test.js 2>&1 | Out-String | Write-Verbose
+    pnpm --dir $ui test -- src/lib/stores/i18n.test.js 2>&1 | Out-String | Write-Verbose
     if ($LASTEXITCODE -ne 0) {
-        Add-Problem "catalog 单测未通过，请运行：pnpm --dir apps/config/ui test -- src/lib/i18n.test.js"
+        Add-Problem "catalog 单测未通过，请运行：pnpm --dir apps/config/ui test -- src/lib/stores/i18n.test.js"
     }
 }
 

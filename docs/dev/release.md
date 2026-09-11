@@ -57,7 +57,7 @@ dist/
 | 位置 | 版本号从哪来 |
 | --- | --- |
 | 两个 exe 的文件版本信息 | `CARGO_PKG_VERSION`（tauri-winres / tauri-build；`tauri.conf.json` 不写 `version` 即回落到 Cargo.toml） |
-| 核心清单的 `assemblyIdentity` | `crates/core/build.rs` 按 `CARGO_PKG_VERSION` 填入（换算成纯数字四段号） |
+| 核心清单的 `assemblyIdentity` | `crates/agent/build.rs` 按 `CARGO_PKG_VERSION` 填入（换算成纯数字四段号） |
 | 安装包的 `MyAppVersion` | `scripts/package.ps1` 从 `Cargo.toml` 读出后传给 Inno；未传则编译报错，不留过期的默认值 |
 | 程序内与上报给 Verhub 的版本 | `env!("CARGO_PKG_VERSION")` |
 | 配置文件的 `app_version` | 核心启动时写入 `zonedeck_common::APP_VERSION` |

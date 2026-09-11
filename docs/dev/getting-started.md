@@ -31,14 +31,14 @@ cd ZoneDeck
 
 在**仓库根目录**执行：
 
-### 核心（zonedeck-core）
+### 核心（zonedeck-agent）
 
 ```bash
 # 运行核心（开发）
-cargo run -p zonedeck-core
+cargo run -p zonedeck-agent
 
 # 核心冒烟自测：N 毫秒后自动退出
-cargo run -p zonedeck-core -- smoke 3000
+cargo run -p zonedeck-agent -- smoke 3000
 ```
 
 ### 前端（apps/config/ui）
@@ -97,8 +97,8 @@ powershell -File scripts/package.ps1 -Installer
 
 | 目的 | 命令 |
 | --- | --- |
-| 运行核心 | `cargo run -p zonedeck-core` |
-| 核心冒烟自测 | `cargo run -p zonedeck-core -- smoke 3000` |
+| 运行核心 | `cargo run -p zonedeck-agent` |
+| 核心冒烟自测 | `cargo run -p zonedeck-agent -- smoke 3000` |
 | 前端装依赖 | `pnpm --dir apps/config/ui install` |
 | 前端构建 | `pnpm --dir apps/config/ui run build` |
 | 前端测试 | `pnpm --dir apps/config/ui test` |
@@ -118,5 +118,5 @@ powershell -File scripts/package.ps1 -Installer
 :::
 
 ::: tip 核心测试需单线程运行
-部分核心测试涉及 COM 初始化，多线程并行可能导致崩溃。若遇到此类问题，使用 `cargo test -p zonedeck-core -- --test-threads=1` 单线程运行。详见 [测试策略](/dev/testing)。
+部分核心测试涉及 COM 初始化，多线程并行可能导致崩溃。若遇到此类问题，使用 `cargo test -p zonedeck-platform -- --test-threads=1` 单线程运行。详见 [测试策略](/dev/testing)。
 :::

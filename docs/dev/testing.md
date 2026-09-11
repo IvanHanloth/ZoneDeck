@@ -17,10 +17,10 @@ pnpm --dir apps/config/ui test
 ```
 
 ::: warning 核心并行测试可能因 COM 崩溃
-`zonedeck-core` 的部分测试涉及 COM（如静音链路）初始化，多线程并行运行可能崩溃。遇到此类问题时改用单线程：
+`zonedeck-platform` 的部分测试涉及 COM（如静音链路）初始化，多线程并行运行可能崩溃。遇到此类问题时改用单线程：
 
 ```bash
-cargo test -p zonedeck-core -- --test-threads=1
+cargo test -p zonedeck-platform -- --test-threads=1
 ```
 :::
 
@@ -38,7 +38,7 @@ cargo test -p zonedeck-core -- --test-threads=1
 - 数据目录定位与迁移（便携版就地 / 安装版走用户目录 / 不可写时回退并报明原因 / 标记文件与卸载程序的识别 / 旧配置搬过去、原文件删不掉、目标已有配置不覆盖）；
 - 配置写入的原子性（写失败不截断原文件、不留临时文件，错误信息带路径）。
 
-### `zonedeck-core`
+### `zonedeck-agent`
 
 系统行为的集成测试（多为创建真实资源往返验证）：
 
