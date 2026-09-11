@@ -284,7 +284,8 @@ export default {
   "recorder.hotkeyTaken": "该组合已被其他程序占用，直接注册会失败。请换一个组合，或保存后为该热键开启「低级键盘钩子」。",
   "recorder.captureFailed": "未能独占键盘，录制期间的按键仍可能触发其他程序。安全软件的「防键盘记录」会拦掉本程序的键盘钩子，把 ZoneDeck 加入信任即可恢复独占。",
   "common.save": "保存",
-  "recorder.disabled": "已关闭",
+  "recorder.notSet": "未设置",
+  "recorder.duplicate": "与「{name}」重复",
   "recorder.holdModifiers": "按住修饰键…",
   "recorder.none": "无",
 
@@ -327,6 +328,8 @@ export default {
   "notify.onHideDesc": "每次触发隐藏时弹出通知",
   "notify.onShow": "显示窗口时通知",
   "notify.onShowDesc": "每次恢复显示时弹出通知",
+  "notify.onDeckSwitch": "切换工作区时通知",
+  "notify.onDeckSwitchDesc": "用热键或托盘菜单切换工作区时弹出通知",
   "notify.onRecoveryMismatch": "隐藏记录失效时通知",
   "notify.onRecoveryMismatchDesc": "核心异常退出后，仍藏着的窗口会继续保持隐藏；若有记录与当初对不上（窗口已关闭、句柄被复用或已被显示出来），弹出通知告知。",
 
@@ -640,6 +643,7 @@ export default {
   "state.openDirFailed": "打开程序目录失败：{err}",
   "state.partialLoadFailed": "部分数据加载失败：{reason}",
   "state.deckSwitchedByCore": "工作区已在核心侧切换，配置已重新加载",
+  "state.coreChangedConfig": "配置已在核心侧更改，已重新载入，请重做刚才的修改",
   "state.pickAdded": "已绑定窗口「{title}」",
   "state.pickAddedProcess": "已绑定进程「{title}」",
   "state.pickDuplicate": "「{title}」已在绑定列表中",

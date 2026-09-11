@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectHotkeys,
+  findDuplicate,
   isModifierKey,
   isModifierOnly,
   joinCombo,
@@ -141,5 +143,74 @@ describe("joinCombo", () => {
   it("两段都为空时是空串", () => {
     expect(joinCombo("", [])).toBe("");
     expect(joinCombo("", null)).toBe("");
+  });
+});
+
+describe("collectHotkeys", () => {
+  const t = (key) => `t:${key}`;
+  const config = {
+    hotkey: { hide_hotkey: "Ctrl+Q", close_hotkey: "Win+Esc", deck_cycle_hotkey: "" },
+    decks: [
+      { id: "default", name: "", hotkey: "" },
+      { id: "work", name: "摸鱼", hotkey: "Ctrl+2" },
+    ],
+  };
+
+  it("收齐热键页 8 条与每个工作区的直达热键，各带 owner", () => {
+    expect(collectHotkeys(config, t).map((e) => e.owner)).toEqual([
+      "hotkey:hide",
+      "hotkey:hide_only",
+      "hotkey:show_only",
+      "hotkey:hide_foreground",
+      "hotkey:deck_cycle",
+      "hotkey:capture_windows",
+      "hotkey:capture_deck",
+      "hotkey:close",
+      "deck:default",
+      "deck:work",
+    ]);
+  });
+
+  it("显示名取热键页的标题与工作区名", () => {
+    const entries = collectHotkeys(config, t);
+    expect(entries[0]).toEqual({ owner: "hotkey:hide", combo: "Ctrl+Q", name: "t:hotkeys.hideShow" });
+    expect(entries.at(-1)).toEqual({ owner: "deck:work", combo: "Ctrl+2", name: "摸鱼" });
+    expect(entries.at(-2).name).toBe("t:home.defaultDeck");
+  });
+
+  it("缺字段时按未设置处理", () => {
+    const entries = collectHotkeys({}, t);
+    expect(entries).toHaveLength(8);
+    expect(entries.every((e) => e.combo === "")).toBe(true);
+  });
+});
+
+describe("findDuplicate", () => {
+  const entries = [
+    { owner: "hotkey:hide", combo: "Ctrl+Q", name: "隐藏 / 显示窗口" },
+    { owner: "hotkey:close", combo: "", name: "关闭核心" },
+    { owner: "deck:work", combo: "Ctrl+Shift+2", name: "摸鱼" },
+  ];
+
+  it("与另一条热键组合相同时返回那一条", () => {
+    expect(findDuplicate("Ctrl+Q", entries, "deck:game")?.owner).toBe("hotkey:hide");
+  });
+
+  it("两个工作区的直达热键相同也算重复", () => {
+    expect(findDuplicate("Ctrl+Shift+2", entries, "deck:game")?.name).toBe("摸鱼");
+  });
+
+  it("不计修饰键顺序与大小写", () => {
+    expect(findDuplicate("shift+ctrl+2", entries, "deck:game")?.owner).toBe("deck:work");
+    expect(findDuplicate("Q+Ctrl", entries, "")?.owner).toBe("hotkey:hide");
+  });
+
+  it("排除自身：录制器重新录入原来的组合不算重复", () => {
+    expect(findDuplicate("Ctrl+Q", entries, "hotkey:hide")).toBeNull();
+  });
+
+  it("未设置的组合既不查也不被查到", () => {
+    expect(findDuplicate("", entries, "deck:game")).toBeNull();
+    expect(findDuplicate("Alt+X", entries, "deck:game")).toBeNull();
   });
 });

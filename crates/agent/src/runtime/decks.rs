@@ -2,7 +2,7 @@
 //!
 //! 「当前启用的那个」的隐藏记录在控制器手上，其余各自寄存在 [`AgentState::deck_stash`]
 //! 里休眠。切换即一次交接：先把当前这份收好，再把目标那份取回来。
-//! 顶层配置恒为启用工作区的权威副本，与 `Config::normalize` 的约定一致。
+//! 顶层配置是启用工作区的生效副本，见 `Config::normalize`。
 
 use windows::Win32::Foundation::HWND;
 use zonedeck_common::{Deck, log_warn};
@@ -40,14 +40,14 @@ impl AgentState {
             )),
         }
 
-        self.persist_config();
+        self.persist_config("切换工作区");
         self.persist_recovery();
         // 先摘掉旧组合，sync_monitoring 再按新配置重新注册。
         self.hotkeys
             .sync(false, hwnd, &self.config, self.input_hooks.as_ref());
         self.sync_monitoring(hwnd);
         self.sync_tray();
-        if self.config.notifications.on_show {
+        if self.config.notifications.deck_switch() {
             self.notify_with(
                 Msg::DeckSwitchedTitle,
                 Msg::DeckSwitchedBody,
@@ -58,7 +58,7 @@ impl AgentState {
     }
 
     /// 收起当前工作区：绑定的窗口还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
-    /// 返回被收起的工作区 id。窗口一个都不会被弹出来。
+    /// 返回被收起的工作区 id。
     pub(super) fn stash_current_deck(&mut self) -> String {
         if !self.controller.is_hidden() {
             self.apply_hide(Trigger::DeckSwitch);
@@ -77,11 +77,7 @@ impl AgentState {
         Some(self.controller.attach(state))
     }
 
-    /// 放掉已被删除的工作区扣着的窗口。
-    ///
-    /// 工作区在配置界面里被删掉时，它藏起来的窗口还记在抽屉里。不管的话这些窗口
-    /// 会一直藏着且再也没人认领——只能靠窗口恢复工具捞回来。删掉一个工作区
-    /// 理应把它扣着的东西一并放掉，所以这里逐个恢复。
+    /// 恢复已删除工作区寄存着的窗口。
     pub(super) fn release_orphan_decks(&mut self) {
         let orphans: Vec<String> = self
             .deck_stash
@@ -89,22 +85,30 @@ impl AgentState {
             .filter(|id| !self.config.decks.iter().any(|d| &&d.id == id))
             .cloned()
             .collect();
-        if orphans.is_empty() {
-            return;
-        }
-        // 当前工作区的记录正在控制器手上，先挪开，免得被 attach 顶掉。
-        let current = self.controller.detach();
-        for id in orphans {
-            let Some(state) = self.deck_stash.remove(&id) else {
-                continue;
-            };
-            let outcome = self.controller.attach(state);
+        for (id, outcome) in self.release_stashes(orphans) {
             logging::info(&format!(
                 "工作区 {id} 已被删除，放回它扣着的 {} 个窗口",
                 outcome.shown
             ));
         }
+    }
+
+    /// 把指定工作区抽屉里寄存的记录逐个装回并全部恢复，返回各自的恢复结果。
+    pub(super) fn release_stashes(&mut self, ids: Vec<String>) -> Vec<(String, ShowOutcome)> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        // 当前工作区的记录正在控制器手上，先挪开，免得被 attach 顶掉。
+        let current = self.controller.detach();
+        let outcomes = ids
+            .into_iter()
+            .filter_map(|id| {
+                let state = self.deck_stash.remove(&id)?;
+                Some((id, self.controller.attach(state)))
+            })
+            .collect();
         self.controller.reattach(current);
+        outcomes
     }
 
     /// 把某个工作区的规则与工作区级设置装载到生效配置上，并与加载时一样归一。
@@ -122,25 +126,17 @@ impl AgentState {
         self.config.active_deck = id.to_string();
     }
 
-    /// 工作区的显示名；没起名的用它的编号，通知里总得有个说法。
+    /// 按 id 取工作区的显示名，见 [`deck_label`]。
     pub(super) fn deck_display_name(&self, id: &str) -> String {
-        let Some((i, deck)) = self
-            .config
+        self.config
             .decks
             .iter()
             .enumerate()
             .find(|(_, d)| d.id == id)
-        else {
-            return id.to_string();
-        };
-        if deck.name.is_empty() {
-            i18n::tf(Msg::DeckUnnamed, &[("index", &(i + 1).to_string())])
-        } else {
-            deck.name.clone()
-        }
+            .map_or_else(|| id.to_string(), |(i, deck)| deck_label(deck, i))
     }
 
-    /// 把顶层规则与作用域回灌当前工作区条目，保持「顶层即启用工作区」的约定。
+    /// 把顶层规则写回启用工作区，并把顶层工作区级设置里与生效值不同的项记为覆盖。
     pub(super) fn sync_active_deck(&mut self) {
         let window_rules = self.config.window_rules.clone();
         let process_rules = self.config.process_rules.clone();
@@ -149,7 +145,6 @@ impl AgentState {
             deck.window_rules = window_rules;
             deck.process_rules = process_rules;
         }
-        // 设置类改动记成覆盖项；顶层本身是算出来的，不能当权威。
         self.config.capture_active_overrides();
     }
 
@@ -178,6 +173,15 @@ impl AgentState {
             .unwrap_or(0);
         let next = decks[(current + 1) % decks.len()].id.clone();
         self.switch_deck(hwnd, &next, trigger);
+    }
+}
+
+/// 工作区的显示名；未命名时为「工作区 {n}」，`index` 为它在列表里的下标。
+pub(super) fn deck_label(deck: &Deck, index: usize) -> String {
+    if deck.name.is_empty() {
+        i18n::tf(Msg::DeckUnnamed, &[("index", &(index + 1).to_string())])
+    } else {
+        deck.name.clone()
     }
 }
 

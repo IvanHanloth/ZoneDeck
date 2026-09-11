@@ -6,4 +6,6 @@
 pub mod ipc;
 pub mod runtime;
 
-pub use runtime::{AgentOptions, StartupConfig, WM_APP_TRAY, forward_open_settings, run};
+pub use runtime::{
+    AgentOptions, MENU_AUTO_HIDE, StartupConfig, WM_APP_TRAY, forward_open_settings, run,
+};

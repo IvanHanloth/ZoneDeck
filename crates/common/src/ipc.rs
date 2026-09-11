@@ -67,10 +67,12 @@ pub enum Response {
         monitoring: bool,
         #[serde(default)]
         auto_hide_enabled: bool,
-        /// 核心当前启用的工作区 id。配置界面据此发现「热键在核心侧切过工作区了」，
-        /// 好在自己的旧副本把它覆盖回去之前重新加载配置。
+        /// 核心当前启用的工作区 id。
         #[serde(default)]
         active_deck: String,
+        /// 核心自行写配置的次数，启动时为 0；配置界面据此判断手里的副本是否过期。
+        #[serde(default)]
+        config_rev: u64,
     },
     Error {
         message: String,
@@ -232,6 +234,7 @@ mod tests {
                 monitoring: true,
                 auto_hide_enabled: false,
                 active_deck: "default".to_string(),
+                config_rev: 7,
             },
             Response::Status {
                 hidden: false,
@@ -239,6 +242,7 @@ mod tests {
                 monitoring: false,
                 auto_hide_enabled: true,
                 active_deck: String::new(),
+                config_rev: 0,
             },
             Response::Error {
                 message: "出错了".to_string(),
@@ -248,6 +252,25 @@ mod tests {
             let line = r.to_line().unwrap();
             assert_eq!(Response::from_line(&line).unwrap(), r);
         }
+    }
+
+    #[test]
+    fn a_status_from_an_older_core_reads_config_rev_as_zero() {
+        let status = Response::from_line(
+            r#"{"type":"status","hidden":false,"elevated":false,"monitoring":true}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            status,
+            Response::Status {
+                hidden: false,
+                elevated: false,
+                monitoring: true,
+                auto_hide_enabled: false,
+                active_deck: String::new(),
+                config_rev: 0,
+            }
+        );
     }
 
     #[test]

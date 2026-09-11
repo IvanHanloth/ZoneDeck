@@ -43,6 +43,8 @@ pub enum Msg {
     LegacyCoreRunningBody,
     HotkeyConflictTitle,
     HotkeyConflictBody,
+    HotkeyDuplicateTitle,
+    HotkeyDuplicateBody,
     // 热键功能名，与配置界面里的标题逐字一致，便于用户按名字找到对应开关。
     HotkeyNameHideShow,
     HotkeyNameCloseApp,
@@ -91,7 +93,7 @@ impl Msg {
             Msg::MenuShowWindows => "显示窗口",
             Msg::MenuHideWindows => "隐藏窗口",
             Msg::MenuRestoreTool => "窗口恢复工具",
-            Msg::MenuAutoHide => "自动隐藏",
+            Msg::MenuAutoHide => "自动隐藏（{name}）",
             Msg::MenuAutostart => "开机自启",
             Msg::MenuAbout => "关于",
             Msg::MenuQuit => "退出",
@@ -127,6 +129,10 @@ impl Msg {
             Msg::HotkeyConflictBody => {
                 "「{name}」的热键 {hotkey} 已被其他程序注册，本次不生效。请退出占用它的程序或换一个组合，也可以在设置里为它开启「低级键盘钩子」绕开占用。"
             }
+            Msg::HotkeyDuplicateTitle => "热键重复",
+            Msg::HotkeyDuplicateBody => {
+                "「{name}」的热键 {hotkey} 与 ZoneDeck 的「{other}」热键重复，本次不生效。请在设置里为它换一个组合。"
+            }
             Msg::HotkeyNameHideShow => "隐藏 / 显示窗口",
             Msg::HotkeyNameCloseApp => "关闭核心",
             Msg::HotkeyNameHideOnly => "仅隐藏窗口",
@@ -135,10 +141,10 @@ impl Msg {
             Msg::HotkeyNameDeckCycle => "循环切换工作区",
             Msg::HotkeyNameDeckDirect => "切换到工作区「{name}」",
             Msg::DeckSwitchedTitle => "已切换工作区",
-            Msg::DeckSwitchedBody => "当前工作区：{name}",
+            Msg::DeckSwitchedBody => "当前启用：{name}",
             Msg::DeckUnnamed => "工作区 {index}",
-            Msg::HotkeyNameCaptureWindows => "一键收录当前窗口",
-            Msg::HotkeyNameCaptureDeck => "按当前布局新建工作区",
+            Msg::HotkeyNameCaptureWindows => "收录当前窗口",
+            Msg::HotkeyNameCaptureDeck => "从当前窗口新建工作区",
             Msg::CaptureDoneTitle => "已收录当前窗口",
             Msg::CaptureDoneBody => "新增 {count} 条窗口绑定",
             Msg::CaptureNoneTitle => "没有可收录的窗口",
@@ -169,7 +175,7 @@ impl Msg {
             Msg::MenuShowWindows => "Show Windows",
             Msg::MenuHideWindows => "Hide Windows",
             Msg::MenuRestoreTool => "Window Recovery Tool",
-            Msg::MenuAutoHide => "Auto Hide",
+            Msg::MenuAutoHide => "Auto Hide ({name})",
             Msg::MenuAutostart => "Start with Windows",
             Msg::MenuAbout => "About",
             Msg::MenuQuit => "Exit",
@@ -209,6 +215,10 @@ impl Msg {
             Msg::HotkeyConflictBody => {
                 "{hotkey} for \"{name}\" is already registered by another program and will not work. Quit that program or pick another combination, or turn on \"Low-level keyboard hook\" for it in the settings to bypass the clash."
             }
+            Msg::HotkeyDuplicateTitle => "Duplicate hotkey",
+            Msg::HotkeyDuplicateBody => {
+                "{hotkey} for \"{name}\" is the same as ZoneDeck's \"{other}\" hotkey and will not work. Pick another combination for it in the settings."
+            }
             Msg::HotkeyNameHideShow => "Hide / show windows",
             Msg::HotkeyNameCloseApp => "Close the core",
             Msg::HotkeyNameHideOnly => "Hide windows only",
@@ -217,13 +227,13 @@ impl Msg {
             Msg::HotkeyNameDeckCycle => "Cycle through workspaces",
             Msg::HotkeyNameDeckDirect => "Switch to workspace “{name}”",
             Msg::DeckSwitchedTitle => "Workspace switched",
-            Msg::DeckSwitchedBody => "Current workspace: {name}",
+            Msg::DeckSwitchedBody => "Active: {name}",
             Msg::DeckUnnamed => "Workspace {index}",
-            Msg::HotkeyNameCaptureWindows => "Capture the open windows",
-            Msg::HotkeyNameCaptureDeck => "New workspace from current layout",
-            Msg::CaptureDoneTitle => "Open windows captured",
+            Msg::HotkeyNameCaptureWindows => "Add open windows",
+            Msg::HotkeyNameCaptureDeck => "New workspace from open windows",
+            Msg::CaptureDoneTitle => "Open windows added",
             Msg::CaptureDoneBody => "Added {count} window binding(s)",
-            Msg::CaptureNoneTitle => "Nothing to capture",
+            Msg::CaptureNoneTitle => "Nothing to add",
             Msg::CaptureNoneBody => {
                 "There are no visible titled windows right now, or they are all bound already"
             }
@@ -257,7 +267,7 @@ impl Msg {
             Msg::MenuShowWindows => "顯示視窗",
             Msg::MenuHideWindows => "隱藏視窗",
             Msg::MenuRestoreTool => "視窗復原工具",
-            Msg::MenuAutoHide => "自動隱藏",
+            Msg::MenuAutoHide => "自動隱藏（{name}）",
             Msg::MenuAutostart => "開機自動啟動",
             Msg::MenuAbout => "關於",
             Msg::MenuQuit => "結束",
@@ -293,6 +303,10 @@ impl Msg {
             Msg::HotkeyConflictBody => {
                 "「{name}」的快速鍵 {hotkey} 已被其他程式註冊，本次不生效。請結束佔用它的程式或改用其他組合，也可以在設定中為它開啟「低階鍵盤掛鉤」繞開佔用。"
             }
+            Msg::HotkeyDuplicateTitle => "快速鍵重複",
+            Msg::HotkeyDuplicateBody => {
+                "「{name}」的快速鍵 {hotkey} 與 ZoneDeck 的「{other}」快速鍵重複，本次不生效。請在設定中為它改用其他組合。"
+            }
             Msg::HotkeyNameHideShow => "隱藏 / 顯示視窗",
             Msg::HotkeyNameCloseApp => "關閉核心",
             Msg::HotkeyNameHideOnly => "僅隱藏視窗",
@@ -301,10 +315,10 @@ impl Msg {
             Msg::HotkeyNameDeckCycle => "循環切換工作區",
             Msg::HotkeyNameDeckDirect => "切換到工作區「{name}」",
             Msg::DeckSwitchedTitle => "已切換工作區",
-            Msg::DeckSwitchedBody => "目前工作區：{name}",
+            Msg::DeckSwitchedBody => "目前啟用：{name}",
             Msg::DeckUnnamed => "工作區 {index}",
-            Msg::HotkeyNameCaptureWindows => "一鍵收錄目前視窗",
-            Msg::HotkeyNameCaptureDeck => "依目前配置新增工作區",
+            Msg::HotkeyNameCaptureWindows => "收錄目前視窗",
+            Msg::HotkeyNameCaptureDeck => "從目前視窗新增工作區",
             Msg::CaptureDoneTitle => "已收錄目前視窗",
             Msg::CaptureDoneBody => "新增 {count} 條視窗綁定",
             Msg::CaptureNoneTitle => "沒有可收錄的視窗",

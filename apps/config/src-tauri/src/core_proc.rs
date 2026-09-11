@@ -51,6 +51,8 @@ pub(crate) struct CoreStatus {
     auto_hide_enabled: bool,
     /// 核心当前启用的工作区 id；核心未运行时为空串。
     active_deck: String,
+    /// 核心自行写配置的次数；核心未运行时为 0。
+    config_rev: u64,
 }
 
 pub(crate) fn core_offline() -> CoreStatus {
@@ -61,6 +63,7 @@ pub(crate) fn core_offline() -> CoreStatus {
         monitoring: false,
         auto_hide_enabled: false,
         active_deck: String::new(),
+        config_rev: 0,
     }
 }
 
@@ -78,6 +81,7 @@ pub async fn core_status() -> CoreStatus {
                 monitoring,
                 auto_hide_enabled,
                 active_deck,
+                config_rev,
             }) => CoreStatus {
                 running: true,
                 hidden,
@@ -85,6 +89,7 @@ pub async fn core_status() -> CoreStatus {
                 monitoring,
                 auto_hide_enabled,
                 active_deck,
+                config_rev,
             },
             _ => core_offline(),
         }

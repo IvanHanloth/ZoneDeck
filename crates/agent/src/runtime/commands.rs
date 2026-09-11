@@ -35,7 +35,6 @@ impl AgentState {
                     if let Some(id) = switched_to {
                         self.restore_deck(&id);
                     }
-                    // 删掉的工作区不能把窗口一直扣着。
                     self.release_orphan_decks();
                     self.persist_recovery();
                     i18n::set_from_pref(&self.config.setting.language);
@@ -77,6 +76,7 @@ impl AgentState {
                     monitoring: self.monitoring,
                     auto_hide_enabled: self.config.setting.auto_hide_enabled,
                     active_deck: self.config.active_deck.clone(),
+                    config_rev: self.config_rev,
                 },
                 false,
             ),

@@ -8,7 +8,7 @@
 //! | [`hotkeys`]   | 热键的注册、撤销与占用记忆（自带状态） |
 //! | [`decks`]     | 工作区的切换、寄存与取回               |
 //! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
-//! | [`capture`]   | 一键收录窗口                           |
+//! | [`capture`]   | 收录当前窗口                           |
 //! | [`tray_ui`]   | 托盘图标、角标与通知                   |
 //! | [`persist`]   | 配置与恢复快照落盘                     |
 //! | [`commands`]  | IPC 命令的执行                         |
@@ -36,7 +36,7 @@ use std::time::Duration;
 use decks::deck_index_from_menu_id;
 use hotkeys::{
     HK_CAPTURE_DECK, HK_CAPTURE_WINDOWS, HK_CLOSE, HK_DECK_BASE, HK_DECK_CYCLE, HK_HIDE,
-    HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SHOW_ONLY, HotkeyRegistry,
+    HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SHOW_ONLY, HotkeyConflict, HotkeyRegistry,
 };
 use log_fmt::{log_hide, log_show};
 use menu::{toggle_auto_hide, toggle_autostart};
@@ -89,7 +89,8 @@ const MENU_QUIT: usize = 1003;
 const MENU_AUTOSTART: usize = 1004;
 const MENU_RESTORE: usize = 1005;
 const MENU_ABOUT: usize = 1006;
-const MENU_AUTO_HIDE: usize = 1007;
+/// 托盘菜单「自动隐藏」；集成测试据此模拟菜单点击。
+pub const MENU_AUTO_HIDE: usize = 1007;
 /// 托盘菜单里工作区条目的 ID 起点：第 i 个工作区占 `MENU_DECK_BASE + i`。
 /// 与上面几项留出足够间距，加菜单项时不必回头挪。
 const MENU_DECK_BASE: usize = 1100;
@@ -183,6 +184,8 @@ pub struct AgentOptions {
     pub pipe_name: String,
     pub enable_tray: bool,
     pub auto_quit_ms: Option<u32>,
+    /// 启动时发现作用域迁移就写回配置，下次启动不再提示；冒烟入口关掉它，不改写用户的配置。
+    pub persist_migration: bool,
     /// 已加载好的配置；`None` 时由 [`run`] 自行加载。见 [`StartupConfig`]。
     pub preloaded: Option<StartupConfig>,
 }
@@ -194,6 +197,7 @@ impl AgentOptions {
             pipe_name: zonedeck_common::ipc::PIPE_NAME.to_string(),
             enable_tray: true,
             auto_quit_ms: None,
+            persist_migration: true,
             preloaded: None,
         }
     }
@@ -236,6 +240,8 @@ struct AgentState {
     /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
     /// 当前启用的那个不在这里——它的记录就在 `controller` 手上。
     deck_stash: HashMap<String, DormantState>,
+    /// 核心自行写配置的次数，经 `Response::Status` 回报给配置界面。
+    config_rev: u64,
 }
 
 impl AgentState {
@@ -251,14 +257,22 @@ impl AgentState {
         self.refresh_runtime(hwnd);
     }
 
-    /// 为新出现的热键占用各弹一条提醒：改走键盘钩子能绕开占用，用户未必知道。
-    fn report_hotkey_conflicts(&mut self, fresh: Vec<(Msg, String)>) {
-        for (name, raw) in fresh {
-            self.notify_with(
-                Msg::HotkeyConflictTitle,
-                Msg::HotkeyConflictBody,
-                &[("name", i18n::t(name)), ("hotkey", &raw)],
-            );
+    /// 为新出现的热键冲突各弹一条提醒：被其他程序占用的可改走键盘钩子，与自己重复的须换组合。
+    fn report_hotkey_conflicts(&self, fresh: Vec<HotkeyConflict>) {
+        for conflict in fresh {
+            let (name, hotkey) = (conflict.name.as_str(), conflict.raw.as_str());
+            match &conflict.duplicate_of {
+                Some(other) => self.notify_with(
+                    Msg::HotkeyDuplicateTitle,
+                    Msg::HotkeyDuplicateBody,
+                    &[("name", name), ("other", other), ("hotkey", hotkey)],
+                ),
+                None => self.notify_with(
+                    Msg::HotkeyConflictTitle,
+                    Msg::HotkeyConflictBody,
+                    &[("name", name), ("hotkey", hotkey)],
+                ),
+            }
         }
     }
 
@@ -310,9 +324,19 @@ fn state_cell<'a>(hwnd: HWND) -> Option<&'a RefCell<AgentState>> {
 }
 /// 退出核心。`reason` 写进会话结束标记。
 fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
-    let outcome = state.controller.show();
-    if outcome.shown > 0 || outcome.stale > 0 {
-        log_show(Trigger::Quit, outcome);
+    // 启用工作区与各工作区抽屉里藏着的窗口都还回来。
+    let parked: Vec<String> = state.deck_stash.keys().cloned().collect();
+    let mut outcomes = vec![state.controller.show()];
+    outcomes.extend(
+        state
+            .release_stashes(parked)
+            .into_iter()
+            .map(|(_, outcome)| outcome),
+    );
+    for outcome in outcomes {
+        if outcome.shown > 0 || outcome.stale > 0 {
+            log_show(Trigger::Quit, outcome);
+        }
     }
     state.persist_recovery();
     state
@@ -598,9 +622,8 @@ pub fn run(mut options: AgentOptions) {
         .unwrap_or_else(|| StartupConfig::load(&options.config_path));
     log_startup_load(&options.config_path, &loaded);
     let config_missing = loaded.missing;
-    // 冒烟测试不改写配置。
     let scope_migrated =
-        options.auto_quit_ms.is_none() && persist_scope_migration(&options.config_path, &loaded);
+        options.persist_migration && persist_scope_migration(&options.config_path, &loaded);
     let mut config = loaded.config;
     i18n::set_from_pref(&config.setting.language);
 
@@ -737,6 +760,7 @@ pub fn run(mut options: AgentOptions) {
         float_window: None,
         monitoring: true,
         hotkeys: HotkeyRegistry::default(),
+        config_rev: 0,
     }));
 
     // 恢复文件存在即上次异常退出仍有窗口被隐藏。

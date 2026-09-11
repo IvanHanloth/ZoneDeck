@@ -290,7 +290,8 @@ export default {
   "recorder.hotkeyTaken": "Another program has already taken this combination, so registering it will fail. Pick a different one, or save and then turn on the low-level keyboard hook for this hotkey.",
   "recorder.captureFailed": "The keyboard could not be captured exclusively; keys pressed while recording may still trigger other programs. Anti-keylogger protection in security software blocks this app's keyboard hook — trusting ZoneDeck restores exclusive capture.",
   "common.save": "Save",
-  "recorder.disabled": "Disabled",
+  "recorder.notSet": "Not set",
+  "recorder.duplicate": "Already used by “{name}”",
   "recorder.holdModifiers": "Hold the modifier keys…",
   "recorder.none": "None",
 
@@ -334,6 +335,8 @@ export default {
   "notify.onHideDesc": "Show a notification each time hiding is triggered",
   "notify.onShow": "Notify when showing windows",
   "notify.onShowDesc": "Show a notification each time windows are restored",
+  "notify.onDeckSwitch": "Notify when switching workspaces",
+  "notify.onDeckSwitchDesc": "Show a notification when a hotkey or the tray menu switches the workspace",
   "notify.onRecoveryMismatch": "Notify when hidden-window records go stale",
   "notify.onRecoveryMismatchDesc": "After the core exits abnormally, windows that are still hidden stay hidden; if any record no longer matches what was recorded (the window is gone, the handle was reused, or something already showed it), a notification tells you.",
 
@@ -661,6 +664,7 @@ export default {
   "state.openDirFailed": "Could not open the program folder: {err}",
   "state.partialLoadFailed": "Some data failed to load: {reason}",
   "state.deckSwitchedByCore": "The workspace was switched by the core; configuration reloaded",
+  "state.coreChangedConfig": "The core changed the settings, so they were reloaded. Please redo your last change.",
   "state.pickAdded": "Bound the window “{title}”",
   "state.pickAddedProcess": "Bound the process “{title}”",
   "state.pickDuplicate": "“{title}” is already in the binding list",

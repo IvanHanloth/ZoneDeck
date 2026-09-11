@@ -114,6 +114,11 @@ pub(super) fn is_hotkey_taken(e: &windows::core::Error) -> bool {
     e.code() == ERROR_HOTKEY_ALREADY_REGISTERED.to_hresult()
 }
 
+/// 热键与另一条 ZoneDeck 热键组合相同时的日志文案。
+pub(super) fn hotkey_duplicate_message(label: &str, raw: &str, other: &str) -> String {
+    format!("{label}热键与 ZoneDeck 的「{other}」热键重复，该热键不生效: {raw}")
+}
+
 /// 热键注册失败的日志文案；只在错误码为 1409 时断言被占用。
 pub(super) fn hotkey_failure_message(label: &str, raw: &str, e: &windows::core::Error) -> String {
     if is_hotkey_taken(e) {

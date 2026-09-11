@@ -3,6 +3,8 @@
 //! 托盘回调是 shell 发给代理窗口的普通消息，这里直接投递同样的消息序列，
 //! 从而覆盖真人点不出来的边角 —— 尤其是双击尾部那次抬起必须被吞掉。
 
+mod support;
+
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -141,10 +143,9 @@ fn tray_clicks_run_the_configured_actions() {
 
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    let mut config = Config::default();
-    // 隐藏只针对下面这条规则命中的测试窗口，别碰跑测试的人的桌面。
-    config.setting.hide_current = false;
-    config.window_rules = vec![WindowRule::from_regex(format!("^{TEST_WINDOW_TITLE}$"))];
+    // 隐藏只针对启用工作区这条规则命中的测试窗口，别碰跑测试的人的桌面。
+    let mut config = support::quiet_config();
+    config.decks[0].window_rules = vec![WindowRule::from_regex(format!("^{TEST_WINDOW_TITLE}$"))];
     config.save(&config_path).unwrap();
 
     let pipe = r"\\.\pipe\zonedeck_test_tray_clicks";

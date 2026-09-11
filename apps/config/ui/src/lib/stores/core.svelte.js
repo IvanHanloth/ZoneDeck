@@ -8,9 +8,8 @@ import {t} from "./i18n.svelte.js";
 import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
-import {isDirty} from "./save.svelte.js";
+import {syncConfigFromCore} from "./save.svelte.js";
 import {refreshWindows} from "./windows.svelte.js";
-import {needsReload} from "../domain/coreSync.js";
 
 // 按「理由」计数暂停核心监控，最后一个理由撤销后才恢复。
 
@@ -118,18 +117,6 @@ export async function setAutostart(enabled, admin) {
   }
 }
 
-/** 核心侧改了配置（切换工作区、托盘切换自动隐藏）时整份重读；有未保存的改动时以界面为准。 */
-async function syncConfigFromCore() {
-  if (!needsReload(app.status, app.config, isDirty())) return;
-  const before = app.config.active_deck;
-  const loaded = await invoke("load_config").catch(() => null);
-  if (!loaded?.config || isDirty()) return;
-  app.config = loaded.config;
-  if (loaded.config.active_deck === before) return;
-  toast(t("state.deckSwitchedByCore"));
-  refreshWindows().catch(() => {});
-}
-
 /** 刷新核心状态；失败时视为核心离线。 */
 export async function refreshStatus() {
   try {
@@ -142,9 +129,13 @@ export async function refreshStatus() {
       monitoring: false,
       auto_hide_enabled: false,
       active_deck: "",
+      config_rev: 0,
     };
   }
-  await syncConfigFromCore();
+  if (await syncConfigFromCore(app.status)) {
+    toast(t("state.deckSwitchedByCore"));
+    refreshWindows().catch(() => {});
+  }
   // 核心在停用期间重启过，重新按下停用。
   if (suspenders.size > 0 && app.status.running && app.status.monitoring) {
     invoke("set_hotkeys_enabled", { enabled: false }).catch(() => {});

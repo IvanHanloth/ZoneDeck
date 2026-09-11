@@ -1,3 +1,5 @@
+mod support;
+
 use std::time::{Duration, Instant};
 
 use zonedeck_agent::{AgentOptions, run};
@@ -7,10 +9,9 @@ use zonedeck_common::ipc::{Command, PipeClient, Response};
 fn agent_answers_ipc_and_quits_cleanly() {
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    let mut config = zonedeck_common::Config::default();
-    // 开启自动隐藏，验证 GetStatus 会如实回传该开关。
-    // 它是工作区级配置，顶层只是「全局 + 当前工作区覆盖」的计算结果，
-    // 得记回覆盖项才留得住。
+    // 下面的 Toggle 会真的隐藏，配置须安静，不碰用户的桌面。
+    let mut config = support::quiet_config();
+    // 开启自动隐藏，验证 GetStatus 会如实回传该开关；工作区级字段须记回覆盖项才留得住。
     config.setting.auto_hide_enabled = true;
     config.capture_active_overrides();
     config.save(&config_path).unwrap();

@@ -283,7 +283,8 @@ export default {
   "recorder.hotkeyTaken": "該組合已被其他程式佔用，直接註冊會失敗。請改用其他組合，或儲存後為該快速鍵開啟「低階鍵盤掛鉤」。",
   "recorder.captureFailed": "未能獨佔鍵盤，錄製期間的按鍵仍可能觸發其他程式。防毒軟體的「防鍵盤側錄」會攔掉本程式的鍵盤掛鉤，把 ZoneDeck 加入信任即可恢復獨佔。",
   "common.save": "儲存",
-  "recorder.disabled": "已關閉",
+  "recorder.notSet": "未設定",
+  "recorder.duplicate": "與「{name}」重複",
   "recorder.holdModifiers": "按住輔助按鍵…",
   "recorder.none": "無",
 
@@ -326,6 +327,8 @@ export default {
   "notify.onHideDesc": "每次觸發隱藏時顯示通知",
   "notify.onShow": "顯示視窗時通知",
   "notify.onShowDesc": "每次復原顯示時顯示通知",
+  "notify.onDeckSwitch": "切換工作區時通知",
+  "notify.onDeckSwitchDesc": "以快速鍵或通知區域選單切換工作區時顯示通知",
   "notify.onRecoveryMismatch": "隱藏紀錄失效時通知",
   "notify.onRecoveryMismatchDesc": "核心異常結束後，仍藏著的視窗會繼續保持隱藏；若有紀錄與當初對不上（視窗已關閉、控制代碼被重複使用或已被顯示出來），會顯示通知告知。",
 
@@ -640,6 +643,7 @@ export default {
   "state.openDirFailed": "開啟程式資料夾失敗：{err}",
   "state.partialLoadFailed": "部分資料載入失敗：{reason}",
   "state.deckSwitchedByCore": "工作區已在核心側切換，設定已重新載入",
+  "state.coreChangedConfig": "設定已在核心側變更，已重新載入，請重做剛才的修改",
   "state.pickAdded": "已綁定視窗「{title}」",
   "state.pickAddedProcess": "已綁定行程「{title}」",
   "state.pickDuplicate": "「{title}」已在綁定清單中",

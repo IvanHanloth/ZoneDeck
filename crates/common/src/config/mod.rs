@@ -83,8 +83,7 @@ pub struct Config {
     /// 当前启用的工作区 id；[`Config::normalize`] 保证指向 `decks` 中的有效条目。
     #[serde(default)]
     pub active_deck: String,
-    /// 全局配置：所有工作区的基准。工作区没单独覆盖的项都用它，
-    /// 因而改全局会即时影响所有「使用全局配置」的工作区。
+    /// 全局配置：各工作区未单独设置的项取这里的值。
     #[serde(default)]
     pub global_scope: DeckScope,
     /// 白名单：逐进程声明忽略隐藏 / 冻结 / 静音，见 [`Config::whitelist`]。
@@ -216,6 +215,7 @@ impl Config {
         }
         self.hotkey.normalize();
         self.setting.normalize();
+        self.notifications.normalize();
         self.normalize_decks();
     }
 

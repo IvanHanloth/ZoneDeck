@@ -82,6 +82,7 @@ const mockConfig = {
     on_hide: false,
     on_show: false,
     on_recovery_mismatch: true,
+    on_deck_switch: false,
   },
   verhub: {
     include_preview: false,
@@ -290,6 +291,7 @@ export function mockInvoke(cmd, args) {
         monitoring: mockMonitoring,
         auto_hide_enabled: activeAutoHide(savedConfig),
         active_deck: savedConfig.active_deck,
+        config_rev: 0,
       };
     case "save_config":
       if (args?.config) savedConfig = structuredClone(args.config);

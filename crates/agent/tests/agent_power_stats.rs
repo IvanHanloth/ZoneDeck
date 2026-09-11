@@ -1,5 +1,7 @@
 //! 能效统计的重置走 IPC：核心在运行时必须由它自己清，否则内存里的旧值会覆盖回文件。
 
+mod support;
+
 use std::time::{Duration, Instant};
 
 use zonedeck_agent::{AgentOptions, run};
@@ -10,9 +12,7 @@ use zonedeck_domain::stats::{self, PowerStatsStore, STATS_FILE_NAME};
 fn resetting_power_stats_over_ipc_clears_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    zonedeck_common::Config::default()
-        .save(&config_path)
-        .unwrap();
+    support::quiet_config().save(&config_path).unwrap();
 
     // 预置一份非空成绩单，核心启动时会把它读进内存。
     let stats_path = dir.path().join(STATS_FILE_NAME);

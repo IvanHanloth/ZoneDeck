@@ -41,10 +41,14 @@ Serialised with `#[serde(tag = "type", rename_all = "snake_case")]`.
 | `Ok` | `{"type":"ok"}` | The command succeeded with no extra data |
 | `State` | `{"type":"state","hidden":true}` | The current hidden state |
 | `Elevated` | `{"type":"elevated","elevated":true}` | Whether running as administrator |
-| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..}` | Aggregated state |
+| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..,"auto_hide_enabled":..,"active_deck":"..","config_rev":..}` | Aggregated state |
 | `Error` | `{"type":"error","message":".."}` | An error message |
 
 `Status.monitoring`: whether the core is currently listening for hotkeys and mouse input (`false` while suspended by `SetHotkeys`).
+
+`Status.auto_hide_enabled`: whether auto hide is currently on for the active workspace. `Status.active_deck`: the id of the workspace the core has active.
+
+`Status.config_rev`: how many times the core has written the configuration itself — when switching workspaces, toggling auto hide from the tray menu, adding open windows, or creating a new workspace from open windows. It is 0 when the core starts; an older core that does not report it reads as 0. The settings window remembers the value that matches its copy of the configuration: when the value changes and there are no unsaved edits, it reloads the whole configuration; when there are unsaved edits, it compares before saving, and if the value has changed it skips that write, reloads the configuration and asks the user to redo the change.
 
 ::: info Error messages follow the display language
 The text of `Error.message` comes from the core's string catalog and follows `setting.language`. Treat it as text to show the user, not as a stable identifier to branch on.
@@ -67,7 +71,7 @@ If the settings window crashes or is killed while monitoring is suspended, it ca
 
 ```
 Settings saved ──▶ reload_config ──▶ core hot-reloads ──▶ ok
-Status polling (every 2s) ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring}
+Status polling (every 2s) ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring,config_rev,..}
 Entering the hotkey area ──▶ set_hotkeys{false} + heartbeat ──▶ core suspends monitoring
 Leaving / losing focus ──▶ set_hotkeys{true} ──▶ core resumes monitoring
 ```

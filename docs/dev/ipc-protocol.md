@@ -41,10 +41,14 @@ title: IPC 协议
 | `Ok` | `{"type":"ok"}` | 命令成功、无额外数据 |
 | `State` | `{"type":"state","hidden":true}` | 当前隐藏状态 |
 | `Elevated` | `{"type":"elevated","elevated":true}` | 是否管理员 |
-| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..}` | 聚合状态 |
+| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..,"auto_hide_enabled":..,"active_deck":"..","config_rev":..}` | 聚合状态 |
 | `Error` | `{"type":"error","message":".."}` | 出错信息 |
 
 `Status.monitoring`：核心是否正在监听热键与鼠标（被 `SetHotkeys` 停用时为 `false`）。
+
+`Status.auto_hide_enabled`：启用工作区的自动隐藏当前是否开着。`Status.active_deck`：核心当前启用的工作区 id。
+
+`Status.config_rev`：核心自己写配置的次数，写入时机包括切换工作区、在托盘菜单切换自动隐藏、收录当前窗口、从当前窗口新建工作区。核心启动时为 0，旧版核心不回报时按 0 处理。配置界面记下手里那份配置对应的值：发现它变了且没有未保存的改动，就整份重读配置；有未保存的改动时，保存前先比对，已变化就放弃这次写盘，重读配置并提示用户重做。
 
 ::: info 错误信息随界面语言变化
 `Error.message` 的文案取自核心的文案 catalog，随 `setting.language` 变化。它是展示给用户的文本，**不要**当作稳定标识去做条件判断。
@@ -67,7 +71,7 @@ title: IPC 协议
 
 ```
 配置界面保存配置 ──▶ reload_config ──▶ 核心热重载 ──▶ ok
-状态轮询（每 2s） ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring}
+状态轮询（每 2s） ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring,config_rev,..}
 进入热键设置区 ──▶ set_hotkeys{false} + 定时心跳 ──▶ 核心暂停监控
 离开 / 失焦 ──▶ set_hotkeys{true} ──▶ 核心恢复监控
 ```

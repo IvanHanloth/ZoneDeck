@@ -1,5 +1,7 @@
 //! 托盘图标随配置动态挂载 / 撤下：核心须全程应答，且能干净退出。
 
+mod support;
+
 use std::time::{Duration, Instant};
 
 use zonedeck_agent::{AgentOptions, run};
@@ -18,7 +20,7 @@ fn set_tray_enabled(client: &PipeClient, path: &std::path::Path, enabled: bool) 
 fn toggling_the_tray_icon_keeps_the_core_responsive() {
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    Config::default().save(&config_path).unwrap();
+    support::quiet_config().save(&config_path).unwrap();
 
     let pipe = r"\\.\pipe\zonedeck_test_agent_tray_toggle";
     let options = AgentOptions {

@@ -1,5 +1,7 @@
 //! 端到端：核心启动时发现崩溃残留的 recovery.json，应恢复窗口并清除文件。
 
+mod support;
+
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -62,9 +64,7 @@ fn agent_keeps_windows_that_a_crash_left_hidden() {
 
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    zonedeck_common::Config::default()
-        .save(&config_path)
-        .unwrap();
+    support::quiet_config().save(&config_path).unwrap();
 
     let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);
     // 测试窗口属于本进程，pid 须如实填写以通过恢复侧的身份校验。
@@ -133,9 +133,7 @@ fn agent_discards_snapshot_from_a_previous_boot() {
 
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    zonedeck_common::Config::default()
-        .save(&config_path)
-        .unwrap();
+    support::quiet_config().save(&config_path).unwrap();
 
     // 手工构造「上一次开机」留下的快照。
     let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);

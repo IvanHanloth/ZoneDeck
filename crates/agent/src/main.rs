@@ -123,6 +123,7 @@ fn main() {
             .and_then(|s| s.parse::<u32>().ok())
             .unwrap_or(3000);
         options.auto_quit_ms = Some(ms);
+        options.persist_migration = false;
         println!("冒烟模式: {ms} 毫秒后自动退出");
     }
     run(options);

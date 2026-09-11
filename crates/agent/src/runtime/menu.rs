@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 
 use zonedeck_common::{Config, log_warn};
-use zonedeck_platform::i18n::Msg;
+use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::logging;
 use zonedeck_platform::wide::{append_menu_item, append_menu_text};
 
@@ -25,9 +25,7 @@ pub(super) fn toggle_auto_hide(state: &mut AgentState, hwnd: HWND) {
     } else {
         "托盘菜单：已暂停自动隐藏"
     });
-    if let Err(e) = state.config.save(&state.config_path) {
-        log_warn!("自动隐藏开关写入配置失败，核心重启后将丢失本次切换: {e}");
-    }
+    state.persist_config("托盘切换自动隐藏");
     state.refresh_runtime(hwnd);
 }
 
@@ -100,6 +98,12 @@ pub(super) struct DeckEntry {
     pub active: bool,
 }
 
+/// 托盘菜单「自动隐藏」一项的文字，带上启用工作区的名字。
+fn auto_hide_label(decks: &[DeckEntry]) -> String {
+    let active = decks.iter().find(|d| d.active).map_or("", |d| &d.name);
+    i18n::tf(Msg::MenuAutoHide, &[("name", active)])
+}
+
 pub(super) fn show_tray_menu(
     hwnd: HWND,
     hidden: bool,
@@ -114,6 +118,7 @@ pub(super) fn show_tray_menu(
     } else {
         Msg::MenuHideWindows
     };
+    let auto_hide_text = auto_hide_label(decks);
     let checked = |on: bool| {
         if on {
             MF_STRING | MF_CHECKED
@@ -125,12 +130,7 @@ pub(super) fn show_tray_menu(
         append_menu_item(menu, MF_STRING, MENU_SETTINGS, Msg::MenuSettings);
         append_menu_item(menu, MF_STRING, MENU_TOGGLE, toggle_label);
         append_menu_item(menu, MF_STRING, MENU_RESTORE, Msg::MenuRestoreTool);
-        append_menu_item(
-            menu,
-            checked(auto_hide_on),
-            MENU_AUTO_HIDE,
-            Msg::MenuAutoHide,
-        );
+        append_menu_text(menu, checked(auto_hide_on), MENU_AUTO_HIDE, &auto_hide_text);
         append_menu_item(
             menu,
             checked(autostart_on),
@@ -185,6 +185,30 @@ mod tests {
 
         assert_eq!(flip_auto_hide(&mut config), before);
         assert_eq!(active_overrides(&config).auto_hide_enabled, None);
+    }
+
+    #[test]
+    fn the_auto_hide_item_names_the_active_deck_in_every_language() {
+        let decks = [
+            DeckEntry {
+                name: "工作".to_string(),
+                active: false,
+            },
+            DeckEntry {
+                name: "摸鱼".to_string(),
+                active: true,
+            },
+        ];
+        let before = i18n::lang();
+        for (lang, expected) in [
+            (i18n::Lang::ZhCn, "自动隐藏（摸鱼）"),
+            (i18n::Lang::En, "Auto Hide (摸鱼)"),
+            (i18n::Lang::ZhTw, "自動隱藏（摸鱼）"),
+        ] {
+            i18n::set_lang(lang);
+            assert_eq!(auto_hide_label(&decks), expected, "{lang:?}");
+        }
+        i18n::set_lang(before);
     }
 
     /// 顶层其余字段与生效值不一致时，也不会被顺带钉成覆盖。

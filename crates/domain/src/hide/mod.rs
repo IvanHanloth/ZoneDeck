@@ -434,6 +434,11 @@ impl DormantState {
     pub fn is_empty(&self) -> bool {
         self.snapshot.is_empty() && self.paused.is_empty()
     }
+
+    /// 寄存着的隐藏、冻结、静音与效率模式记录。
+    pub fn snapshot(&self) -> &Snapshot {
+        &self.snapshot
+    }
 }
 
 pub struct HideController<W: WindowManager, E: Effects> {

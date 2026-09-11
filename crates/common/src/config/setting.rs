@@ -293,6 +293,9 @@ pub struct Notifications {
     /// 上次异常退出后接管隐藏记录时，发现有窗口与记录对不上的通知。
     #[serde(default = "default_true")]
     pub on_recovery_mismatch: bool,
+    /// 切换工作区时的通知；文件里没有这个键时取 `on_show` 的值，见 [`Notifications::normalize`]。
+    #[serde(default)]
+    pub on_deck_switch: Option<bool>,
 }
 
 impl Default for Notifications {
@@ -304,7 +307,20 @@ impl Default for Notifications {
             on_hide: false,
             on_show: false,
             on_recovery_mismatch: true,
+            on_deck_switch: Some(false),
         }
+    }
+}
+
+impl Notifications {
+    /// 补上缺省的 `on_deck_switch`：取 `on_show` 的值。幂等。
+    pub fn normalize(&mut self) {
+        self.on_deck_switch.get_or_insert(self.on_show);
+    }
+
+    /// 切换工作区时是否弹通知。
+    pub fn deck_switch(&self) -> bool {
+        self.on_deck_switch.unwrap_or(self.on_show)
     }
 }
 

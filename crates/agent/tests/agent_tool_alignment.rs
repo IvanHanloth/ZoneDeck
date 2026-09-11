@@ -1,5 +1,7 @@
 //! 端到端：窗口恢复工具经 IPC 隐藏 / 释放窗口，核心记录与恢复文件同步更新。
 
+mod support;
+
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -59,9 +61,7 @@ fn adopt_and_release_keep_core_records_and_recovery_file_in_sync() {
 
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    zonedeck_common::Config::default()
-        .save(&config_path)
-        .unwrap();
+    support::quiet_config().save(&config_path).unwrap();
     let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);
 
     let pipe = r"\\.\pipe\zonedeck_test_tool_alignment";

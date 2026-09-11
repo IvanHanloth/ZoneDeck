@@ -225,12 +225,19 @@ impl AgentState {
     }
 }
 
-/// 切换工作区时的收尾隐藏只收规则命中的窗口。
+/// 切换工作区时的收尾隐藏只收规则命中的窗口。新增触发源须在这里表态。
 fn target_mode(trigger: Trigger) -> TargetMode {
-    if trigger == Trigger::DeckSwitch {
-        TargetMode::RulesOnly
-    } else {
-        TargetMode::Trigger
+    match trigger {
+        Trigger::DeckSwitch => TargetMode::RulesOnly,
+        Trigger::Hotkey
+        | Trigger::MouseButton
+        | Trigger::Corner
+        | Trigger::Idle
+        | Trigger::TrayClick
+        | Trigger::TrayMenu
+        | Trigger::FloatWindow
+        | Trigger::Ipc
+        | Trigger::Quit => TargetMode::Trigger,
     }
 }
 
@@ -250,6 +257,7 @@ mod tests {
             Trigger::TrayMenu,
             Trigger::FloatWindow,
             Trigger::Ipc,
+            Trigger::Quit,
         ] {
             assert_eq!(target_mode(trigger), TargetMode::Trigger, "{trigger}");
         }

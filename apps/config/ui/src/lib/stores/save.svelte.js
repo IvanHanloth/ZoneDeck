@@ -1,4 +1,5 @@
-// 自动保存：改动即存（带 debounce），关窗前由 flushSave 兜底。
+// 界面配置副本与磁盘的往来：改动即存（带 debounce，关窗前由 flushSave 兜底）；
+// 核心自行写过配置时整份重读，保存前发现会盖掉核心的写入就改为重读并提示。
 //
 // 写盘前顺带做一次「正则是否过宽」的检查 —— 判定在后端，这里只决定
 // 提不提醒、标不标红，不拦保存。
@@ -7,11 +8,11 @@ import {invoke} from "../ipc/index.js";
 import {t} from "./i18n.svelte.js";
 import {sanitizeConfig} from "../ui/sanitize.js";
 import {createAutosave} from "../domain/autosave.js";
+import {needsReload, saveWouldOverwrite} from "../domain/coreSync.js";
 import {createBreadthGuard} from "../domain/regexcheck.js";
 import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
-
-// 自动保存：改动即存，带 debounce；关窗前由 flushSave 兜底。
+import {toast} from "./toast.svelte.js";
 
 /** 正则过宽检查器；判定在后端。 */
 const breadthGuard = createBreadthGuard((patterns) =>
@@ -57,13 +58,31 @@ async function warnOnBroadRegex(config) {
 /** 上一次落盘的配置，用来算出这次改了哪些功能项。 */
 let trackedConfig = null;
 
+/** 界面副本对应的核心配置版本（`config_rev`）；null 表示尚未与核心对齐。 */
+let syncedRev = null;
+
+/** 换上从磁盘读回的配置并记下它对应的核心配置版本；内容没变时不替换副本。 */
+function adoptLoaded(config, rev) {
+  syncedRev = rev;
+  trackedConfig = sanitizeConfig(structuredClone(config));
+  if (JSON.stringify(config) !== JSON.stringify($state.snapshot(app.config))) app.config = config;
+}
+
 const autosave = createAutosave(async () => {
   if (!app.config) return true;
+  const status = await invoke("core_status").catch(() => null);
+  if (saveWouldOverwrite(status, syncedRev)) {
+    const loaded = await invoke("load_config").catch(() => null);
+    if (loaded?.config) adoptLoaded(loaded.config, status.config_rev);
+    toast(t("state.coreChangedConfig"), true);
+    return false;
+  }
   const config = sanitizeConfig($state.snapshot(app.config));
   await warnOnBroadRegex(config);
   app.saving = true;
   try {
     await invoke("save_config", { config });
+    if (status?.running) syncedRev = status.config_rev;
     trackedConfig = analytics.trackConfigChanges(trackedConfig, config);
     return true;
   } catch (err) {
@@ -73,6 +92,21 @@ const autosave = createAutosave(async () => {
     app.saving = false;
   }
 });
+
+/**
+ * 核心侧写过配置（切换工作区、托盘开关、收录窗口）时整份重读；有未保存的改动时以界面为准，
+ * 由保存前的检查兜底。返回重读后启用工作区是否换了。
+ */
+export async function syncConfigFromCore(status) {
+  // 核心离线期间可能换了实例，重新上线后先对齐一次。
+  if (status?.running === false) syncedRev = null;
+  if (!needsReload(status, app.config, autosave.dirty, syncedRev)) return false;
+  const before = app.config.active_deck;
+  const loaded = await invoke("load_config").catch(() => null);
+  if (!loaded?.config || autosave.dirty) return false;
+  adoptLoaded(loaded.config, status.config_rev);
+  return loaded.config.active_deck !== before;
+}
 
 /** 安排一次自动保存；连续改动只在停顿后写一次盘。 */
 export function scheduleSave(delayMs) {
@@ -92,9 +126,4 @@ export function hasUnsavedChanges() {
 /** 埋点的比较基线：启动时读到的配置不算「刚改过」。 */
 export function resetTrackingBaseline(config) {
     trackedConfig = config;
-}
-
-/** 供状态轮询判断「用户还有没有没存的改动」。 */
-export function isDirty() {
-    return autosave.dirty;
 }

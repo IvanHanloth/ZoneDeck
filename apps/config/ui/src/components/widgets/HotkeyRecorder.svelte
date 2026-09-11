@@ -6,11 +6,18 @@
   import IconBan from "~icons/lucide/ban";
   import IconKeyboard from "~icons/lucide/keyboard";
   import { isBareEscape, startCapture } from "../../lib/domain/capture.js";
-  import { isModifierOnly, joinCombo, requiresHook } from "../../lib/domain/hotkey.js";
+  import {
+    collectHotkeys,
+    findDuplicate,
+    isModifierOnly,
+    joinCombo,
+    requiresHook,
+  } from "../../lib/domain/hotkey.js";
   import { initRecorder, stepRecorder } from "../../lib/domain/recorder.js";
   import { invoke } from "../../lib/ipc/index.js";
   import { keyLabel } from "../../lib/stores/keylabels.svelte.js";
   import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
+  import { app } from "../../lib/stores/app.svelte.js";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import SettingsCard from "../fluent/SettingsCard.svelte";
   import SettingsExpander from "../fluent/SettingsExpander.svelte";
@@ -19,17 +26,15 @@
   let {
     icon = null,
     label,
-      /** 行内说明，显示在标题下方；留空则只有标题。 */
-      description = "",
+    /** 行内说明，显示在标题下方；留空则只有标题。 */
+    description = "",
     value = $bindable(""),
     hook = $bindable(false),
     intercept = $bindable(false),
-      /**
-       * 是否带「低级键盘钩子」「不传递」两个开关。
-       * 工作区直达键不带：多主键组合 `RegisterHotKey` 表达不了，核心会自动把它们
-       * 送进钩子，两个开关摆在那儿只会是摆设。
-       */
-      switches = true,
+    /** 是否带「低级键盘钩子」「不传递」两个开关；工作区直达热键不带，核心按需自动走钩子。 */
+    switches = true,
+    /** 这条热键的归属，查重时排除自身：「热键」页为 `hotkey:<字段前缀>`，直达热键为 `deck:<工作区 id>`。 */
+    owner = "",
   } = $props();
 
   // 独立理由，避免多个录制器互相撤销停用。
@@ -59,6 +64,10 @@
   // 只有走系统注册的组合才谈得上被占用；走钩子的不受影响，不必探。
   const probe = $derived(
     probeReady && rec.draft && !hook && !requiresHook(rec.draft) ? rec.draft : "",
+  );
+  // 与 ZoneDeck 自己的另一条热键组合相同，保存了也不会生效。
+  const duplicate = $derived(
+    rec.draft ? findDuplicate(rec.draft, collectHotkeys(app.config, t), owner) : null,
   );
 
   // 草稿一落定就试注册一次，把冲突当场告诉用户，而不是等保存后热键悄悄失灵。
@@ -130,7 +139,7 @@
       {#each keys as k, i (i)}<kbd class="key" title={k}>{keyLabel(k)}</kbd>{/each}
     </span>
     {:else}
-        <span class="none">{t("recorder.disabled")}</span>
+        <span class="none">{t("recorder.notSet")}</span>
     {/if}
     <button
             class="btn icon"
@@ -188,7 +197,9 @@
   {#if willEnableHook}
     <p class="note">{t("recorder.hookAutoEnabled")}</p>
   {/if}
-  {#if taken}
+  {#if duplicate}
+    <p class="note warn">{t("recorder.duplicate", { name: duplicate.name })}</p>
+  {:else if taken}
     <p class="note warn">{t("recorder.hotkeyTaken")}</p>
   {/if}
   {#if degraded}
@@ -196,7 +207,9 @@
   {/if}
 
   {#snippet footer()}
-    <button class="btn primary" type="button" onclick={save}>{t("common.save")}</button>
+    <button class="btn primary" type="button" onclick={save} disabled={!!duplicate}>
+      {t("common.save")}
+    </button>
     <button class="btn" type="button" onclick={() => (rec.draft = "")} disabled={!rec.draft}>
       {t("common.clear")}
     </button>
@@ -234,7 +247,7 @@
     border-radius: var(--r-card);
   }
   .none {
-    color: var(--text-3);
+    color: var(--text-2);
     font-size: 13px;
   }
 
@@ -264,7 +277,7 @@
     color: var(--text-2);
     text-align: center;
   }
-  /* 组合被占用是「保存了也不生效」，比其余提示更该被看见 */
+  /* 被占用或重复都是「保存了也不生效」，比其余提示更醒目 */
   .note.warn {
     color: var(--warn);
   }

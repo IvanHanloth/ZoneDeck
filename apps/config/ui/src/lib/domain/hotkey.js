@@ -1,12 +1,28 @@
-// 热键录制：把键盘事件转换为核心可解析的热键字符串。
+// 热键：把键盘事件转换为核心可解析的热键字符串，以及应用内查重。
+
+import {deckName} from "./decks.js";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 
 /** 热键字符串里的修饰键片段。 */
 export const MODIFIER_NAMES = new Set(["Ctrl", "Alt", "Shift", "Win"]);
 
+const MODIFIER_TOKENS = new Set([...MODIFIER_NAMES].map((m) => m.toUpperCase()));
+
 /** 一条热键最多带几个主键；与核心的 hotkey::MAX_KEYS 对齐。 */
 export const MAX_KEYS = 4;
+
+/** 「热键」页的 8 条热键：配置字段前缀与显示名的文案键，顺序同页面。 */
+export const GLOBAL_HOTKEYS = [
+  { field: "hide", labelKey: "hotkeys.hideShow" },
+  { field: "hide_only", labelKey: "hotkeys.hideOnly" },
+  { field: "show_only", labelKey: "hotkeys.showOnly" },
+  { field: "hide_foreground", labelKey: "hotkeys.hideForeground" },
+  { field: "deck_cycle", labelKey: "hotkeys.deckCycle" },
+  { field: "capture_windows", labelKey: "hotkeys.captureWindows" },
+  { field: "capture_deck", labelKey: "hotkeys.captureDeck" },
+  { field: "close", labelKey: "hotkeys.closeApp" },
+];
 
 const KEY_MAP = {
   Escape: "Esc",
@@ -111,4 +127,47 @@ export function modifiersFromEvent(event) {
   if (event.shiftKey) parts.push("Shift");
   if (event.metaKey) parts.push("Win");
   return parts.join("+");
+}
+
+/** 「热键」页录制器的 `owner`；工作区直达热键的写作 `deck:<工作区 id>`。 */
+export function hotkeyOwner(field) {
+  return `hotkey:${field}`;
+}
+
+/**
+ * 同时生效的全部热键：「热键」页 8 条与各工作区的直达热键，未设置的也在内。
+ * 每条为 `{owner, combo, name}`，`owner` 的写法见 {@link hotkeyOwner}。
+ */
+export function collectHotkeys(config, t) {
+  const hotkey = config?.hotkey ?? {};
+  return [
+    ...GLOBAL_HOTKEYS.map(({ field, labelKey }) => ({
+      owner: hotkeyOwner(field),
+      combo: hotkey[`${field}_hotkey`] ?? "",
+      name: t(labelKey),
+    })),
+    ...(config?.decks ?? []).map((deck) => ({
+      owner: `deck:${deck.id}`,
+      combo: deck.hotkey ?? "",
+      name: deckName(deck, t),
+    })),
+  ];
+}
+
+/** 组合的比较键：统一大写，修饰键与主键各自排序。 */
+function comboKey(combo) {
+  const parts = (combo || "")
+    .split("+")
+    .map((p) => p.trim().toUpperCase())
+    .filter(Boolean);
+  const modifiers = [...new Set(parts.filter((p) => MODIFIER_TOKENS.has(p)))].sort();
+  const keys = [...new Set(parts.filter((p) => !MODIFIER_TOKENS.has(p)))].sort();
+  return [...modifiers, ...keys].join("+");
+}
+
+/** 与 `combo` 重复的那条热键，排除 `owner` 自身；比较时不计大小写与修饰键顺序。没有时返回 null。 */
+export function findDuplicate(combo, entries, owner) {
+  const key = comboKey(combo);
+  if (!key) return null;
+  return entries.find((e) => e.owner !== owner && comboKey(e.combo) === key) ?? null;
 }

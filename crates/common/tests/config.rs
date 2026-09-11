@@ -866,7 +866,7 @@ fn invalid_or_duplicate_deck_ids_are_repaired() {
 
 #[test]
 fn old_config_migrates_its_settings_into_the_global_scope() {
-    // 用户手上那套设置成为全局配置；默认工作区一项都不覆盖，它就是全局本身。
+    // 旧配置的设置成为全局配置，默认工作区不带覆盖项。
     let c = Config::from_json(sample_json()).unwrap();
     assert_eq!(c.global_scope, DeckScope::capture(&c.setting));
     assert!(
@@ -1316,6 +1316,41 @@ fn a_newer_schema_note_wins_over_the_migration_note() {
     let json = pre_migration_json().replace("v3.3.0.0", "v9.9.9.9");
     let (_, note) = load_reporting_json(&json);
     assert!(matches!(note, Some(LoadNote::NewerSchema(_))), "{note:?}");
+}
+
+/// 旧配置没有 `on_deck_switch`：切换通知跟随原来的 `on_show`。
+#[test]
+fn deck_switch_notification_inherits_on_show_when_missing() {
+    for on_show in [true, false] {
+        let c = Config::from_json(&format!(r#"{{"notifications": {{"on_show": {on_show}}}}}"#))
+            .unwrap();
+        assert_eq!(c.notifications.on_deck_switch, Some(on_show));
+        assert_eq!(c.notifications.deck_switch(), on_show);
+    }
+}
+
+#[test]
+fn deck_switch_notification_is_independent_of_on_show_once_set() {
+    let c = Config::from_json(r#"{"notifications": {"on_show": false, "on_deck_switch": true}}"#)
+        .unwrap();
+    assert!(!c.notifications.on_show);
+    assert!(c.notifications.deck_switch());
+}
+
+/// 补上的值随保存写出；之后再改 `on_show` 不再牵动它。
+#[test]
+fn deck_switch_notification_normalizes_idempotently() {
+    let mut c = Config::from_json(r#"{"notifications": {"on_show": true}}"#).unwrap();
+    let first = c.clone();
+    c.normalize();
+    assert_eq!(c, first);
+
+    let mut value: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    assert_eq!(value["notifications"]["on_deck_switch"], true);
+    value["notifications"]["on_show"] = false.into();
+    let reloaded = Config::from_value(value).unwrap();
+    assert!(reloaded.notifications.deck_switch());
+    assert_eq!(Notifications::default().on_deck_switch, Some(false));
 }
 
 /// 已是新格式的配置里残留的移出字段只会被忽略，不产生迁移说明。

@@ -1,5 +1,7 @@
 //! 端到端：被隐藏的窗口自行销毁后，窗口事件追踪应实时移除记录并更新恢复文件。
 
+mod support;
+
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -54,9 +56,7 @@ fn destroying_a_hidden_window_clears_the_record_in_real_time() {
 
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
-    zonedeck_common::Config::default()
-        .save(&config_path)
-        .unwrap();
+    support::quiet_config().save(&config_path).unwrap();
     let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);
 
     let pipe = r"\\.\pipe\zonedeck_test_window_tracking";

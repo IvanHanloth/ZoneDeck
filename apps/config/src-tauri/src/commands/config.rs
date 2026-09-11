@@ -21,12 +21,21 @@ pub(crate) struct LoadedConfig {
 #[tauri::command]
 pub fn load_config() -> Result<LoadedConfig, String> {
     use zonedeck_common::LoadNote;
-    let (config, note) = Config::load_reporting(&config_path()).map_err(|e| e.to_string())?;
+    let path = config_path();
+    let (config, note) = Config::load_reporting(&path).map_err(|e| e.to_string())?;
     i18n::set_from_pref(&config.setting.language);
     // 采集的开闸状态不落盘，每次读配置都要重新对齐一次。
     analytics::apply_consent(config.verhub.analytics);
     let (fallback, schema_note) = match note {
-        None | Some(LoadNote::ScopeMigrated(_)) => (None, None),
+        None => (None, None),
+        // 迁移说明记进与核心共用的日志。
+        Some(LoadNote::ScopeMigrated(s)) => {
+            zonedeck_platform::logging::warn(&format!(
+                "配置程序读入配置: {} — {s}",
+                path.display()
+            ));
+            (None, None)
+        }
         Some(LoadNote::Corrupt(s)) => (Some(s), None),
         Some(LoadNote::NewerSchema(s)) => (None, Some(s)),
     };

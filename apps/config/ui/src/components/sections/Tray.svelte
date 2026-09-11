@@ -17,6 +17,7 @@
   import IconPower from "~icons/lucide/power";
   import IconEyeOff from "~icons/lucide/eye-off";
   import IconEye from "~icons/lucide/eye";
+  import IconLayers from "~icons/lucide/layers";
   import IconTriangleAlert from "~icons/lucide/triangle-alert";
   import {app} from "../../lib/stores/app.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
@@ -67,6 +68,12 @@
     { key: "on_autostart", labelKey: "notify.onAutostart", descKey: "notify.onAutostartDesc", icon: IconPower },
     { key: "on_hide", labelKey: "notify.onHide", descKey: "notify.onHideDesc", icon: IconEyeOff },
     { key: "on_show", labelKey: "notify.onShow", descKey: "notify.onShowDesc", icon: IconEye },
+    {
+      key: "on_deck_switch",
+      labelKey: "notify.onDeckSwitch",
+      descKey: "notify.onDeckSwitchDesc",
+      icon: IconLayers,
+    },
     {
       key: "on_recovery_mismatch",
       labelKey: "notify.onRecoveryMismatch",

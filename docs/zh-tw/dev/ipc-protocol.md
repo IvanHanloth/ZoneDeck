@@ -41,10 +41,14 @@ title: IPC 協定
 | `Ok` | `{"type":"ok"}` | 命令成功、無額外資料 |
 | `State` | `{"type":"state","hidden":true}` | 目前隱藏狀態 |
 | `Elevated` | `{"type":"elevated","elevated":true}` | 是否為系統管理員 |
-| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..}` | 彙整狀態 |
+| `Status` | `{"type":"status","hidden":..,"elevated":..,"monitoring":..,"auto_hide_enabled":..,"active_deck":"..","config_rev":..}` | 彙整狀態 |
 | `Error` | `{"type":"error","message":".."}` | 錯誤訊息 |
 
 `Status.monitoring`：核心是否正在監聽快速鍵與滑鼠（被 `SetHotkeys` 停用時為 `false`）。
+
+`Status.auto_hide_enabled`：啟用中工作區的自動隱藏目前是否開著。`Status.active_deck`：核心目前啟用的工作區 id。
+
+`Status.config_rev`：核心自行寫入設定的次數，寫入時機包括切換工作區、在通知區域選單切換自動隱藏、收錄目前視窗、從目前視窗新增工作區。核心啟動時為 0，舊版核心未回報時視為 0。設定介面記下手上那份設定對應的值：發現它變了且沒有未儲存的變更，就整份重新讀取設定；有未儲存的變更時，儲存前先比對，已變化就放棄這次寫入，重新讀取設定並提示使用者重做。
 
 ::: info 錯誤訊息隨介面語言變化
 `Error.message` 的文案取自核心的文案 catalog，隨 `setting.language` 變化。它是顯示給使用者的文字，**不要**當作穩定識別碼去做條件判斷。
@@ -67,7 +71,7 @@ title: IPC 協定
 
 ```
 設定介面儲存設定 ──▶ reload_config ──▶ 核心熱重新載入 ──▶ ok
-狀態輪詢（每 2s） ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring}
+狀態輪詢（每 2s） ──▶ get_status(fast) ──▶ status{hidden,elevated,monitoring,config_rev,..}
 進入快速鍵設定區 ──▶ set_hotkeys{false} + 定時心跳 ──▶ 核心暫停監控
 離開／失去焦點 ──▶ set_hotkeys{true} ──▶ 核心復原監控
 ```

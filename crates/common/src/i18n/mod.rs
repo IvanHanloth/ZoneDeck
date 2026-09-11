@@ -204,7 +204,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 63] = [
+    const ALL_MSGS: [Msg; 65] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -239,6 +239,8 @@ mod tests {
         Msg::LegacyCoreRunningBody,
         Msg::HotkeyConflictTitle,
         Msg::HotkeyConflictBody,
+        Msg::HotkeyDuplicateTitle,
+        Msg::HotkeyDuplicateBody,
         Msg::HotkeyNameHideShow,
         Msg::HotkeyNameCloseApp,
         Msg::HotkeyNameHideOnly,
