@@ -4,12 +4,15 @@
   import IconSearch from "~icons/lucide/search";
   import IconX from "~icons/lucide/x";
   import Flyout from "../fluent/Flyout.svelte";
-  import { navItem } from "../../lib/ui/nav.js";
+  import { levelOf, navItem } from "../../lib/ui/nav.js";
   import { routeHit, routeLabel, search } from "../../lib/domain/search.js";
   import {app, goTab} from "../../lib/stores/app.svelte.js";
-  import {deckName} from "../../lib/stores/decks.svelte.js";
-  import {editingDeck} from "../../lib/stores/editing.svelte.js";
+  import {activeDeckId, deckById, deckName} from "../../lib/stores/decks.svelte.js";
+  import {editingDeck, setEditingDeck} from "../../lib/stores/editing.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
+
+  /** 按 Esc 收起搜索后调用。 */
+  let { onescape } = $props();
 
   let query = $state("");
   let anchor = $state(null);
@@ -19,8 +22,10 @@
   let open = $state(false);
 
   const hits = $derived(search(query));
-  /** 落到工作区层的结果以它为前缀。 */
-  const editingName = $derived(deckName(editingDeck()));
+  /** 结果落到工作区层时的目标：根层为启用的工作区，工作区层为正在编辑的那个。 */
+  const targetName = $derived(
+    deckName(app.level === "root" ? deckById(activeDeckId()) : editingDeck()),
+  );
 
   // 有输入就展开（没结果也开着，好把「无匹配」说出来），清空则收起。
   // 换关键字后高亮回到第一条。
@@ -69,6 +74,7 @@
     input?.blur();
     const {tab, section} = routeHit(hit, app.level);
     const switched = app.tab !== tab || (!!section && section !== app.globalSection);
+    if (app.level === "root" && levelOf(tab) === "deck") setEditingDeck(activeDeckId());
     goTab(tab, {section});
     if (hit.kind === "page") return;
 
@@ -97,6 +103,7 @@
     if (e.key === "Escape") {
       query = "";
       input?.blur();
+      onescape?.();
       return;
     }
     if (!open || !hits.length) return;
@@ -157,7 +164,7 @@
   {#if hits.length}
     {#each hits as hit, i (hit.labelKey)}
       {@const Icon = navItem(hit.tab).icon}
-      {@const page = routeLabel(routeHit(hit, app.level), editingName)}
+      {@const route = routeLabel(routeHit(hit, app.level), targetName)}
       <button
         class="res"
         class:active={i === active}
@@ -173,7 +180,12 @@
           <span class="res-label">{hit.label}</span>
           {#if hit.desc}<span class="res-desc">{hit.desc}</span>{/if}
         </span>
-        {#if page !== hit.label}<span class="res-page">{page}</span>{/if}
+        {#if route.prefix || route.page !== hit.label}
+          <span class="res-page">
+            {#if route.prefix}<span>{route.prefix} ›</span>{/if}
+            <span>{route.page}</span>
+          </span>
+        {/if}
       </button>
     {/each}
   {:else}
@@ -278,7 +290,7 @@
   }
   .res-label,
   .res-desc,
-  .res-page {
+  .res-page > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -288,11 +300,19 @@
     line-height: 16px;
     color: var(--text-2);
   }
+  /* 层级前缀在上、页名在下，列宽取两行中较长的一行 */
   .res-page {
     flex: none;
-    max-width: 40%;
+    max-width: 45%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
+  }
+  .res-page > span {
+    max-width: 100%;
   }
 
   .empty {

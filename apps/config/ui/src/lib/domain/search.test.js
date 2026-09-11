@@ -30,6 +30,7 @@ describe("INDEX", () => {
             "hotkeys.deckCycle",
             "hotkeys.captureWindows",
             "hotkeys.captureDeck",
+            "hotkeys.closeApp",
         ]) {
             expect(tabOfKey(key), key).toBe("globalHotkeys");
         }
@@ -103,19 +104,21 @@ describe("routeHit", () => {
 });
 
 describe("routeLabel", () => {
-    it("全局配置的分段写成「全局配置 › 分段名」", () => {
-        expect(routeLabel({tab: "globalScope", section: "hide"}, "摸鱼专用")).toBe("全局配置 › 隐藏设置");
-        expect(routeLabel({tab: "globalScope", section: "hotkeys"}, "摸鱼专用")).toBe("全局配置 › 鼠标与空闲");
+    it("全局配置的分段以「全局配置」为前缀", () => {
+        expect(routeLabel({tab: "globalScope", section: "hide"}, "摸鱼专用"))
+            .toEqual({prefix: "全局配置", page: "隐藏设置"});
+        expect(routeLabel({tab: "globalScope", section: "hotkeys"}, "摸鱼专用"))
+            .toEqual({prefix: "全局配置", page: "鼠标与空闲"});
     });
 
-    it("工作区层的页写成「工作区名 › 页名」", () => {
-        expect(routeLabel({tab: "hide"}, "摸鱼专用")).toBe("摸鱼专用 › 隐藏设置");
-        expect(routeLabel({tab: "binding"}, "摸鱼专用")).toBe("摸鱼专用 › 窗口绑定");
+    it("工作区层的页以工作区名为前缀", () => {
+        expect(routeLabel({tab: "hide"}, "摸鱼专用")).toEqual({prefix: "摸鱼专用", page: "隐藏设置"});
+        expect(routeLabel({tab: "binding"}, "摸鱼专用")).toEqual({prefix: "摸鱼专用", page: "窗口绑定"});
     });
 
-    it("根层的页只写页名", () => {
-        expect(routeLabel({tab: "whitelist"}, "摸鱼专用")).toBe("白名单");
-        expect(routeLabel({tab: "globalScope"}, "摸鱼专用")).toBe("全局配置");
+    it("根层的页没有前缀", () => {
+        expect(routeLabel({tab: "whitelist"}, "摸鱼专用")).toEqual({prefix: "", page: "白名单"});
+        expect(routeLabel({tab: "globalScope"}, "摸鱼专用")).toEqual({prefix: "", page: "全局配置"});
     });
 });
 

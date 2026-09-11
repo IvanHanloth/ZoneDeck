@@ -42,6 +42,7 @@ const KEY_TAB = {
     "hotkeys.deckCycle": "globalHotkeys",
     "hotkeys.captureWindows": "globalHotkeys",
     "hotkeys.captureDeck": "globalHotkeys",
+    "hotkeys.closeApp": "globalHotkeys",
     "home.deckHotkey": "deckHome",
 };
 
@@ -110,11 +111,10 @@ export function routeHit(hit, level) {
     return {tab: hit.tab};
 }
 
-/** 落点的页名，带上层级：「全局配置 › 分段名」「工作区名 › 页名」。 */
+/** 落点的层级前缀与页名：前缀为「全局配置」或工作区名，根层的页没有前缀。 */
 export function routeLabel({tab, section}, deckName) {
-    if (section) return `${t("tab.globalScope")} › ${t(`tab.${section}`)}`;
-    const page = t(`tab.${tab}`);
-    return levelOf(tab) === "deck" ? `${deckName} › ${page}` : page;
+    if (section) return {prefix: t("tab.globalScope"), page: t(`tab.${section}`)};
+    return {prefix: levelOf(tab) === "deck" ? deckName : "", page: t(`tab.${tab}`)};
 }
 
 // 打分：命中标题优于命中说明，从头匹配优于中间匹配。

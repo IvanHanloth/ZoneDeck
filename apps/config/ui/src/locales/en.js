@@ -22,6 +22,7 @@ export default {
 
     "deck.notActive": "Not active",
     "deck.activate": "Activate",
+    "deck.pickerAria": "Workspace to configure",
     "deckHome.rename": "Rename",
     "deckHome.renameAria": "Workspace name",
     "deckHome.counts": "{w} window(s) / {p} process(es) bound",
@@ -482,20 +483,6 @@ export default {
   "options.privilegeUser": "Standard user",
   "options.restartAsAdmin": "Restart as administrator",
   "options.startAsAdmin": "Start as administrator",
-  "options.hidingCard": "When hiding",
-  "options.hideIcon": "Also hide the tray icon",
-  "options.hideIconDesc":
-    "Hide ZoneDeck's own tray icon along with the windows for more discretion; other programs' tray icons are not affected. Press the hotkey again to restore it.",
-  "options.needTrayFirst": "Enable “Show the tray icon” first",
-  "options.hideConfig": "Also hide the settings window",
-  "options.hideConfigDesc":
-    "When hiding is triggered, hide the settings window too if it is open, and bring it back with everything else; if it is not open, nothing happens.",
-  "options.helpOtherIcons": "Want to hide other apps' tray icons?",
-  "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/en/guide/hiding#also-hide-zonedeck-s-tray-icon",
-  "options.taskbarSettings": "Windows taskbar settings",
-
-
   "options.hidingCard": "When hiding",
   "options.hideIcon": "Also hide the tray icon",
   "options.hideIconDesc":

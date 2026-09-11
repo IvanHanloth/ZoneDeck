@@ -23,6 +23,7 @@ export default {
 
     "deck.notActive": "未启用",
     "deck.activate": "启用",
+    "deck.pickerAria": "要配置的工作区",
     "deckHome.rename": "重命名",
     "deckHome.renameAria": "工作区名称",
     "deckHome.counts": "已绑定 {w} 个窗口 / {p} 个进程",
@@ -465,21 +466,6 @@ export default {
   "options.privilegeUser": "普通用户",
   "options.restartAsAdmin": "以管理员身份重启",
   "options.startAsAdmin": "以管理员身份启动",
-  "options.hidingCard": "隐藏时",
-  "options.hideIcon": "同时隐藏托盘图标",
-  "options.hideIconDesc":
-    "隐藏窗口时连 ZoneDeck 自身的托盘图标一起藏起，更隐蔽；不影响其他程序的托盘图标。再次触发热键可恢复。",
-  "options.needTrayFirst": "需先开启「显示托盘图标」",
-  "options.hideConfig": "同时隐藏配置窗口",
-  "options.hideConfigDesc":
-    "触发隐藏时，配置窗口正开着就把它一起藏起来，恢复时一并显示；没开着则不去动它。",
-  "options.helpOtherIcons": "想要隐藏其他应用的托盘图标？",
-  // 文档站按语言分目录，锚点也随标题译文变化，故逐语言写全
-  "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/guide/hiding#%E5%90%8C%E6%97%B6%E9%9A%90%E8%97%8F-zonedeck-%E6%89%98%E7%9B%98%E5%9B%BE%E6%A0%87",
-  "options.taskbarSettings": "Windows 任务栏设置",
-
-
   "options.hidingCard": "隐藏时",
   "options.hideIcon": "同时隐藏托盘图标",
   "options.hideIconDesc":

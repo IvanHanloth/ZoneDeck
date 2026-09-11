@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import zhCN from "../../locales/zh-CN.js";
 import en from "../../locales/en.js";
@@ -93,6 +95,21 @@ describe("catalog 对齐", () => {
 
   it("每种可选语言都有自称", () => {
     expect(Object.keys(LANG_NAMES).sort()).toEqual(LANGS.slice().sort());
+  });
+
+  // 重复键在导入后已被后者覆盖，只能扫源码文本。
+  it.each([
+    ["zh-CN", zhCN],
+    ["en", en],
+    ["zh-TW", zhTW],
+  ])("%s 源文件没有重复键", (name, catalog) => {
+    const src = readFileSync(
+      fileURLToPath(new URL(`../../locales/${name}.js`, import.meta.url)),
+      "utf8",
+    );
+    const keys = [...src.matchAll(/^ *"([^"]+)":/gm)].map((m) => m[1]);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+    expect(keys).toHaveLength(Object.keys(catalog).length);
   });
 });
 

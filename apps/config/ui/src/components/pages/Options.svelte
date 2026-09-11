@@ -22,8 +22,7 @@
 import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte.js";
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
-  import {toast} from "../../lib/stores/toast.svelte.js";
-  import { openExternal } from "../../lib/services/verhub.js";
+  import { openExternalOrToast } from "../../lib/services/verhub.js";
   import { LANGS, LANG_AUTO, LANG_NAMES, t } from "../../lib/stores/i18n.svelte.js";
 
   let elevating = $state(false);
@@ -81,19 +80,10 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   // 「以管理员身份自启」需先开启开机自启。
   const autostartOff = $derived(!app.autostart);
 
-  // 没有托盘图标就无所谓「一起隐藏」。
   const trayOff = $derived(!s.tray_enabled);
 
   // 系统设置的「任务栏」页，其他程序的托盘图标在那里逐个开关。
   const TASKBAR_SETTINGS_URI = "ms-settings:taskbar";
-
-  async function openLink(url) {
-    try {
-      await openExternal(url);
-    } catch (err) {
-      toast(t("options.openLinkFailed", { err }), true);
-    }
-  }
 
   /** 检查器运行期间按钮置灰，避免叠开第二个覆盖层。 */
   let inspecting = $state(false);
@@ -196,11 +186,11 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
     {#snippet control()}<ToggleSwitch bind:checked={s.hide_config_after_hide} />{/snippet}
   </SettingsCard>
   <div class="links">
-    <button class="link" type="button" onclick={() => openLink(t("options.helpOtherIconsUrl"))}>
+    <button class="link" type="button" onclick={() => openExternalOrToast(t("options.helpOtherIconsUrl"))}>
       <IconCircleHelp width="16" height="16" />
       <span class="label">{t("options.helpOtherIcons")}</span>
     </button>
-    <button class="link" type="button" onclick={() => openLink(TASKBAR_SETTINGS_URI)}>
+    <button class="link" type="button" onclick={() => openExternalOrToast(TASKBAR_SETTINGS_URI)}>
       <IconPanelBottom width="16" height="16" />
       <span class="label">{t("options.taskbarSettings")}</span>
     </button>

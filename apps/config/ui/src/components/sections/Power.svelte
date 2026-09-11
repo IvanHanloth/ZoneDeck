@@ -12,15 +12,12 @@
   import IconMemoryStick from "~icons/lucide/memory-stick";
   import IconDownload from "~icons/lucide/download";
   import {app} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
 import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.js";
-  import { openExternal } from "../../lib/services/verhub.js";
+  import { openExternalOrToast } from "../../lib/services/verhub.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   // 全局配置页传入 global_scope，工作区页传入摊开的生效配置。
-  let {setting = null} = $props();
-
-  const s = $derived(setting ?? app.config.setting);
+  let {setting: s} = $props();
 
   const SCOPES = [
     { value: "self", label: "power.scopeSelf" },
@@ -32,14 +29,6 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
   );
 
   const PSTOOLS_URL = "https://download.sysinternals.com/files/PSTools.zip";
-
-  async function openLink(url) {
-    try {
-      await openExternal(url);
-    } catch (err) {
-      toast(t("options.openLinkFailed", { err }), true);
-    }
-  }
 
   // 未开启「隐藏窗口时冻结进程」时，冻结相关选项一律置灰。
   const freezeOff = $derived(!s.freeze_after_hide);
@@ -57,7 +46,6 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
   });
   const enhancedDisabled = $derived(enhancedBlocked.length > 0);
 
-  // 主开关一开就把子项摊开。
   // 展开态由 SettingsExpander 的 autoExpand 负责联动，这里只存状态。
   let expanded = $state(false);
   let scopeExpanded = $state(false);
@@ -169,7 +157,7 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
         </strong>
         <!-- 已就位就没什么可下载、可重测的了，只留一个「去看看」的入口 -->
         {#if !app.pssuspend}
-          <button class="btn" onclick={() => openLink(PSTOOLS_URL)} disabled={freezeOff}>
+          <button class="btn" onclick={() => openExternalOrToast(PSTOOLS_URL)} disabled={freezeOff}>
             <IconDownload width="14" height="14" />
             {t("power.downloadPstools")}
           </button>

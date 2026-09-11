@@ -1,16 +1,20 @@
-// 模态对话框的层栈与焦点工具。
+// 对话框与弹出层的层栈，以及对话框的焦点工具。
 
 const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
 
-/** 已打开的模态层，后打开的在末尾。 */
+/** 已打开的层（对话框与弹出层），后打开的在末尾。 */
 const layers = [];
 
-/** 登记一层模态：`top()` 判断它是否在最上层，`close()` 出栈（可重复调用）。 */
-export function openLayer() {
-  const layer = {};
+/**
+ * 登记一层：`top()` 判断它是否在最上层（Esc 只归最上层），`close()` 出栈（可重复调用）。
+ * 弹出层（`popup`，如下拉）也入栈；`topModal()` 不计弹出层，供对话框判断焦点循环。
+ */
+export function openLayer({ popup = false } = {}) {
+  const layer = { popup };
   layers.push(layer);
   return {
     top: () => layers.at(-1) === layer,
+    topModal: () => layers.findLast((l) => !l.popup) === layer,
     close() {
       const i = layers.indexOf(layer);
       if (i >= 0) layers.splice(i, 1);

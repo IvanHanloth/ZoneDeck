@@ -1,7 +1,8 @@
 // Verhub（版本 / 公告 / 反馈 / 日志）的前端封装；HTTP 在 Rust 侧完成。
 
 import { invoke } from "../ipc/index.js";
-import { lang } from "../stores/i18n.svelte.js";
+import { lang, t } from "../stores/i18n.svelte.js";
+import { toast } from "../stores/toast.svelte.js";
 
 // 服务端下发的文本按界面语言取译文；没有对应译文时服务端回落默认内容。
 
@@ -43,6 +44,15 @@ export function currentSessionLog() {
 /** 用系统浏览器打开外链。 */
 export function openExternal(url) {
   return invoke("open_external", { url });
+}
+
+/** 用系统浏览器打开外链，失败时弹出提示。 */
+export async function openExternalOrToast(url) {
+  try {
+    await openExternal(url);
+  } catch (err) {
+    toast(t("options.openLinkFailed", { err }), true);
+  }
 }
 
 /**

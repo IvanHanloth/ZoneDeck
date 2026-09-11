@@ -22,6 +22,7 @@ export default {
 
     "deck.notActive": "未啟用",
     "deck.activate": "啟用",
+    "deck.pickerAria": "要設定的工作區",
     "deckHome.rename": "重新命名",
     "deckHome.renameAria": "工作區名稱",
     "deckHome.counts": "已繫結 {w} 個視窗 / {p} 個處理程序",
@@ -464,20 +465,6 @@ export default {
   "options.privilegeUser": "一般使用者",
   "options.restartAsAdmin": "以系統管理員身分重新啟動",
   "options.startAsAdmin": "以系統管理員身分啟動",
-  "options.hidingCard": "隱藏時",
-  "options.hideIcon": "一併隱藏通知區域圖示",
-  "options.hideIconDesc":
-    "隱藏視窗時連 ZoneDeck 自身的通知區域圖示一起隱藏，更為隱密；不影響其他程式的通知區域圖示。再次觸發快速鍵即可復原。",
-  "options.needTrayFirst": "需先開啟「顯示通知區域圖示」",
-  "options.hideConfig": "一併隱藏設定視窗",
-  "options.hideConfigDesc":
-    "觸發隱藏時，設定視窗正開著就把它一起隱藏，復原時一併顯示；沒開著則不去動它。",
-  "options.helpOtherIcons": "想要隱藏其他應用程式的通知區域圖示？",
-  "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
-  "options.taskbarSettings": "Windows 工作列設定",
-
-
   "options.hidingCard": "隱藏時",
   "options.hideIcon": "一併隱藏通知區域圖示",
   "options.hideIconDesc":

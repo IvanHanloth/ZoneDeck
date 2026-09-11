@@ -42,14 +42,15 @@
       node.querySelector("[data-autofocus]") ?? focusables(node).find((el) => !head.contains(el));
     (first ?? node).focus();
 
-    // 叠加时只有最上层响应；框内控件已处理的 Esc（如收起下拉）不再关对话框。
+    // Esc 只归最上层（框内展开的下拉也算一层）；Tab 循环归最上层的对话框。
     function onKeydown(e) {
-      if (!layer.top() || e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape") {
-        if (!dismissible || e.repeat) return;
+        if (!layer.top() || !dismissible || e.repeat) return;
         e.preventDefault();
         close();
       } else if (e.key === "Tab") {
+        if (!layer.topModal()) return;
         const items = focusables(node);
         const target = items.length ? tabTarget(items, document.activeElement, e.shiftKey) : node;
         if (!target) return;

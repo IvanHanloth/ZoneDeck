@@ -75,7 +75,9 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     </div>
 
     {#snippet footer()}
-      <button class="btn ghost" onclick={() => (app.errorReport = null)}>{t("error.dontReport")}</button>
+      <button class="btn ghost" data-autofocus onclick={() => (app.errorReport = null)}>
+        {t("error.dontReport")}
+      </button>
       <button class="btn primary" onclick={send} disabled={sending || sent}>
         {sending ? t("error.reporting") : sent ? t("error.reported") : t("error.report")}
       </button>

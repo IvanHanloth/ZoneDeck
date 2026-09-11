@@ -21,6 +21,27 @@ describe("openLayer", () => {
     b.close();
     expect(b.top()).toBe(false);
   });
+
+  it("框内的下拉展开时 Esc 先归下拉，焦点循环仍归对话框", () => {
+    const dialog = openLayer();
+    const popup = openLayer({ popup: true });
+    expect(popup.top()).toBe(true);
+    expect(dialog.top()).toBe(false);
+    expect(dialog.topModal()).toBe(true);
+    popup.close();
+    expect(dialog.top()).toBe(true);
+    dialog.close();
+  });
+
+  it("先于对话框展开的下拉不在最上层", () => {
+    const popup = openLayer({ popup: true });
+    const dialog = openLayer();
+    expect(popup.top()).toBe(false);
+    expect(dialog.top()).toBe(true);
+    dialog.close();
+    expect(popup.top()).toBe(true);
+    popup.close();
+  });
 });
 
 describe("tabTarget", () => {

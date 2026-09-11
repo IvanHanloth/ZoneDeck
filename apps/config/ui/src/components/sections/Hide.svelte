@@ -8,14 +8,11 @@
   import IconPause from "~icons/lucide/pause";
   import IconPlay from "~icons/lucide/play";
   import IconMinimize from "~icons/lucide/minimize-2";
-  import {app} from "../../lib/stores/app.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   // 全局配置页传入 global_scope，工作区页传入摊开的生效配置。
-  let {setting = null} = $props();
+  let {setting: s} = $props();
 
-  const s = $derived(setting ?? app.config.setting);
-  // 没暂停过就没有可续播的。
   const pauseOff = $derived(!s.send_before_hide);
   // 展开态由 SettingsExpander 的 autoExpand 负责联动，这里只存状态。
   let pauseExpanded = $state(false);

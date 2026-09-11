@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { invoke } from "../ipc/index.js";
 import { setLangPref } from "../stores/i18n.svelte.js";
-import { downloadUrl, formatTime } from "./verhub.js";
+import { toastState } from "../stores/toast.svelte.js";
+import { downloadUrl, formatTime, openExternalOrToast } from "./verhub.js";
+
+vi.mock("../ipc/index.js", () => ({ invoke: vi.fn() }));
 
 describe("downloadUrl", () => {
   it("优先取 windows 平台的链接", () => {
@@ -75,5 +79,22 @@ describe("formatTime", () => {
     expect(formatTime(0)).toBe("");
     expect(formatTime(null)).toBe("");
     expect(formatTime(undefined)).toBe("");
+  });
+});
+
+describe("openExternalOrToast", () => {
+  it("打开成功时不提示", async () => {
+    toastState.visible = false;
+    invoke.mockResolvedValueOnce(null);
+    await openExternalOrToast("https://example.com");
+    expect(invoke).toHaveBeenCalledWith("open_external", { url: "https://example.com" });
+    expect(toastState.visible).toBe(false);
+  });
+
+  it("打不开时弹出错误提示", async () => {
+    invoke.mockRejectedValueOnce("没有默认浏览器");
+    await openExternalOrToast("https://example.com");
+    expect(toastState).toMatchObject({ visible: true, error: true });
+    expect(toastState.message).toContain("没有默认浏览器");
   });
 });

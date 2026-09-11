@@ -9,6 +9,7 @@
   /** 窄窗口下搜索框收成图标按钮，点开才展开。 */
   let searching = $state(false);
   let searchEl = $state(null);
+  let searchBtn = $state(null);
 
   async function openSearch() {
     searching = true;
@@ -21,6 +22,14 @@
     setTimeout(() => {
       if (!searchEl?.contains(document.activeElement)) searching = false;
     });
+  }
+
+  // 按 Esc 收起时焦点还给搜索按钮。
+  async function onSearchEscape() {
+    if (!searching) return;
+    searching = false;
+    await tick();
+    searchBtn?.focus();
   }
 </script>
 
@@ -37,10 +46,11 @@
   </div>
 
   <div class="search" bind:this={searchEl} onfocusout={onSearchFocusOut}>
-    <SearchBox />
+    <SearchBox onescape={onSearchEscape} />
   </div>
 
   <button
+    bind:this={searchBtn}
     class="btn ghost icon search-btn"
     title={t("search.placeholder")}
     aria-label={t("search.placeholder")}

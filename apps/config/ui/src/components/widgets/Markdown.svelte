@@ -1,9 +1,7 @@
 <script>
   // 渲染公告 / 更新日志里的 Markdown。
   import { renderMarkdown } from "../../lib/ui/markdown.js";
-  import {toast} from "../../lib/stores/toast.svelte.js";
-  import { openExternal } from "../../lib/services/verhub.js";
-  import { t } from "../../lib/stores/i18n.svelte.js";
+  import { openExternalOrToast } from "../../lib/services/verhub.js";
 
   let { source = "" } = $props();
 
@@ -14,9 +12,7 @@
     const a = e.target.closest?.("a[href]");
     if (!a) return;
     e.preventDefault();
-    openExternal(a.getAttribute("href")).catch((err) =>
-      toast(t("options.openLinkFailed", { err }), true),
-    );
+    openExternalOrToast(a.getAttribute("href"));
   }
 </script>
 

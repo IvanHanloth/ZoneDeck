@@ -40,11 +40,11 @@ export const app = $state({
   tab: "home",
     /** 当前所在层："root" 管工作区，"deck" 管单个工作区的配置。 */
     level: "root",
-    /** 二级页正在编辑哪个工作区；编辑不要求它是启用中的那个。 */
+    /** 工作区层正在编辑哪个工作区；不要求是启用中的那个。 */
     editingDeck: "",
     /** 「全局配置」当前显示的分段。 */
     globalSection: GLOBAL_SECTIONS[0],
-    /** 上一次换层的方向，决定进场动画朝哪边推："in" 进二级，"out" 回一级。 */
+    /** 上一次换层的方向，决定进场动画朝哪边推："in" 进入工作区层，"out" 回根层。 */
     navDir: "in",
   /** 窗口恢复工具弹窗，可由托盘菜单直接拉起。 */
   restoreOpen: false,

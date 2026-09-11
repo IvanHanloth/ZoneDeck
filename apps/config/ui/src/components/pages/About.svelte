@@ -15,7 +15,7 @@
 import {toast} from "../../lib/stores/toast.svelte.js";
 import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte.js";
   import { MIT_LICENSE } from "../../lib/ui/license.js";
-  import { feedbackOptions, formatTime, openExternal, submitFeedback } from "../../lib/services/verhub.js";
+  import { feedbackOptions, formatTime, openExternalOrToast, submitFeedback } from "../../lib/services/verhub.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   const info = $derived(app.info);
@@ -43,14 +43,6 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
 
   const litStars = $derived(hoverRating || rating);
   const forwardNeedsContact = $derived(forwardToGithub && !contact.trim());
-
-  async function open(url) {
-    try {
-      await openExternal(url);
-    } catch (err) {
-      toast(t("options.openLinkFailed", { err }), true);
-    }
-  }
 
   async function sendFeedback() {
     if (!content.trim()) return toast(t("about.writeSomething"), true);
@@ -105,15 +97,15 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     <p class="muted">{t("about.version", { version: info?.version ?? "…" })}</p>
     <p>{t("about.tagline")}</p>
     <p class="links">
-      <button class="link" onclick={() => open(homepageUrl)}>{t("about.homepage")}</button>
+      <button class="link" onclick={() => openExternalOrToast(homepageUrl)}>{t("about.homepage")}</button>
       <span class="sep">·</span>
-      <button class="link" onclick={() => open(repoUrl)}>{t("about.repository")}</button>
+      <button class="link" onclick={() => openExternalOrToast(repoUrl)}>{t("about.repository")}</button>
       <span class="sep">·</span>
-      <button class="link" onclick={() => open(docsUrl)}>{t("about.docs")}</button>
+      <button class="link" onclick={() => openExternalOrToast(docsUrl)}>{t("about.docs")}</button>
     </p>
     <p class="copyright">
       Copyright © 2022-{year}
-      <button class="link" onclick={() => open(authorUrl)}>{authorName}</button>
+      <button class="link" onclick={() => openExternalOrToast(authorUrl)}>{authorName}</button>
       All Rights Reserved.
     </p>
   </div>

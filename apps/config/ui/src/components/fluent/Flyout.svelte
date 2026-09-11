@@ -2,6 +2,7 @@
   // Fluent 弹出层基元：fixed 定位 + 溢出翻转，不受滚动容器的 overflow 裁剪。
   // 供 ComboBox、筛选菜单等复用。
   import { tick } from "svelte";
+  import { openLayer } from "../../lib/ui/modal.js";
 
   let {
     open = $bindable(false),
@@ -65,9 +66,16 @@
     close();
   }
 
-  // 标记 Esc 已处理，外层对话框见 defaultPrevented 就不再跟着关。
+  // 展开期间登记为一层：Esc 只由最上层处理，与各监听器的注册先后无关。
+  let layer = null;
+  $effect(() => {
+    if (!open) return;
+    layer = openLayer({ popup: true });
+    return () => layer.close();
+  });
+
   function onKeydown(e) {
-    if (!open || e.key !== "Escape") return;
+    if (!open || e.key !== "Escape" || !layer?.top()) return;
     e.preventDefault();
     close();
   }
