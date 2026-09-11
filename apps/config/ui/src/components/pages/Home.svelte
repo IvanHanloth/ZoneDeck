@@ -370,7 +370,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
                                         title={t("override.revertTitle")}
                                         onclick={() => revert(row)}
                                 >
-                                    {t("override.deckLevel")}
+                                    {t("override.custom")}
                                     <IconUndo width="11" height="11"/>
                                 </button>
                             {/if}

@@ -4,7 +4,8 @@
   import { invoke } from "../../lib/ipc/index.js";
   import { track } from "../../lib/services/analytics.js";
   import {app} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
+  import {activeDeckId, deckById, effectiveScope} from "../../lib/stores/decks.svelte.js";
+  import {toast} from "../../lib/stores/toast.svelte.js";
   import { applyListFilters } from "../../lib/domain/grouping.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
@@ -42,10 +43,11 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     return [...new Set(pids)];
   }
 
-  // 冻结 / 解冻跟随「能效控制」里的设置。
+  // 冻结 / 解冻跟随启用工作区的能效控制设置。
+  const scope = $derived(effectiveScope(deckById(activeDeckId())));
   const freezeArgs = $derived({
-    enhanced: !!(app.config?.setting?.enhanced_freeze && app.pssuspend),
-    scope: app.config?.setting?.power_scope ?? "self",
+    enhanced: !!(scope.enhanced_freeze && app.pssuspend),
+    scope: scope.power_scope ?? "self",
   });
 
   async function run(label, fn) {

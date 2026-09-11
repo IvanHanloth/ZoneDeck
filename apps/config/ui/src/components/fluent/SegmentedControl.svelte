@@ -2,17 +2,17 @@
   // Fluent 分段控件：一组互斥的页签，左右方向键切换。
   let {
     value = $bindable(),
-    items = [],
+    options = [],
     ariaLabel = "",
     controls = null,
   } = $props();
 
-  const selected = $derived(items.findIndex((it) => it.value === value));
+  const selected = $derived(options.findIndex((o) => o.value === value));
   /** 可被 Tab 聚焦的那一项：选中项，没有选中时取第一项。 */
   const focusable = $derived(Math.max(selected, 0));
 
   function onKey(e) {
-    const last = items.length - 1;
+    const last = options.length - 1;
     const next = {
       ArrowRight: focusable === last ? 0 : focusable + 1,
       ArrowLeft: focusable === 0 ? last : focusable - 1,
@@ -21,13 +21,13 @@
     }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    value = items[next].value;
+    value = options[next].value;
     e.currentTarget.parentElement.children[next]?.focus();
   }
 </script>
 
 <div class="seg" role="tablist" aria-label={ariaLabel || null}>
-  {#each items as item, i (item.value)}
+  {#each options as opt, i (opt.value)}
     <button
       class="item"
       class:sel={i === selected}
@@ -35,10 +35,10 @@
       aria-selected={i === selected}
       aria-controls={controls}
       tabindex={i === focusable ? 0 : -1}
-      onclick={() => (value = item.value)}
+      onclick={() => (value = opt.value)}
       onkeydown={onKey}
     >
-      {item.label}
+      {opt.label}
     </button>
   {/each}
 </div>

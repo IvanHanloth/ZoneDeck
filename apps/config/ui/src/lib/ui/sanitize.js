@@ -20,34 +20,57 @@ export function clampInt(value, min, max, fallback) {
 
 const MOUSE_KEYS = ["left", "middle", "right", "side1", "side2"];
 
-/** 就地修正 config 中的数字字段，返回同一对象。 */
-export function sanitizeConfig(config) {
-  const s = config?.setting;
-  if (!s) return config;
+function fixAutoHideTime(s) {
   s.auto_hide_time = clampInt(
     s.auto_hide_time,
     MIN_AUTO_HIDE_TIME,
     MAX_AUTO_HIDE_TIME,
     DEFAULT_AUTO_HIDE_TIME,
   );
-  s.log_retention_days = clampInt(
-    s.log_retention_days,
-    0,
-    MAX_LOG_RETENTION_DAYS,
-    DEFAULT_LOG_RETENTION_DAYS,
+}
+
+function fixMouse(m) {
+  if (!m) return;
+  m.multi_click_ms = clampInt(
+    m.multi_click_ms,
+    MIN_MULTI_CLICK_MS,
+    MAX_MULTI_CLICK_MS,
+    DEFAULT_MULTI_CLICK_MS,
   );
-  const m = s.mouse;
-  if (m) {
-    m.multi_click_ms = clampInt(
-      m.multi_click_ms,
-      MIN_MULTI_CLICK_MS,
-      MAX_MULTI_CLICK_MS,
-      DEFAULT_MULTI_CLICK_MS,
-    );
-    for (const key of MOUSE_KEYS) {
-      const b = m[key];
-      if (b) b.clicks = clampInt(b.clicks, 1, MAX_CLICKS, 1);
-    }
+  for (const key of MOUSE_KEYS) {
+    const b = m[key];
+    if (b) b.clicks = clampInt(b.clicks, 1, MAX_CLICKS, 1);
   }
+}
+
+/** 覆盖项：null 即跟随全局，直接删掉；设了值的才修正。 */
+function fixOverrides(o) {
+  if (!o) return;
+  for (const [key, value] of Object.entries(o)) {
+    if (value === null) delete o[key];
+  }
+  if ("auto_hide_time" in o) fixAutoHideTime(o);
+  fixMouse(o.mouse);
+}
+
+/** 就地修正 config 中的数字字段（顶层设置、全局配置与各工作区的覆盖项），返回同一对象。 */
+export function sanitizeConfig(config) {
+  const s = config?.setting;
+  if (s) {
+    fixAutoHideTime(s);
+    s.log_retention_days = clampInt(
+      s.log_retention_days,
+      0,
+      MAX_LOG_RETENTION_DAYS,
+      DEFAULT_LOG_RETENTION_DAYS,
+    );
+    fixMouse(s.mouse);
+  }
+  const g = config?.global_scope;
+  if (g) {
+    fixAutoHideTime(g);
+    fixMouse(g.mouse);
+  }
+  for (const deck of config?.decks ?? []) fixOverrides(deck?.overrides);
   return config;
 }

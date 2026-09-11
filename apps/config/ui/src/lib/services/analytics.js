@@ -4,6 +4,8 @@
 // 计数、固定枚举与热键组合，窗口标题、进程名、文件路径、正则式与反馈正文一概不报。
 
 import { invoke } from "../ipc/index.js";
+import { resolveScope } from "../domain/scope.js";
+import DECK_SCOPE_FIELDS from "../domain/deckScopeFields.json";
 
 /**
  * 记一次事件。未获授权时后端会丢弃，调用方无需自己判断。
@@ -94,6 +96,16 @@ function at(config, path) {
   return path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), config);
 }
 
+/** 取配置项的值；工作区级字段取 `deckId` 那个工作区的生效值（全局配置叠上它的覆盖项）。 */
+function read(config, path, deckId) {
+  const [bucket, field] = path.split(".", 2);
+  if (bucket !== "setting" || !config.global_scope || !DECK_SCOPE_FIELDS.includes(field)) {
+    return at(config, path);
+  }
+  const deck = config.decks?.find((d) => d.id === deckId);
+  return at({ setting: resolveScope(deck?.overrides, config.global_scope) }, path);
+}
+
 /** 组合键留空即未设；报 "none" 比报空串好统计。 */
 function combo(value) {
   const text = String(value ?? "").trim();
@@ -178,14 +190,16 @@ export function featureProps(config, env = {}) {
 /**
  * 比较前后两份配置，把关心的改动记成事件。首次调用（`before` 为空）只登记基线，
  * 不上报——否则每次启动都会把整份设置当成「刚改过」重报一遍。
+ * 工作区级项前后都按 `after` 里启用的那个工作区取值，切换工作区本身不算改动。
  * 返回本次的快照，供下次调用传回。
  */
 export function trackConfigChanges(before, after) {
   if (!after) return before;
   if (!before) return after;
+  const deckId = after.active_deck;
   for (const [path, group, item] of WATCHED) {
-    const now = at(after, path);
-    if (now === at(before, path)) continue;
+    const now = read(after, path, deckId);
+    if (now === read(before, path, deckId)) continue;
     track("setting_changed", { group, item, value: now });
   }
   return after;

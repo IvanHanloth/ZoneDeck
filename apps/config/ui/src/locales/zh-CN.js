@@ -103,10 +103,15 @@ export default {
   "home.delete": "删除此工作区",
   "home.deleteTitle": "删除工作区",
   "home.deleteConfirm": "确定删除「{name}」吗？其绑定规则将一并删除，此操作无法撤销。",
+    "override.custom": "单独设置",
 
-    "override.deckLevel": "单独设置",
     "override.revertTitle": "改回全局",
+    "override.globalValue": "全局：{value}",
+    "override.reverted": "已改回全局",
+    "override.undo": "撤销",
     "override.inside": "含 {n} 项单独设置",
+    "override.insideMore": "另含 {n} 项",
+    "override.byDecks": "{n} 个工作区单独设置",
 
   "common.close": "关闭",
   "common.cancel": "取消",

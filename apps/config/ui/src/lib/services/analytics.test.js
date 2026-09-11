@@ -99,6 +99,67 @@ describe("trackConfigChanges", () => {
   });
 });
 
+describe("trackConfigChanges：工作区级设置", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  // 顶层 setting 是启用工作区的生效副本，只在界面切换工作区时整体改写。
+  const config = () => ({
+    active_deck: "a",
+    hotkey: { hide_hotkey: "Ctrl+Q" },
+    setting: { freeze_after_hide: false, mute_after_hide: true, hide_icon_after_hide: false },
+    global_scope: { freeze_after_hide: false, mute_after_hide: true },
+    decks: [
+      { id: "a", overrides: {} },
+      { id: "b", overrides: { freeze_after_hide: true, mute_after_hide: false } },
+    ],
+  });
+  const changed = () => tracked("setting_changed").map((c) => c.args.props);
+
+  it("在界面切换工作区后保存，不产生 setting_changed", () => {
+    const after = config();
+    after.active_deck = "b";
+    after.setting.freeze_after_hide = true;
+    after.setting.mute_after_hide = false;
+    trackConfigChanges(config(), after);
+    expect(changed()).toEqual([]);
+  });
+
+  it("在工作区页修改冻结，产生一次", () => {
+    const after = config();
+    after.decks[0].overrides.freeze_after_hide = true;
+    trackConfigChanges(config(), after);
+    expect(changed()).toEqual([{ group: "power", item: "freeze", value: true }]);
+  });
+
+  it("改全局配置，按启用工作区的生效值上报；它单独设置了的项不报", () => {
+    const after = config();
+    after.active_deck = "b";
+    const before = structuredClone(after);
+    after.global_scope.mute_after_hide = false;
+    after.global_scope.freeze_after_hide = true;
+    trackConfigChanges(before, after);
+    expect(changed()).toEqual([]);
+
+    const onA = config();
+    onA.global_scope.mute_after_hide = false;
+    trackConfigChanges(config(), onA);
+    expect(changed()).toEqual([{ group: "hide", item: "mute", value: false }]);
+  });
+
+  it("已移为全局的项仍按顶层比较", () => {
+    const after = config();
+    after.setting.hide_icon_after_hide = true;
+    after.hotkey.hide_hotkey = "F12";
+    trackConfigChanges(config(), after);
+    expect(changed()).toEqual([
+      { group: "hide", item: "hide_tray_icon", value: true },
+      { group: "hotkey", item: "hide", value: "F12" },
+    ]);
+  });
+});
+
 describe("featureProps", () => {
   const config = () => ({
     setting: {

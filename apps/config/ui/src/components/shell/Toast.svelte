@@ -1,13 +1,38 @@
 <script>
+  import { tick } from "svelte";
   import IconInfo from "~icons/lucide/info";
   import IconError from "~icons/lucide/circle-x";
-  import {toastState} from "../../lib/stores/toast.svelte.js";
+  import {hideToast, runToastAction, toastState} from "../../lib/stores/toast.svelte.js";
+
+  let el = $state(null);
+  let actionBtn = $state(null);
+  /** 焦点移进提示条之前所在的元素，提示收起时还给它。 */
+  let returnTo = null;
+
+  // 要焦点的提示把焦点移到动作按钮上；提示收起或被顶掉时，焦点若还在里面就交还回去。
+  $effect.pre(() => {
+    if (toastState.visible && toastState.action && toastState.focus) {
+      returnTo = document.activeElement;
+      tick().then(() => actionBtn?.focus());
+    } else if (el?.contains(document.activeElement)) {
+      if (returnTo?.isConnected) returnTo.focus();
+      returnTo = null;
+    }
+  });
+
+  function onActionKey(e) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    hideToast();
+  }
 </script>
 
 <div
+  bind:this={el}
   class="toast"
   class:show={toastState.visible}
   class:error={toastState.error}
+  class:actionable={!!toastState.action}
   role="status"
   aria-live="polite"
 >
@@ -19,6 +44,11 @@
     {/if}
   </span>
   <span class="msg">{toastState.message}</span>
+  {#if toastState.action}
+    <button bind:this={actionBtn} class="action" onclick={runToastAction} onkeydown={onActionKey}>
+      {toastState.action.label}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -51,6 +81,11 @@
     opacity: 1;
     translate: -50% 0;
   }
+  .toast.show.actionable {
+    padding-block: 6px;
+    padding-inline-end: 8px;
+    pointer-events: auto;
+  }
   .toast.error {
     --tint: var(--danger);
   }
@@ -62,5 +97,21 @@
   }
   .msg {
     min-width: 0;
+  }
+  .action {
+    flex: none;
+    min-height: 28px;
+    padding: 3px 10px;
+    border-radius: var(--r-control);
+    color: var(--accent);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease-standard);
+  }
+  .action:hover {
+    background: var(--subtle-hover);
+  }
+  .action:active {
+    background: var(--subtle-pressed);
   }
 </style>

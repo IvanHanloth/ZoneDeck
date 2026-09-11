@@ -7,10 +7,20 @@
     import PowerPanel from "../sections/Power.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {app} from "../../lib/stores/app.svelte.js";
+    import {decks, globalScope} from "../../lib/stores/decks.svelte.js";
+    import {provideOverrides} from "../../lib/stores/override.svelte.js";
+    import {isRowOverridden} from "../../lib/domain/scope.js";
+    import {overriddenBy} from "../../lib/domain/scopeView.js";
     import {GLOBAL_SECTIONS} from "../../lib/ui/nav.js";
 
     const scope = $derived(app.config.global_scope);
     const sections = $derived(GLOBAL_SECTIONS.map((id) => ({value: id, label: t(`tab.${id}`)})));
+
+    // 每一行标出哪些工作区单独设置了它。
+    provideOverrides({
+        isOverridden: (fields) => decks().some((d) => isRowOverridden(d.overrides, fields)),
+        overriddenBy: (fields) => overriddenBy(decks(), globalScope(), fields, t),
+    });
 </script>
 
 <div class="stack">
@@ -18,7 +28,7 @@
             ariaLabel={t("tab.globalScope")}
             bind:value={app.globalSection}
             controls="global-section"
-            items={sections}
+            options={sections}
     />
     <InfoBar>{t("globalScope.notice")}</InfoBar>
 

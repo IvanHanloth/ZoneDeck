@@ -5,14 +5,14 @@
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {collectRows, useOverrides} from "../../lib/stores/override.svelte.js";
+  import {countOverriddenRows} from "../../lib/domain/scope.js";
 
   let {
     icon: Icon = null,
     iconColor = "",
     label,
-    /** 头部自身对应的配置字段；一行含多个字段时改用 fields。 */
+    /** 头部自身对应的工作区级字段，用于「单独设置」标记。 */
     field = "",
-    fields = null,
     description = "",
     control,
     children,
@@ -21,12 +21,12 @@
     disabled = false,
   } = $props();
 
-  const row = $derived(fields ?? (field ? [field] : []));
+  const row = $derived(field ? [field] : []);
 
-  // 收起时在头部汇总子行里有几项单独设置。
+  // 收起时汇总子行里有几项单独设置，交给头部的标记一并显示。
   const api = useOverrides();
   const childRows = collectRows();
-  const inside = $derived(api ? [...childRows].filter((f) => api.isOverridden(f)).length : 0);
+  const inside = $derived(api && !open ? countOverriddenRows(childRows, api.isOverridden) : 0);
 
   // 主开关一开，把它管着的子设置露出来；关掉时不自动收起，子项置灰留在原地。
   // prevAuto 首轮是 undefined，初始就为 true 时不会强行展开。
@@ -56,10 +56,7 @@
       <div class="text">
           <div class="label">
               {label}
-              <OverrideBadge fields={row}/>
-              {#if inside && !open}
-                  <span class="inside">{t("override.inside", {n: inside})}</span>
-              {/if}
+              <OverrideBadge fields={row} {inside}/>
           </div>
         {#if description}<div class="desc">{description}</div>{/if}
       </div>
@@ -70,7 +67,7 @@
     </span>
   </div>
 
-  <div class="wrap" aria-hidden={!open}>
+  <div class="wrap" inert={!open}>
     <div class="body">{@render children?.()}</div>
   </div>
 </div>
@@ -93,6 +90,10 @@
   }
   .head:has(.desc) {
     min-height: 68px;
+  }
+  /* 悬停或头部有焦点时浮出「改回全局」 */
+  .head:is(:hover, :focus-within) {
+    --override-reveal: 1;
   }
   .head.disabled .icon,
   .head.disabled .label,
@@ -122,10 +123,6 @@
     pointer-events: none;
   }
 
-  .main :global(.badge) {
-    pointer-events: auto;
-  }
-
   .main {
     display: flex;
     align-items: center;
@@ -149,12 +146,6 @@
     align-items: center;
     gap: 4px 8px;
     line-height: 20px;
-  }
-  .inside {
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--accent);
-    white-space: nowrap;
   }
   .desc {
     margin-top: 2px;

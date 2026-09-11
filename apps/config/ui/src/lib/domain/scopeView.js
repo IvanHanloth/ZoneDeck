@@ -3,7 +3,8 @@
 // 一行对应页面上的一个「单独设置」标记：任一字段被覆盖即算单独设置，改回时整行一起改回。
 // 后端新增字段而这里没登记时，落进「其他」分组按原始键名显示。
 
-import {isRowOverridden} from "./scope.js";
+import {deckName} from "./decks.js";
+import {isRowOverridden, resolveScope} from "./scope.js";
 
 /** 屏幕四角：页面上是一个选择器，合为一行。 */
 export const CORNER_FIELDS = ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"];
@@ -47,8 +48,10 @@ const PAGES = [
     },
 ];
 
+const ROWS = PAGES.flatMap((p) => p.rows);
+
 /** 每一行由哪些字段组成；合起来即全部工作区级字段。 */
-export const rowFields = PAGES.flatMap((p) => p.rows.map((r) => r.fields));
+export const rowFields = ROWS.map((r) => r.fields);
 
 /** power_scope / efficiency_scope 的取值 → 文案键。 */
 const SCOPE_LABELS = {
@@ -100,6 +103,23 @@ function formatMouse(mouse, t) {
 function formatCorners(scope, t) {
     const on = CORNER_FIELDS.filter((f) => scope?.[f]).map((f) => t(CORNER_LABELS[f]));
     return on.length ? on.join("、") : t("mouse.notEnabled");
+}
+
+/** `field` 所在那一行的值文案；`field` 可以是行内任一字段，没登记的字段按原始值显示。 */
+export function formatField(field, scope, t) {
+    const row = ROWS.find((r) => r.fields.includes(field)) ?? {fields: [field]};
+    return formatValue(row, scope, t);
+}
+
+/** 单独设置了这一行的工作区，以及它们各自的值。 */
+export function overriddenBy(decks, global, fields, t) {
+    return decks
+        .filter((deck) => isRowOverridden(deck.overrides, fields))
+        .map((deck) => ({
+            deck,
+            name: deckName(deck, t),
+            value: formatField(fields[0], resolveScope(deck.overrides, global), t),
+        }));
 }
 
 /** 一行的最终形态：文案、取值，以及它是不是单独设置。`field` 为行内首个字段，兼作行 id。 */

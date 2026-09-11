@@ -8,16 +8,15 @@
     icon: Icon = null,
     iconColor = "",
     label,
-    /** 本行对应的配置字段；一行含多个字段时改用 fields。 */
+    /** 本行对应的工作区级字段，用于「单独设置」标记。 */
     field = "",
-    fields = null,
     description = "",
     control,
     disabled = false,
     variant = "card",
   } = $props();
 
-  const row = $derived(fields ?? (field ? [field] : []));
+  const row = $derived(field ? [field] : []);
   registerRow(() => row);
 </script>
 
@@ -59,6 +58,10 @@
     background: var(--card);
     border: 1px solid var(--stroke);
     border-radius: var(--r-card);
+  }
+  /* 悬停或行内有焦点时浮出「改回全局」 */
+  .card:is(:hover, :focus-within) {
+    --override-reveal: 1;
   }
   /* Expander 子行：靠分隔线分隔，不再画卡面；缩进对齐父项标题与控件列 */
   .card.sub {

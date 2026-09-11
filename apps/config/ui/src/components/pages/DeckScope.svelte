@@ -1,65 +1,74 @@
 <script>
-    // 工作区二级页里那三块设置页的外壳。
-    //
-    // 面板里的控件绑的是一套「摊开的完整配置」，而工作区实际只存对全局的覆盖项，
-    // 所以这里做一次中转：进来时把「全局 + 本工作区覆盖」摊成完整的一份供绑定，
-    // 改动之后再把真正变了的项记回覆盖项。没动过的项不会被钉成覆盖，因而全局
-    // 日后调整时它们照样跟着变。
+    // 工作区层三页的外壳：把「全局 + 覆盖」摊开供控件绑定，改动后只把变了的项记回覆盖项。
     import HotkeysPanel from "../sections/Hotkeys.svelte";
     import HidePanel from "../sections/Hide.svelte";
     import PowerPanel from "../sections/Power.svelte";
     import {applyScopeEdits, effectiveScope, globalScope} from "../../lib/stores/decks.svelte.js";
     import {editingDeck} from "../../lib/stores/editing.svelte.js";
-    import {provideOverrides} from "../../lib/stores/override.svelte.js";
-    import {isRowOverridden, revertFields} from "../../lib/domain/scope.js";
+    import {t} from "../../lib/stores/i18n.svelte.js";
+    import {provideOverrides, revertWithUndo} from "../../lib/stores/override.svelte.js";
+    import {changedKeys, isRowOverridden, needsReseed, settleChanges} from "../../lib/domain/scope.js";
+    import {formatField} from "../../lib/domain/scopeView.js";
 
     /** 渲染哪一块："hotkeys" | "hide" | "power"。 */
     let {which} = $props();
 
     /** 供控件绑定的完整配置。 */
     let editing = $state(null);
-    /** 上一次落到覆盖项里的那份，用来判断这次哪些项真的变了。 */
+    /** 上一次与覆盖项对齐时的值，用来判断这次哪些项是控件改的。 */
     let baseline = null;
-    /** 这份 editing 是为哪个工作区对象摊开的；换了工作区或整份重读配置后重新摊一次。 */
+    /** 上一次对齐后的覆盖项；与之不同说明别处改过（改回全局、撤销）。 */
+    let synced = null;
+    /** 进入本页时的覆盖项与生效值，点错又点回时据此撤掉覆盖。 */
+    let entry = null;
+    /** 这份 editing 是为哪个工作区对象摊开的。 */
     let loadedFor = null;
 
-    // 每一行据此标出「单独设置」，并可整行改回全局。
     provideOverrides({
         isOverridden: (fields) => isRowOverridden(editingDeck()?.overrides, fields),
-        revert: (fields) => {
-            const deck = editingDeck();
-            if (!deck?.overrides) return;
-            const global = globalScope();
-            // 摊开的那份立刻回到全局值；基线一并更新，免得下一轮 effect 当成新改动再记一次。
-            for (const field of Object.keys(revertFields(deck.overrides, fields))) {
-                const value = structuredClone($state.snapshot(global[field]));
-                editing[field] = value;
-                if (baseline) baseline[field] = structuredClone(value);
-            }
-        },
+        revert: (fields, options) => revertWithUndo(editingDeck(), fields, options),
+        globalValue: (fields) => formatField(fields[0], globalScope(), t),
     });
 
     $effect(() => {
         const deck = editingDeck();
-        // 读一下才能建立依赖：改动 editing 之后要回到这里把它写进覆盖项。
         const snap = $state.snapshot(editing);
+        const overrides = $state.snapshot(deck?.overrides ?? {});
         if (!deck) return;
 
-        if (loadedFor !== deck) {
+        if (needsReseed(loadedFor, deck)) {
             loadedFor = deck;
-            baseline = structuredClone($state.snapshot(effectiveScope(deck)));
-            editing = structuredClone(baseline);
+            const effective = $state.snapshot(effectiveScope(deck));
+            entry = {overrides, effective};
+            synced = overrides;
+            baseline = effective;
+            editing = structuredClone(effective);
             return;
         }
         if (!snap) return;
-        // 只记真正变了的项；写回后更新基线，下一轮才不会重复记。
-        if (applyScopeEdits(deck, snap, baseline)) baseline = structuredClone(snap);
+
+        // 别处改了覆盖项：控件跟过去，不当成这次的改动。
+        const moved = changedKeys(synced, overrides);
+        if (moved.length) {
+            const effective = effectiveScope(deck);
+            for (const key of moved) {
+                editing[key] = $state.snapshot(effective[key]);
+                baseline[key] = $state.snapshot(effective[key]);
+            }
+            synced = overrides;
+            return;
+        }
+
+        if (!applyScopeEdits(deck, snap, baseline)) return;
+        settleChanges(deck.overrides, entry.overrides, snap, entry.effective);
+        baseline = snap;
+        synced = $state.snapshot(deck.overrides);
     });
 </script>
 
 {#if editing}
     {#if which === "hotkeys"}
-        <HotkeysPanel setting={editing} deck={editingDeck()}/>
+        <HotkeysPanel setting={editing}/>
     {:else if which === "hide"}
         <HidePanel setting={editing}/>
     {:else}

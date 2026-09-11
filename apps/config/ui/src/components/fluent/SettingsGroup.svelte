@@ -26,6 +26,10 @@
     line-height: 20px;
     font-weight: 600;
   }
+  /* 悬停或标题行有焦点时浮出「改回全局」 */
+  h3:is(:hover, :focus-within) {
+    --override-reveal: 1;
+  }
   .stack {
     display: flex;
     flex-direction: column;

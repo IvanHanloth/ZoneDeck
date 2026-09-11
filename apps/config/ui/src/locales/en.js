@@ -102,10 +102,15 @@ export default {
   "home.delete": "Delete this workspace",
   "home.deleteTitle": "Delete workspace",
   "home.deleteConfirm": "Delete “{name}”? Its binding rules will be removed as well. This cannot be undone.",
+    "override.custom": "Custom",
 
-    "override.deckLevel": "Custom",
     "override.revertTitle": "Reset to global",
-    "override.inside": "{n} custom inside",
+    "override.globalValue": "Global: {value}",
+    "override.reverted": "Reset to global",
+    "override.undo": "Undo",
+    "override.inside": "Custom inside: {n}",
+    "override.insideMore": "{n} more inside",
+    "override.byDecks": "Custom in workspaces: {n}",
 
   "common.close": "Close",
   "common.cancel": "Cancel",

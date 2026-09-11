@@ -1,6 +1,16 @@
+import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import {describe, expect, it} from "vitest";
 import zhCN from "../../locales/zh-CN.js";
-import {CORNER_FIELDS, overriddenCount, rowFields, scopeSections} from "./scopeView.js";
+import DECK_SCOPE_FIELDS from "./deckScopeFields.json";
+import {
+    CORNER_FIELDS,
+    formatField,
+    overriddenBy,
+    overriddenCount,
+    rowFields,
+    scopeSections,
+} from "./scopeView.js";
 
 /** 缺键时不静默回落，测试才能发现拼错的文案键。 */
 const MISSING = "<<missing>>";
@@ -11,6 +21,15 @@ const t = (key, params) => {
         ? raw.replace(/\{(\w+)\}/g, (_, k) => (k in params ? String(params[k]) : `{${k}}`))
         : raw;
 };
+
+const DECK_RS = fileURLToPath(new URL("../../../../../../crates/common/src/config/deck.rs", import.meta.url));
+
+/** Rust 侧 `deck_scope! { … }` 声明的字段。 */
+function rustDeckScopeFields() {
+    const source = readFileSync(DECK_RS, "utf8");
+    const block = source.match(/^deck_scope!\s*\{([\s\S]*?)^\}/m);
+    return [...block[1].matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]);
+}
 
 /** 一份完整的生效配置，字段与后端 `DeckScope` 一致。 */
 function fullScope(over = {}) {
@@ -52,14 +71,23 @@ function rowsByField(sections) {
     return Object.fromEntries(sections.flatMap((s) => s.rows).map((r) => [r.field, r]));
 }
 
-describe("rowFields", () => {
-    it("恰好覆盖全部 20 个工作区级字段，没有重复", () => {
-        const flat = rowFields.flat();
-        expect(flat).toHaveLength(20);
-        expect(new Set(flat).size).toBe(flat.length);
-        expect(flat.slice().sort()).toEqual(Object.keys(fullScope()).sort());
+describe("字段清单对账", () => {
+    it("deckScopeFields.json 与 Rust 的 deck_scope! 一致", () => {
+        expect(rustDeckScopeFields().sort()).toEqual([...DECK_SCOPE_FIELDS].sort());
     });
 
+    it("rowFields 恰好覆盖 deckScopeFields.json 的全部字段，没有重复", () => {
+        const flat = rowFields.flat();
+        expect(new Set(flat).size).toBe(flat.length);
+        expect(flat.slice().sort()).toEqual([...DECK_SCOPE_FIELDS].sort());
+    });
+
+    it("测试用的完整配置也与清单一致", () => {
+        expect(Object.keys(fullScope()).sort()).toEqual([...DECK_SCOPE_FIELDS].sort());
+    });
+});
+
+describe("rowFields", () => {
     it("四个角合为一行", () => {
         const rows = rowFields.filter((r) => r.some((f) => CORNER_FIELDS.includes(f)));
         expect(rows).toEqual([
@@ -144,6 +172,50 @@ describe("scopeSections", () => {
         const other = sections.at(-1);
         expect(other.title).toBe(zhCN["home.otherFields"]);
         expect(other.rows.map((r) => [r.label, r.value])).toEqual([["some_new_knob", zhCN["common.on"]]]);
+    });
+});
+
+describe("formatField", () => {
+    it("按所在行的类型格式化", () => {
+        const scope = fullScope({power_scope: "image"});
+        expect(formatField("mute_after_hide", scope, t)).toBe(zhCN["common.on"]);
+        expect(formatField("power_scope", scope, t)).toBe(zhCN["power.scopeImage"]);
+        expect(formatField("auto_hide_time", scope, t)).toBe(`10 ${zhCN["hotkeys.minutes"]}`);
+        expect(formatField("mouse", scope, t)).toBe(`${zhCN["mouse.middle"]} ${zhCN["mouse.doubleClick"]}`);
+    });
+
+    it("四角行里的任一字段都给出整行的值", () => {
+        const scope = fullScope({bottom_right_hide: true});
+        expect(formatField("bottom_right_hide", scope, t)).toBe(zhCN["corner.bottomRight"]);
+        expect(formatField("top_left_hide", scope, t)).toBe(zhCN["corner.bottomRight"]);
+    });
+
+    it("没登记的字段按原始值显示", () => {
+        expect(formatField("some_new_knob", {some_new_knob: 3}, t)).toBe("3");
+    });
+});
+
+describe("overriddenBy", () => {
+    const global = fullScope();
+    const decks = [
+        {id: "default", name: "", overrides: {}},
+        {id: "deck-empty", name: "会议模式", overrides: {mute_after_hide: false}},
+        {id: "deck-work", name: "摸鱼专用", overrides: {bottom_left_hide: true, mute_after_hide: null}},
+    ];
+
+    it("列出单独设置了这一行的工作区及各自的值", () => {
+        expect(overriddenBy(decks, global, ["mute_after_hide"], t)).toEqual([
+            {deck: decks[1], name: "会议模式", value: zhCN["common.off"]},
+        ]);
+    });
+
+    it("多字段的行按整行判定，值取整行的文案", () => {
+        const got = overriddenBy(decks, global, CORNER_FIELDS, t);
+        expect(got.map((r) => [r.name, r.value])).toEqual([["摸鱼专用", zhCN["corner.bottomLeft"]]]);
+    });
+
+    it("没有工作区单独设置时为空", () => {
+        expect(overriddenBy(decks, global, ["hide_current"], t)).toEqual([]);
     });
 });
 
