@@ -17,7 +17,7 @@ ZoneDeck v3 采用 **核心 + 配置分离** 的**双进程架构**，两者通�
 │  │ 纯 Rust 原生，~350KB      │◀─IPC──▶│ Tauri（Rust + WebView）│ │
 │  │ 隐藏的消息窗口 + wndproc  │ 命名   │ 按需打开，关闭即退出   │ │
 │  │                          │ 管道   │                        │ │
-│  │ • RegisterHotKey 全局热键 │        │ • 窗口绑定 / 热键录制   │ │
+│  │ • RegisterHotKey 系统热键 │        │ • 窗口绑定 / 热键录制   │ │
 │  │ • WH_MOUSE_LL 鼠标/四角   │        │ • 选项 / 关于 / 检查更新│ │
 │  │ • GetLastInputInfo 空闲   │        │ • 管理员重启 / 窗口恢复 │ │
 │  │ • 枚举/隐藏/显示窗口       │        └────────────┬───────────┘ │
@@ -47,7 +47,7 @@ ZoneDeck v3 采用 **核心 + 配置分离** 的**双进程架构**，两者通�
 
 | 能力 | 使用的 API | 说明 |
 | --- | --- | --- |
-| 全局热键 | `RegisterHotKey` | 最规范、完善的触发方式 |
+| 系统热键 | `RegisterHotKey` | 最规范、完善的触发方式 |
 | 热键走钩子 | `WH_KEYBOARD_LL` | 仅在有热键开启「低级键盘钩子」、或用了纯修饰键 / 多主键组合时才安装 |
 | 鼠标 / 四角 | `WH_MOUSE_LL` | 仅在启用鼠标 / 四角时才安装 |
 | 空闲检测 | `GetLastInputInfo` | 无需常驻监听键盘 |
@@ -83,8 +83,8 @@ ZoneDeck/
 │   │   └── src/
 │   │       model.rs      WindowInfo / WindowRule / ProcessRule（serde 兼容旧 config.json）
 │   │       config/       配置的内存表示与读写，按主题分块：
-│   │                     hotkey（热键与鼠标触发）/ tray（托盘外观与点击）
-│   │                     setting（通用设置）/ deck（工作区级配置）
+│   │                     hotkey（热键组合与鼠标触发）/ tray（托盘外观与点击）
+│   │                     setting（通用设置）/ deck（可单独设置的字段与覆盖）
 │   │                     store（原子写、schema 迁移、损坏隔离）
 │   │       matching.rs   窗口 / 进程规则与白名单匹配
 │   │       paths.rs      数据目录定位（安装版走 %APPDATA%，便携版就地，见下）
@@ -130,7 +130,7 @@ ZoneDeck/
 │           ipc.rs        命名管道服务端（创建失败退避重试，不退出）
 │           runtime/      代理窗口：AgentState 编排 + 消息循环，方法按职责分块：
 │                         hotkeys（注册与占用记忆）/ decks（工作区切换与寄存）
-│                         hide_flow（隐藏恢复编排）/ capture（一键收录）
+│                         hide_flow（隐藏恢复编排）/ capture（收录窗口）
 │                         tray_ui（图标角标与通知）/ persist（落盘）
 │                         commands（IPC 命令）/ menu / click / log_fmt
 └── apps/config/                    配置界面（Tauri 2 + Svelte 5）
@@ -202,11 +202,36 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 
 每次启动的实际数据目录与判定结果会写进日志的 `[START]` 标记，排查读写失败先看它（路径中的用户目录已脱敏为 `%USERPROFILE%`）。
 
+## 工作区与配置分层
+
+每个工作区是一组窗口 / 进程规则、一个直达热键，以及它对全局配置的单独设置。可单独设置的字段（`DeckScope`，共 20 个，清单见[配置文件字段](/dev/config-reference#可单独设置的字段)）分三层存放：
+
+| 层 | 位置 | 说明 |
+| --- | --- | --- |
+| 全局配置 | `global_scope` | 各工作区的默认值 |
+| 单独设置 | `decks[].overrides` | 稀疏存放，只记单独设置的项；没记的项跟随全局，全局改了它也跟着变 |
+| 生效副本 | 顶层 `setting` 中的这 20 个字段，以及顶层 `window_rules` / `process_rules` | 全局配置叠上启用工作区的单独设置（`DeckOverrides::resolve`），规则取自启用工作区 |
+
+核心运行时只读生效副本。`Config::normalize` 每次读入都会重算它，所以手改顶层的这些字段无效。热键与其余设置不在 `DeckScope` 里，直接读写顶层，对所有工作区生效。配置界面的工作区页把「全局 + 覆盖」摊开给控件绑定，只把改动过的项记回 `overrides`（`pages/DeckScope.svelte`、`lib/domain/scope.js`）。
+
+### 切换工作区
+
+托盘菜单、直达热键与「循环切换工作区」都走 `switch_deck`（`agent/runtime/decks.rs`）。启用工作区的隐藏记录由 `HideController` 持有，其余工作区的寄存在 `deck_stash` 里，切换就是一次交接：
+
+1. **收起启用中的工作区**：它绑定的窗口还没隐藏时，按它自己的设置隐藏一次（`Trigger::DeckSwitch`）。这次只取规则命中的窗口（`TargetMode::RulesOnly`）：不捎带前台窗口，规则命中的配置窗口也会被剔除。随后把整份隐藏记录寄存到它名下。
+2. **换配置**：把目标工作区的规则与生效值装到顶层，并与读入时一样归一。
+3. **恢复目标工作区**：取出它上次寄存的隐藏记录，恢复那些窗口。
+4. **收尾**：落盘配置与 `recovery.json`，按新配置重装热键与钩子，对齐托盘图标；`notifications.deck_switch()` 为真时弹切换通知。
+
+在配置界面上点「启用」时，界面保存新的 `active_deck` 并发 `reload_config`；核心重载时发现启用工作区变了，按同样的顺序交接（先收起原来的，再恢复目标），只是不弹通知。已删除的工作区还寄存着的窗口，在重载时由 `release_orphan_decks` 放回。
+
+核心自己写配置时（切换工作区、在托盘菜单切换自动隐藏、收录当前窗口、从当前窗口新建工作区），`Status.config_rev` 加 1，配置界面据此重读配置，免得手里的旧副本盖掉核心写入的内容，见 [IPC 协议](/dev/ipc-protocol)。
+
 ## 核心内部：Agent 消息循环
 
-`agent/runtime/` 是核心的中枢：`AgentState` 它创建一个**隐藏的消息窗口**并运行 Windows 消息循环，聚合以下事件源：
+`agent/runtime/` 是核心的中枢：`AgentState` 创建一个**隐藏的消息窗口**并运行 Windows 消息循环，聚合以下事件源：
 
-- 全局热键（`WM_HOTKEY`）；
+- 热键（`WM_HOTKEY`）；
 - 鼠标钩子（中键 / 侧键 / 四角）；
 - 命名管道服务端（来自配置界面的命令）；
 - 定时器（空闲检测、状态维护等）；

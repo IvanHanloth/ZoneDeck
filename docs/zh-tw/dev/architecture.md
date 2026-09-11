@@ -17,7 +17,7 @@ ZoneDeck v3 採用 **核心＋設定分離** 的**雙程序架構**，兩者透�
 │  │ 純 Rust 原生，~350KB      │◀─IPC──▶│ Tauri（Rust + WebView）│ │
 │  │ 隱藏的訊息視窗 + wndproc  │ 具名   │ 依需求開啟，關閉即結束 │ │
 │  │                          │ 管道   │                        │ │
-│  │ • RegisterHotKey 全域快速鍵        │ • 視窗綁定／快速鍵錄製 │ │
+│  │ • RegisterHotKey 系統快速鍵        │ • 視窗綁定／快速鍵錄製 │ │
 │  │ • WH_MOUSE_LL 滑鼠/四角   │        │ • 選項／關於／檢查更新 │ │
 │  │ • GetLastInputInfo 閒置   │        │ • 提升權限／視窗復原   │ │
 │  │ • 列舉/隱藏/顯示視窗       │        └────────────┬───────────┘ │
@@ -47,7 +47,7 @@ ZoneDeck v3 採用 **核心＋設定分離** 的**雙程序架構**，兩者透�
 
 | 能力 | 使用的 API | 說明 |
 | --- | --- | --- |
-| 全域快速鍵 | `RegisterHotKey` | 最規範、完善的觸發方式 |
+| 系統快速鍵 | `RegisterHotKey` | 最規範、完善的觸發方式 |
 | 快速鍵走掛鉤 | `WH_KEYBOARD_LL` | 僅在有快速鍵開啟「低階鍵盤掛鉤」、或用了純修飾鍵／多主鍵組合時才安裝 |
 | 滑鼠／四角 | `WH_MOUSE_LL` | 僅在啟用滑鼠／四角時才安裝 |
 | 閒置偵測 | `GetLastInputInfo` | 不需常駐監聽鍵盤 |
@@ -83,8 +83,8 @@ ZoneDeck/
 │   │   └── src/
 │   │       model.rs      WindowInfo / WindowRule / ProcessRule（serde 相容舊 config.json）
 │   │       config/       設定的記憶體表示與讀寫，按主題分塊：
-│   │                     hotkey（快速鍵與滑鼠觸發）/ tray（工作列圖示外觀與點擊）
-│   │                     setting（一般設定）/ deck（工作區層級設定）
+│   │                     hotkey（快速鍵組合與滑鼠觸發）/ tray（通知區域圖示外觀與點擊）
+│   │                     setting（一般設定）/ deck（可單獨設定的欄位與覆寫）
 │   │                     store（不可分割寫入、schema 遷移、毀損隔離）
 │   │       matching.rs   視窗 / 處理程序規則與白名單比對
 │   │       paths.rs      資料目錄定位（安裝版走 %APPDATA%，可攜版就地，見下）
@@ -121,7 +121,7 @@ ZoneDeck/
 │   │       single_instance.rs  具名 mutex 單一執行個體
 │   │
 │   ├── picker/                     覆蓋層視窗選取器
-│   │   └── src/{lib,snapshot}.rs   設定程式的「繫結視窗」（Bind）與
+│   │   └── src/{lib,snapshot}.rs   設定程式的「綁定視窗」（Bind）與
 │   │                               「檢查視窗」（Inspect）共用同一份實作
 │   │
 │   └── agent/                      常駐核心（bin：core.exe）
@@ -130,7 +130,7 @@ ZoneDeck/
 │           ipc.rs        具名管道伺服端（建立失敗退避重試，不結束）
 │           runtime/      代理視窗：AgentState 編排 + 訊息迴圈，方法按職責分塊：
 │                         hotkeys（註冊與佔用記憶）/ decks（工作區切換與寄存）
-│                         hide_flow（隱藏還原編排）/ capture（一鍵收錄）
+│                         hide_flow（隱藏還原編排）/ capture（收錄視窗）
 │                         tray_ui（圖示標記與通知）/ persist（寫入磁碟）
 │                         commands（IPC 命令）/ menu / click / log_fmt
 └── apps/config/                    設定介面（Tauri 2 + Svelte 5）
@@ -202,11 +202,36 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 
 每次啟動的實際資料目錄與判定結果會寫進記錄檔的 `[START]` 標記，排查讀寫失敗先看它（路徑中的使用者目錄已去識別化為 `%USERPROFILE%`）。
 
+## 工作區與設定分層
+
+每個工作區是一組視窗／程序規則、一個直達快速鍵，以及它對全域設定的單獨設定。可單獨設定的欄位（`DeckScope`，共 20 個，清單見[設定檔欄位](/zh-tw/dev/config-reference#可單獨設定的欄位)）分三層存放：
+
+| 層 | 位置 | 說明 |
+| --- | --- | --- |
+| 全域設定 | `global_scope` | 各工作區的預設值 |
+| 單獨設定 | `decks[].overrides` | 稀疏存放，只記單獨設定的項目；沒記的項目跟隨全域，全域改了它也跟著變 |
+| 生效副本 | 頂層 `setting` 中的這 20 個欄位，以及頂層 `window_rules`／`process_rules` | 全域設定疊上啟用工作區的單獨設定（`DeckOverrides::resolve`），規則取自啟用工作區 |
+
+核心執行時只讀生效副本。`Config::normalize` 每次讀入都會重算它，所以手動修改頂層的這些欄位無效。快速鍵與其餘設定不在 `DeckScope` 裡，直接讀寫頂層，對所有工作區生效。設定介面的工作區頁把「全域 + 覆寫」攤開給控制項綁定，只把改動過的項目記回 `overrides`（`pages/DeckScope.svelte`、`lib/domain/scope.js`）。
+
+### 切換工作區
+
+通知區域選單、直達快速鍵與「循環切換工作區」都走 `switch_deck`（`agent/runtime/decks.rs`）。啟用工作區的隱藏紀錄由 `HideController` 持有，其餘工作區的寄存在 `deck_stash` 裡，切換就是一次交接：
+
+1. **收起啟用中的工作區**：它綁定的視窗還沒隱藏時，依它自己的設定隱藏一次（`Trigger::DeckSwitch`）。這次只取規則命中的視窗（`TargetMode::RulesOnly`）：不捎帶前景視窗，規則命中的設定視窗也會被剔除。隨後把整份隱藏紀錄寄存到它名下。
+2. **換設定**：把目標工作區的規則與生效值裝到頂層，並與讀入時一樣正規化。
+3. **復原目標工作區**：取出它上次寄存的隱藏紀錄，復原那些視窗。
+4. **收尾**：寫入設定與 `recovery.json`，依新設定重新註冊快速鍵與掛鉤，對齊通知區域圖示；`notifications.deck_switch()` 為真時顯示切換通知。
+
+在設定介面上按「啟用」時，介面儲存新的 `active_deck` 並傳送 `reload_config`；核心重新載入時發現啟用工作區變了，依同樣的順序交接（先收起原本的，再復原目標），只是不顯示通知。已刪除的工作區還寄存著的視窗，會在重新載入時由 `release_orphan_decks` 放回。
+
+核心自己寫入設定時（切換工作區、在通知區域選單切換自動隱藏、收錄目前視窗、從目前視窗新增工作區），`Status.config_rev` 加 1，設定介面據此重新讀取設定，免得手上的舊副本覆寫核心寫入的內容，見 [IPC 協定](/zh-tw/dev/ipc-protocol)。
+
 ## 核心內部：Agent 訊息迴圈
 
 `agent/runtime/` 是核心的中樞：它建立一個**隱藏的訊息視窗**並執行 Windows 訊息迴圈，彙整以下事件來源：
 
-- 全域快速鍵（`WM_HOTKEY`）；
+- 快速鍵（`WM_HOTKEY`）；
 - 滑鼠掛鉤（中鍵／側鍵／四角）；
 - 具名管道伺服端（來自設定介面的命令）；
 - 計時器（閒置偵測、狀態維護等）；

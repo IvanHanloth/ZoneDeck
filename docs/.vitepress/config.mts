@@ -81,8 +81,9 @@ export default defineConfig(async () => {
               {
                 text: '核心功能',
                 items: [
+                  { text: '工作区', link: '/guide/workspaces' },
                   { text: '绑定窗口与进程', link: '/guide/binding' },
-                  { text: '热键与鼠标手势', link: '/guide/hotkeys' },
+                  { text: '热键、鼠标与空闲', link: '/guide/hotkeys' },
                   { text: '隐藏设置', link: '/guide/hiding' },
                   { text: '进程冻结', link: '/guide/freeze' },
                   { text: '白名单', link: '/guide/whitelist' },
@@ -190,8 +191,9 @@ export default defineConfig(async () => {
               {
                 text: 'Features',
                 items: [
+                  { text: 'Workspaces', link: '/en/guide/workspaces' },
                   { text: 'Binding windows & processes', link: '/en/guide/binding' },
-                  { text: 'Hotkeys & mouse gestures', link: '/en/guide/hotkeys' },
+                  { text: 'Hotkeys, mouse & idle', link: '/en/guide/hotkeys' },
                   { text: 'Hiding options', link: '/en/guide/hiding' },
                   { text: 'Process freezing', link: '/en/guide/freeze' },
                   { text: 'Whitelist', link: '/en/guide/whitelist' },
@@ -290,8 +292,9 @@ export default defineConfig(async () => {
               {
                 text: '核心功能',
                 items: [
+                  { text: '工作區', link: '/zh-tw/guide/workspaces' },
                   { text: '綁定視窗與程序', link: '/zh-tw/guide/binding' },
-                  { text: '快速鍵與滑鼠手勢', link: '/zh-tw/guide/hotkeys' },
+                  { text: '快速鍵、滑鼠與閒置', link: '/zh-tw/guide/hotkeys' },
                   { text: '隱藏設定', link: '/zh-tw/guide/hiding' },
                   { text: '程序凍結', link: '/zh-tw/guide/freeze' },
                   { text: '白名單', link: '/zh-tw/guide/whitelist' },

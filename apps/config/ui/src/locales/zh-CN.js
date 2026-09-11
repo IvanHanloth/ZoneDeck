@@ -76,8 +76,8 @@ export default {
   "home.deleteTitle": "删除工作区",
   "home.deleteConfirm": "确定删除「{name}」吗？其绑定规则将一并删除，此操作无法撤销。",
   "home.deleted": "已删除「{name}」",
-    "override.custom": "单独设置",
 
+    "override.custom": "单独设置",
     "override.revertTitle": "改回全局",
     "override.globalValue": "全局：{value}",
     "override.reverted": "已改回全局",
@@ -457,7 +457,7 @@ export default {
   "options.helpOtherIcons": "想要隐藏其他应用的托盘图标？",
   // 文档站按语言分目录，锚点也随标题译文变化，故逐语言写全
   "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/guide/hiding#%E5%90%8C%E6%97%B6%E9%9A%90%E8%97%8F-zonedeck-%E6%89%98%E7%9B%98%E5%9B%BE%E6%A0%87",
+    "https://zonedeck.ivan-hanloth.cn/guide/options#%E9%9A%90%E8%97%8F%E5%85%B6%E4%BB%96%E5%BA%94%E7%94%A8%E7%9A%84%E6%89%98%E7%9B%98%E5%9B%BE%E6%A0%87",
   "options.taskbarSettings": "Windows 任务栏设置",
 
   "options.logCard": "日志",

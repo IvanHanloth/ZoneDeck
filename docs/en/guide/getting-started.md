@@ -4,22 +4,37 @@ title: Quick start
 
 # Quick start
 
-This chapter covers the basics: opening the settings window, controlling ZoneDeck from the tray menu, and the default hotkeys.
+This chapter covers the basics: how the settings window is organised, the status bar, the tray menu and the default hotkeys.
 
 ## First run
 
-The **first time** you open ZoneDeck after installing or updating, the **settings window** appears automatically so you can change hotkeys, bind windows and processes, and so on right away.
+The **first time** you open ZoneDeck after installing or updating, the **settings window** appears automatically so you can bind windows and change hotkeys right away. On the very first run it asks first whether you want to share anonymous usage statistics; declining does not affect any feature, and you can change it any time under General › Privacy.
 
 ## The settings window
 
-| Tab | Contents | Documentation |
+The navigation pane on the left has two levels.
+
+**Root level**: where the settings window opens.
+
+| Page | Contents | Documentation |
 | --- | --- | --- |
-| **Windows** | Choose the windows / processes to hide | [Binding windows & processes](/en/guide/binding) |
-| **Hotkeys & Mouse** | Keyboard hotkeys, mouse clicks, corner gestures, auto-hide on idle | [Hotkeys & mouse gestures](/en/guide/hotkeys) |
-| **Hiding** | Muting, pause key, tray icon, minimising — the extra behaviours applied when hiding | [Hiding options](/en/guide/hiding) |
-| **Alerts** | Notifications and tray icon status badges | [Alerts](/en/guide/notifications) |
+| **Workspaces** | The workspace list: activate, open, create and manage workspaces | [Workspaces](/en/guide/workspaces) |
+| **Hotkeys** | Every keyboard hotkey, applying to all workspaces | [Hotkeys, mouse & idle](/en/guide/hotkeys#keyboard-hotkeys) |
+| **Global settings** | The defaults for Mouse & idle, Hiding and Power & Memory | [Global settings and Custom items](/en/guide/workspaces#global-settings-and-custom-items) |
+| **Whitelist** | Which steps a program skips when hiding | [Whitelist](/en/guide/whitelist) |
+| **Power stats** | Running totals for freezing and efficiency mode | [Efficiency report](/en/guide/freeze#efficiency-report) |
 | **About & Feedback** | Version information, update checks, announcements, feedback | [Updates & feedback](/en/guide/update) |
-| **General** | Start with Windows, privileges, display language, logs, recovery tool | [General settings](/en/guide/options) |
+| **General** | Start with Windows, privileges, language, tray & notifications, When hiding, logs, tools | [General settings](/en/guide/options), [Alerts](/en/guide/notifications) |
+
+**Workspace level**: click **Open** on the Workspaces page; the page header reads "Workspaces › {workspace name} › {page}".
+
+| Page | Contents | Documentation |
+| --- | --- | --- |
+| **Overview** | Preview and rename, direct hotkey, replace bindings with open windows, Custom settings, delete the workspace | [Inside a workspace](/en/guide/workspaces#inside-a-workspace) |
+| **Bindings** | Which windows / processes this workspace hides | [Binding windows & processes](/en/guide/binding) |
+| **Mouse & idle** | Mouse buttons, corner gestures, auto-hide on idle | [Hotkeys, mouse & idle](/en/guide/hotkeys#mouse-idle) |
+| **Hiding** | Muting, pausing playback, minimising — the extra behaviours applied when hiding | [Hiding options](/en/guide/hiding) |
+| **Power & Memory** | Process freezing, efficiency mode and memory usage | [Process freezing](/en/guide/freeze) |
 
 ::: tip Settings save themselves
 Every change is **written to disk automatically and takes effect immediately** once you stop interacting. The core **hot-reloads** on configuration changes; no manual restart is needed.
@@ -61,7 +76,7 @@ The left side shows whether the core is running and offers matching shortcuts.
 
 - <ScrollText class="lucide-inline" /> **Open log folder**: open the `logs` folder containing the runtime logs, for troubleshooting.
 - <span style="opacity:.7">◐</span> **Switch theme**: cycle the interface theme between **follow system → light → dark**.
-- <span class="status-dot" style="color:#0e7490"></span> **Hotkey status**: shows whether the core is currently listening for hotkeys and mouse input. <span class="status-dot" style="color:#0e7490"></span> **Hotkeys active** means normal listening; while recording on the "Hotkeys & Mouse" page it temporarily shows <span class="status-dot" style="color:#e5484d"></span> **Hotkeys paused** to avoid accidental triggers.
+- <span class="status-dot" style="color:#0e7490"></span> **Hotkey status**: shows whether the core is currently listening for hotkeys and mouse input. <span class="status-dot" style="color:#0e7490"></span> **Hotkeys active** means normal listening; while the pointer is over the Hotkeys page or the Mouse & idle settings, or while a hotkey is being recorded, it temporarily shows <span class="status-dot" style="color:#e5484d"></span> **Hotkeys paused** to avoid accidental triggers.
 - <Check class="lucide-inline" style="color:#0e7490" /> **Save status**: shows **Saved** / **Saving…**. Changes save automatically; there is no save button.
 
 ## The tray menu
@@ -71,10 +86,12 @@ Day to day, **right-click the tray icon** to open the menu. It offers:
 ![ZoneDeck core tray menu](/static/screenshot-5.png)
 
 - **Settings**: open the settings window.
-- **Hide Windows / Show Windows**: quickly hide or show the bound windows.
+- **Hide Windows / Show Windows**: quickly hide or show the windows bound to the active workspace.
 - **Window Recovery Tool**: open the settings window on the window recovery tool — see [Window recovery & crash self-healing](/en/guide/recovery).
-- **Auto Hide**: pause / resume [auto-hide on idle](/en/guide/hotkeys#auto-hide-when-idle); a check mark means it is currently enabled.
+- **Auto Hide (workspace name)**: turn [auto-hide on idle](/en/guide/hotkeys#auto-hide-when-idle) on or off for the active workspace; a check mark means it is on.
 - **Start with Windows**: toggle starting automatically when you sign in.
+- **About**: open the About & Feedback page of the settings window.
+- **Workspaces**: with two or more workspaces, the menu lists them all, with a check mark on the active one; click another to switch — see [Switching workspaces](/en/guide/workspaces#switching-workspaces).
 - **Exit**: end the core process.
 
 ::: info Clicking the tray icon
@@ -83,7 +100,7 @@ By default a **left click** on the icon hides / shows the windows. You can chang
 
 ## Default hotkeys
 
-ZoneDeck ships with two keyboard hotkeys, both customisable under [Hotkeys & mouse gestures](/en/guide/hotkeys):
+ZoneDeck ships with two keyboard hotkeys, both customisable on the **Hotkeys** page in the navigation pane — see [Hotkeys, mouse & idle](/en/guide/hotkeys):
 
 | Function | Default hotkey | Description |
 | --- | --- | --- |
@@ -94,10 +111,10 @@ A fresh installation also enables **hide on middle mouse button double click** b
 
 ## Basic workflow
 
-1. Open the settings window → **Windows**, select the windows to hide on the left, and click "Add window" to bind them on the right.
-2. (Optional) Adjust the triggers under **Hotkeys & Mouse**.
-3. Close the settings window; the core stands by in the background.
-4. When you need to hide, press the hide hotkey or perform the mouse gesture — the bound windows vanish and are muted instantly.
-5. Trigger again to restore them.
+1. Open the settings window: the **Workspaces** page in the navigation pane holds a "Default workspace". Click **Open** to go into it, then switch to **Bindings**; while nothing is bound you can also click "Choose windows to hide" on its card.
+2. Tick the windows to hide on the left, and click "Add window" to bind them on the right.
+3. (Optional) Adjust the hide hotkey on the **Hotkeys** page, and mouse buttons, corners and auto-hide under **Global settings › Mouse & idle**.
+4. Close the settings window; the core stands by in the background.
+5. When you need to hide, press the hide hotkey or perform the mouse gesture — the bound windows vanish and are muted instantly. Trigger again to restore them.
 
-Next, read [Binding windows & processes](/en/guide/binding) to learn how to pick hiding targets precisely.
+When you want to switch between several sets of windows, create more workspaces — see [Workspaces](/en/guide/workspaces). To pick hiding targets precisely, read [Binding windows & processes](/en/guide/binding).

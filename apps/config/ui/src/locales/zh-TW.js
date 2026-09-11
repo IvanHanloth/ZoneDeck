@@ -75,8 +75,8 @@ export default {
   "home.deleteTitle": "刪除工作區",
   "home.deleteConfirm": "確定刪除「{name}」嗎？其綁定規則將一併刪除，此操作無法復原。",
   "home.deleted": "已刪除「{name}」",
-    "override.custom": "單獨設定",
 
+    "override.custom": "單獨設定",
     "override.revertTitle": "改回全域",
     "override.globalValue": "全域：{value}",
     "override.reverted": "已改回全域",
@@ -455,7 +455,7 @@ export default {
     "觸發隱藏時，設定視窗正開著就把它一起隱藏，復原時一併顯示；沒開著則不去動它。",
   "options.helpOtherIcons": "想要隱藏其他應用程式的通知區域圖示？",
   "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
+    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/options#%E9%9A%B1%E8%97%8F%E5%85%B6%E4%BB%96%E6%87%89%E7%94%A8%E7%A8%8B%E5%BC%8F%E7%9A%84%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
   "options.taskbarSettings": "Windows 工作列設定",
 
   "options.logCard": "記錄檔",

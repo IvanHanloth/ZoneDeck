@@ -4,9 +4,9 @@ title: Binding windows & processes
 
 # Binding windows & processes
 
-"Binding" determines **which windows are hidden** when you press the hotkey. By binding several targets you can hide every private window in one go, leaving nothing behind when you switch context.
+"Binding" determines **which windows are hidden** when you press the hotkey. Each workspace has its own bindings, and the hide hotkey hides the windows bound to the active workspace. By binding several targets you can hide every private window in one go, leaving nothing behind when you switch context.
 
-Open the settings window and switch to the **Windows** tab. It has two columns:
+Open a workspace from the **Workspaces** page in the settings window's navigation pane and go to its **Bindings** page (the header reads "Workspaces › {workspace name} › Bindings"). You are editing that workspace's bindings, whether or not it is active. The page has two columns:
 
 - **Left (Open windows)**: the windows currently present on the system.
 - **Right (Bound rules)**: the hiding rules you have added, split into "Hidden windows" and "Hidden processes".
@@ -31,11 +31,15 @@ ZoneDeck offers two levels of granularity:
 ## Adding a binding
 
 1. **Tick** one or more windows in the "Open windows" list on the left.
-2. Click the **"Add"** button on the matching list on the right:
+2. Click **Add window** or **Add process** on the matching list on the right:
     - Add to "Hidden windows" → creates a rule targeting that exact window.
     - Add to "Hidden processes" → creates a rule hiding every window of that program.
 
 If a window you just opened is missing from the left-hand list, click the **refresh** button above the list.
+
+You can also click **Pick** on a list and then click a window on screen: in Hidden windows it binds that window, in Hidden processes the program it belongs to (left-click to select, Esc or right-click to cancel).
+
+To build or top up the bindings from the windows that are open right now, see [Creating workspaces and adding windows](/en/guide/workspaces#creating-workspaces-and-adding-windows).
 
 ## Filtering and searching open windows
 
@@ -47,7 +51,7 @@ The open-windows list has filters to help you find a target among many:
 
 ## Removing a binding
 
-Find the rule you no longer need in the right-hand list and click its **remove** button. That window will no longer be hidden.
+Tick the rules you no longer need in the right-hand lists and click **Remove**. Those windows will no longer be hidden.
 
 ## Advanced: regular-expression matching
 

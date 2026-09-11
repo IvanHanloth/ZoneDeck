@@ -23,7 +23,7 @@ No. Hiding only records windows that were **visible at the time**, and restoring
 
 ## Antivirus flags or blocks ZoneDeck — what now?
 
-ZoneDeck listens for global hotkeys and hides windows, behaviour that antivirus software sometimes misreads. v3 uses a native single-file Rust implementation, which considerably reduces false positives. If it is still blocked:
+ZoneDeck registers system-wide hotkeys, watches the keyboard and mouse, and hides windows — behaviour that antivirus software sometimes misreads. v3 uses a native single-file Rust implementation, which considerably reduces false positives. If it is still blocked:
 
 - Add ZoneDeck's **program folder** to your antivirus allowlist;
 - Download from the [official Releases page](https://github.com/IvanHanloth/ZoneDeck/releases) rather than third-party sources.
@@ -37,17 +37,17 @@ Official artefacts carry build provenance (a Sigstore attestation). Advanced use
 Check in order:
 
 1. **Is the core running?** Look at the tray icon or the status bar at the bottom of the settings window.
-2. **Have you bound any windows?** With nothing bound and "Also hide the active window" off, there may be no target to hide. See [Binding windows & processes](/en/guide/binding).
+2. **Does the active workspace have bound windows?** Each workspace has its own bindings. If the active one has nothing bound and "Also hide the active window" is off, there may be no target to hide. See [Binding windows & processes](/en/guide/binding).
 3. **Is the hotkey taken?** Try a different combination, or turn on the [low-level keyboard hook](/en/guide/hotkeys#the-keyboard-hook-and-keeping-keys-from-other-apps) for it — the hook it switches to is not affected by hotkey-occupancy conflicts. See [Hotkey settings](/en/guide/hotkeys).
-4. **Are you on the "Hotkeys & Mouse" page?** That page pauses monitoring temporarily; it resumes when you leave.
+4. **Is the pointer over the Hotkeys page or the Mouse & idle settings?** The core stops listening while it is there, and resumes when you move away.
 
 ## A window was hidden and won't come back
 
-Use the [window recovery tool](/en/guide/recovery) (General → Tools) to tick and restore it. If you enabled "Also hide ZoneDeck's tray icon", use your **restore hotkey**.
+Use the [window recovery tool](/en/guide/recovery) (General → Tools) to tick and restore it. If you enabled "Also hide the tray icon", use your **restore hotkey**.
 
 ## Can ZoneDeck hide other programs' tray icons?
 
-ZoneDeck can only hide [its own tray icon](/en/guide/hiding); it cannot touch tray icons owned by other programs. Windows provides this itself: for detailed steps see Microsoft's guide [Customize the taskbar in Windows · System tray](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray), or open the [taskbar settings](ms-settings:taskbar) directly (the link works only on Windows) and choose which icons appear in the taskbar corner.
+ZoneDeck can only hide [its own tray icon](/en/guide/options#also-hide-the-tray-icon); it cannot touch tray icons owned by other programs. Those are managed by Windows — see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
 
 ## The enhanced freezing switch is greyed out
 
@@ -72,7 +72,7 @@ The error message names the path it failed on, which tells you which folder is a
 
 ## Will updating lose my configuration?
 
-No. The `config.json` structure is **fully compatible** with older versions, so your bindings, hotkeys and options are preserved. The flat bindings from v2 are migrated to the new rule format automatically.
+No. Older `config.json` files load as they are, so your bindings, hotkeys and options are preserved, and the flat bindings from v2 are migrated to the new rule format automatically. The first upgrade to a version with workspaces puts your existing bindings into the "Default workspace" and turns your existing settings into Global settings. When upgrading from a version before v3.3.1.0, the three hide / show hotkeys and the two "When hiding" options become shared by all workspaces; if some workspace had different values, the core shows a one-time "Settings migrated" notification and the log lists the details.
 
 ## Which systems does ZoneDeck support?
 

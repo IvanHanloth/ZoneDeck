@@ -47,7 +47,7 @@ The core **cannot** be a Session 0 Windows service, or it could not enumerate an
 
 | Capability | API used | Notes |
 | --- | --- | --- |
-| Global hotkeys | `RegisterHotKey` | The most standard and complete trigger mechanism |
+| System-wide hotkeys | `RegisterHotKey` | The most standard and complete trigger mechanism |
 | Hooked hotkeys | `WH_KEYBOARD_LL` | Installed only when a hotkey enables the low-level keyboard hook, or uses a modifier-only / multi-key combination |
 | Mouse / corners | `WH_MOUSE_LL` | Installed only when mouse or corner triggers are enabled |
 | Idle detection | `GetLastInputInfo` | No need to monitor the keyboard continuously |
@@ -84,8 +84,8 @@ ZoneDeck/
 │   │   └── src/
 │   │       model.rs      WindowInfo / WindowRule / ProcessRule (serde-compatible with old config.json)
 │   │       config/       In-memory config and its file I/O, split by topic:
-│   │                     hotkey (hotkeys and mouse triggers) / tray (tray look and clicks)
-│   │                     setting (general settings) / deck (per-workspace config)
+│   │                     hotkey (hotkey combinations and mouse triggers) / tray (tray look and clicks)
+│   │                     setting (general settings) / deck (per-workspace fields and overrides)
 │   │                     store (atomic writes, schema migration, corruption quarantine)
 │   │       matching.rs   Window / process rule and whitelist matching
 │   │       paths.rs      Data-folder resolution (%APPDATA% when installed, in place when portable)
@@ -134,7 +134,7 @@ ZoneDeck/
 │           runtime/      The agent window: AgentState orchestration + message loop, with its
 │                         methods grouped by concern:
 │                         hotkeys (registration and conflict memory) / decks (workspace switching)
-│                         hide_flow (hide/restore orchestration) / capture (one-key capture)
+│                         hide_flow (hide/restore orchestration) / capture (adding open windows)
 │                         tray_ui (icon, badge, notifications) / persist (writing to disk)
 │                         commands (IPC commands) / menu / click / log_fmt
 └── apps/config/                    Settings app (Tauri 2 + Svelte 5)
@@ -209,11 +209,36 @@ Following the identifier in `tauri.conf.json`, Tauri puts the WebView2 user data
 
 The data folder actually in use, and how it was chosen, are written to the log's `[START]` marker on every start; check that first when diagnosing read/write failures (the user folder in the path is redacted to `%USERPROFILE%`).
 
+## Workspaces and configuration layers
+
+Each workspace is a set of window / process rules, a direct hotkey, and its Custom items over Global settings. The fields a workspace can customize (`DeckScope`, 20 of them; see [Configuration fields](/en/dev/config-reference#per-workspace-fields)) are stored in three layers:
+
+| Layer | Location | Description |
+| --- | --- | --- |
+| Global settings | `global_scope` | The defaults for every workspace |
+| Custom | `decks[].overrides` | Sparse: only Custom items are stored; anything else follows Global settings, including later changes to them |
+| Effective copy | These 20 fields in the top-level `setting`, plus the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied (`DeckOverrides::resolve`), plus the active workspace's rules |
+
+At run time the core reads only the effective copy. `Config::normalize` recomputes it on every load, which is why editing these top-level fields by hand has no effect. Hotkeys and the remaining settings are not part of `DeckScope`: they are read and written at the top level and apply to every workspace. The settings window's workspace pages spread "global + overrides" out for the controls to bind to, and write back only the items that changed (`pages/DeckScope.svelte`, `lib/domain/scope.js`).
+
+### Switching workspaces
+
+The tray menu, direct hotkeys and "Cycle through workspaces" all go through `switch_deck` (`agent/runtime/decks.rs`). The active workspace's hidden-window records are held by `HideController`; every other workspace's are stashed in `deck_stash`. A switch is a handover:
+
+1. **Put the active workspace away**: if its bound windows are not hidden yet, hide them once using its own settings (`Trigger::DeckSwitch`). This pass takes only windows matched by rules (`TargetMode::RulesOnly`): the foreground window is not included, and a settings window matched by a rule is dropped. The whole hidden-window record is then stashed under that workspace.
+2. **Swap the configuration**: load the target workspace's rules and effective values into the top level, normalised the same way as on load.
+3. **Bring the target back**: take the records it stashed last time and restore those windows.
+4. **Finish**: persist the configuration and `recovery.json`, re-register hotkeys and hooks for the new configuration, and bring the tray icon in line; show the switch notification when `notifications.deck_switch()` is true.
+
+When **Activate** is clicked in the settings window, the UI saves the new `active_deck` and sends `reload_config`; while reloading, the core sees that the active workspace changed and performs the same handover (put the old one away, then restore the target), just without the notification. Windows still stashed under a workspace that has since been deleted are released by `release_orphan_decks` during the reload.
+
+Whenever the core writes the configuration itself (switching workspaces, toggling auto-hide from the tray menu, Add open windows, New workspace from open windows), `Status.config_rev` goes up by one and the settings window reloads its copy, so an older copy never overwrites what the core wrote; see [IPC protocol](/en/dev/ipc-protocol).
+
 ## Inside the core: the agent message loop
 
 `agent/runtime/` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
 
-- Global hotkeys (`WM_HOTKEY`);
+- Hotkeys (`WM_HOTKEY`);
 - The mouse hook (middle / side buttons, corners);
 - The named-pipe server (commands from the settings window);
 - Timers (idle detection, state maintenance, and so on);

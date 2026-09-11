@@ -6,7 +6,7 @@ title: Process freezing
 
 **Process freezing** enhances window hiding: the matching process is suspended along with the window, so it stops consuming CPU (pausing background video decoding, game rendering, and so on). It is resumed automatically when the windows are restored.
 
-The related settings live in the **Power & Memory** tab of the settings window, which also holds [efficiency mode](#efficiency-mode) — a way to save power without stopping the process.
+The related settings live in two places in the settings window: **Global settings › Power & Memory** holds the defaults for every workspace, and each workspace can customize any of them on its own Power & Memory page (see [Workspaces](/en/guide/workspaces)). The same page also holds [efficiency mode](#efficiency-mode) — a way to save power without stopping the process.
 
 ::: warning Freezing is an advanced feature
 Freezing stops the target process entirely, so its background work (downloads, incoming messages) is paused too. Enable it only once you understand the impact.
@@ -105,7 +105,7 @@ This option is still in beta. It **may lengthen the time restoring takes in exch
 
 ## Efficiency report
 
-The bottom of the Power & Memory page carries an **efficiency report**, covering the statistics from ZoneDeck's power control: how many processes it has frozen, how often efficiency mode was applied, how much memory was paged out, and the electricity and CO₂ estimated from all of that.
+The **Power stats** page in the navigation pane carries an **efficiency report** covering ZoneDeck's power control across all workspaces: how many processes it has frozen, how often efficiency mode was applied, how much memory was paged out, and the electricity and CO₂ estimated from all of that.
 
 | Figure | Source |
 | --- | --- |

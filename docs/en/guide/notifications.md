@@ -4,7 +4,7 @@ title: Alerts
 
 # Alerts
 
-ZoneDeck reflects the core's state through two kinds of hints: **system notifications** and **tray icon badges**. The **General** tab of the settings window lets you decide whether the tray icon is shown at all, what clicking it does, and how notifications and badges behave — so you stay informed without being interrupted.
+ZoneDeck reflects the core's state through two kinds of hints: **system notifications** and **tray icon badges**. The **Tray & notifications** group on the settings window's **General** page lets you decide whether the tray icon is shown at all, what clicking it does, and how notifications and badges behave — so you stay informed without being interrupted. These settings apply to every workspace.
 
 ## Show the tray icon
 
@@ -12,7 +12,7 @@ The tray icon appears in the notification area by default. Turn this option off 
 
 - **On** by default.
 - With the icon gone, its click actions, tooltip and status badges stop working and the corresponding settings are greyed out. **Notifications are unaffected** and keep coming through.
-- **Also hide ZoneDeck's tray icon** ([Hiding options](/en/guide/hiding#also-hide-zonedeck-s-tray-icon)) is tied to hiding windows and is independent of this switch.
+- [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) (General › When hiding) only hides the icon while windows are hidden, and is unavailable while this switch is off.
 - The switch takes effect immediately — no need to restart the core.
 
 ::: warning Work out how to get back in before you turn it off
@@ -51,6 +51,15 @@ Windows cannot tell on the first click whether a second one is coming. So as soo
 | **Startup setting changed** | Shows the new state when startup is toggled | On |
 | **Windows hidden** | Shown each time windows are hidden | Off |
 | **Windows shown** | Shown each time windows are restored | Off |
+| **Workspace switched** | Shown when a hotkey or the tray menu switches the workspace, naming the one now active | Off |
+| **Hidden-window records go stale** | Shown when, after an abnormal exit, some hidden-window records no longer match (the window was closed, its handle reused, or it was shown by something else) | On |
+
+- When upgrading from an older version, "Workspace switched" inherits the "Windows shown" setting, so whether you get the notification does not change.
+- Clicking **Activate** in the settings window to switch workspaces does not raise this notification.
+
+::: info A one-time migration notice
+When upgrading from a version before v3.3.1.0, the Hide / show windows, Hide windows only and Show windows only hotkeys and the two "When hiding" options become shared by all workspaces. If some workspace had values that differ from the shared ones, the core shows a one-time "Settings migrated" notification on startup, and the log lists each change. It appears only once and is not controlled by the switches above.
+:::
 
 ## Tray icon status
 
@@ -81,6 +90,6 @@ Hovering over the tray icon shows "ZoneDeck" by default. Turn this option off to
 - **Hide / show notifications are off by default**: hiding is there to protect your privacy, and a notification on every hide would only draw attention, so they are not shown. Turn them on if you want explicit feedback.
 - **Start / exit / startup notifications are on by default**: these are infrequent events, and keeping them helps you confirm the core's state.
 
-::: info Not the same as "Also hide ZoneDeck's tray icon"
-[Also hide ZoneDeck's tray icon](/en/guide/hiding#also-hide-zonedeck-s-tray-icon) is tied to **hiding windows** and comes back when you restore; "Show the tray icon" on this page keeps the tray icon **hidden for good**.
+::: info Not the same as "Also hide the tray icon"
+[Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) is tied to **hiding windows** and comes back when you restore; "Show the tray icon" on this page keeps the tray icon **hidden for good**.
 :::

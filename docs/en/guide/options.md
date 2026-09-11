@@ -4,7 +4,7 @@ title: General settings
 
 # General settings
 
-The **General** tab of the settings window gathers startup privileges, the display language, logs and tools. For the extra behaviours applied when hiding see [Hiding options](/en/guide/hiding); for process freezing and memory trimming see [Process freezing](/en/guide/freeze) (those settings live in the **Power & Memory** tab); for the window recovery tool see [Window recovery & crash self-healing](/en/guide/recovery).
+The **General** page at the bottom of the settings window's navigation pane gathers startup privileges, the display language, tray & notifications, When hiding, logs and tools; these settings apply to every workspace. For tray & notifications see [Alerts](/en/guide/notifications); for the rest of what happens when hiding see [Hiding options](/en/guide/hiding); for the window recovery tool see [Window recovery & crash self-healing](/en/guide/recovery).
 
 ![ZoneDeck general settings page](/static/screenshot-4.png)
 
@@ -34,6 +34,35 @@ Options: **Follow system / 简体中文 / English / 繁體中文**. Default **Fo
 - With "Follow system", the Windows display language decides: Chinese (Taiwan / Hong Kong / Macau) shows Traditional Chinese, other Chinese variants show Simplified Chinese, English shows English, and any other language falls back to Simplified Chinese.
 - Changes take effect immediately in both the settings window and the core; no restart is needed.
 - Runtime logs are unaffected by this setting and are always written in Simplified Chinese.
+
+## When hiding
+
+Takes care of ZoneDeck itself when windows are hidden. Both options apply to every workspace.
+
+### Also hide the tray icon
+
+When on, hiding the windows **hides ZoneDeck's own tray icon as well** for extra discretion; triggering restore brings back both the windows and the icon.
+
+- **Off** by default. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon); otherwise it is greyed out.
+- It only affects ZoneDeck's own tray icon — it **does not hide other programs' tray icons** (including the icons of the programs whose windows are hidden).
+- To keep the icon hidden **all the time**, turn off [Show the tray icon](/en/guide/notifications#show-the-tray-icon) instead; this option only applies while windows are hidden.
+
+::: warning
+Once the tray icon is hidden you cannot click it to restore or open the settings. Be sure to remember your **hide / show hotkey** or mouse gesture, and use that to restore.
+:::
+
+### Also hide the settings window
+
+When hiding is triggered, the ZoneDeck settings window is **hidden along with everything else** if it happens to be open, and comes back with the rest on restore; if it is not open, it is left alone.
+
+- **On** by default.
+- [Open the settings window](/en/guide/notifications#tray-icon-click-actions) on the tray releases it first, so the settings window is always one click away while the icon is there.
+- With [process freezing](/en/guide/freeze) enabled, the settings window is frozen once hidden.
+- Switching workspaces never puts the settings window away.
+
+### Hide other apps' tray icons
+
+ZoneDeck can only hide its own tray icon. Other programs' icons are managed by Windows: open the taskbar settings (the **Windows taskbar settings** link at the bottom of the When hiding group, or [taskbar settings](ms-settings:taskbar) here — the link works only on Windows, and the browser asks for confirmation first) and choose which icons appear in the taskbar corner. For detailed steps see Microsoft's guide [Customize the taskbar in Windows](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray).
 
 ## Logs
 

@@ -75,8 +75,8 @@ export default {
   "home.deleteTitle": "Delete workspace",
   "home.deleteConfirm": "Delete “{name}”? Its binding rules will be removed as well. This cannot be undone.",
   "home.deleted": "Deleted “{name}”",
-    "override.custom": "Custom",
 
+    "override.custom": "Custom",
     "override.revertTitle": "Reset to global",
     "override.globalValue": "Global: {value}",
     "override.reverted": "Reset to global",
@@ -473,7 +473,7 @@ export default {
     "When hiding is triggered, hide the settings window too if it is open, and bring it back with everything else; if it is not open, nothing happens.",
   "options.helpOtherIcons": "Want to hide other apps' tray icons?",
   "options.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/en/guide/hiding#also-hide-zonedeck-s-tray-icon",
+    "https://zonedeck.ivan-hanloth.cn/en/guide/options#hide-other-apps-tray-icons",
   "options.taskbarSettings": "Windows taskbar settings",
 
   "options.logCard": "Logs",
