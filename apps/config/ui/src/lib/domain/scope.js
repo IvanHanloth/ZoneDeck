@@ -2,8 +2,8 @@
 //
 // 与后端 `DeckOverrides` 同一套语义：
 //   覆盖项里没有的字段 → 使用全局配置，全局改了它跟着变；
-//   覆盖项里有的字段   → 工作区级，全局再改也不影响它。
-// 「值恰好等于全局」不算改回全局——那是一个明确动作，见 revertField。
+//   覆盖项里有的字段   → 单独设置，全局再改也不影响它。
+// 「值恰好等于全局」不算改回全局——那是一个明确动作，见 revertFields。
 
 /** 一个工作区实际生效的配置：全局叠上它自己的覆盖项。 */
 export function resolveScope(overrides, global) {
@@ -19,13 +19,18 @@ function definedOnly(overrides) {
     return out;
 }
 
-/** 这一项走的是工作区级配置吗。 */
+/** 这一项是单独设置的吗。 */
 export function isOverridden(overrides, field) {
     const v = overrides?.[field];
     return v !== undefined && v !== null;
 }
 
-/** 走工作区级配置的字段名。 */
+/** 一行里任一字段被覆盖，这一行就算单独设置。 */
+export function isRowOverridden(overrides, fields) {
+    return fields.some((f) => isOverridden(overrides, f));
+}
+
+/** 单独设置的字段名。 */
 export function overriddenFields(overrides) {
     return Object.keys(definedOnly(overrides));
 }
@@ -46,11 +51,15 @@ export function mergeChanges(overrides, scope, effective) {
     return changed;
 }
 
-/** 把某一项改回使用全局配置。返回它原本是不是工作区级。 */
-export function revertField(overrides, field) {
-    if (!isOverridden(overrides, field)) return false;
-    delete overrides[field];
-    return true;
+/** 把一行改回全局：删掉其中被覆盖的字段，返回删掉的旧值（字段 → 值）。 */
+export function revertFields(overrides, fields) {
+    const removed = {};
+    for (const f of fields) {
+        if (!isOverridden(overrides, f)) continue;
+        removed[f] = overrides[f];
+        delete overrides[f];
+    }
+    return removed;
 }
 
 /** 深比较；配置里只有原始值、数组与朴素对象，JSON 足够且键序稳定。 */

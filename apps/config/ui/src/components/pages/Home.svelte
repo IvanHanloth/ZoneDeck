@@ -41,7 +41,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
   } from "../../lib/stores/decks.svelte.js";
   import {setEditingDeck} from "../../lib/stores/editing.svelte.js";
   import {capturable, deckNameKey, mouseEnabled} from "../../lib/domain/decks.js";
-  import {revertField} from "../../lib/domain/scope.js";
+  import {revertFields} from "../../lib/domain/scope.js";
   import {overriddenCount, scopeSections} from "../../lib/domain/scopeView.js";
 
   /** 轮播中聚焦的工作区下标。 */
@@ -100,10 +100,9 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     else if (e.key === "ArrowRight") next();
   }
 
-  /** 把一行改回使用全局配置；热键行连它的两个开关一起还原。 */
+  /** 把一行改回全局。 */
   function revert(row) {
-      if (!current?.overrides) return;
-      for (const f of row.fields) revertField(current.overrides, f);
+      if (current?.overrides) revertFields(current.overrides, row.fields);
   }
 
   function activate() {
@@ -282,9 +281,9 @@ import {toast} from "../../lib/stores/toast.svelte.js";
           <IconBoxes width="12" height="12" />
           {t("home.processCount", { n: rules.processes.length })}
         </span>
-        <span class="chip" class:off={!scope.hide_hotkey}>
+        <span class="chip" class:off={!app.config.hotkey.hide_hotkey}>
           <IconKeyboard width="12" height="12" />
-          {t("home.hideHotkeyBadge", { key: scope.hide_hotkey || t("common.empty") })}
+          {t("home.hideHotkeyBadge", { key: app.config.hotkey.hide_hotkey || t("common.empty") })}
         </span>
         <span class="chip" class:off={!scope.freeze_after_hide}>
           <IconSnowflake width="12" height="12" />

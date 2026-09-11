@@ -1,18 +1,20 @@
 <script>
-    // 全局热键：不随工作区切换的那几个。
-    // 隐藏/显示、鼠标触发、四角、空闲自动隐藏都是工作区级的，在工作区二级页里。
+    // 热键：全部键盘热键，均为全局配置。
     import {onDestroy, onMount} from "svelte";
     import SettingsGroup from "../fluent/SettingsGroup.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
+    import IconRepeat from "~icons/lucide/repeat";
+    import IconEyeOff from "~icons/lucide/eye-off";
+    import IconEye from "~icons/lucide/eye";
+    import IconAppWindow from "~icons/lucide/app-window";
     import IconLayers from "~icons/lucide/layers";
     import IconCrosshair from "~icons/lucide/crosshair";
     import IconPower from "~icons/lucide/power";
-    import IconAppWindow from "~icons/lucide/app-window";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {app} from "../../lib/stores/app.svelte.js";
-import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
+    import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
 
-    // 录制期间暂停核心监控，与工作区热键页同一套做法。
+    // 鼠标停在本页时暂停核心监控，录制热键时不会误触发。
     const REASON = {area: "global-hotkeys-panel"};
 
     onMount(() => {
@@ -29,6 +31,38 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
         onpointerenter={() => suspendMonitoring(REASON)}
         onpointerleave={() => resumeMonitoring(REASON)}
 >
+    <SettingsGroup title={t("globalHotkeys.hideCard")}>
+        <HotkeyRecorder
+                bind:hook={app.config.hotkey.hide_hook}
+                bind:intercept={app.config.hotkey.hide_intercept}
+                bind:value={app.config.hotkey.hide_hotkey}
+                icon={IconRepeat}
+                label={t("hotkeys.hideShow")}
+        />
+        <HotkeyRecorder
+                bind:hook={app.config.hotkey.hide_only_hook}
+                bind:intercept={app.config.hotkey.hide_only_intercept}
+                bind:value={app.config.hotkey.hide_only_hotkey}
+                icon={IconEyeOff}
+                label={t("hotkeys.hideOnly")}
+        />
+        <HotkeyRecorder
+                bind:hook={app.config.hotkey.show_only_hook}
+                bind:intercept={app.config.hotkey.show_only_intercept}
+                bind:value={app.config.hotkey.show_only_hotkey}
+                icon={IconEye}
+                label={t("hotkeys.showOnly")}
+        />
+        <HotkeyRecorder
+                bind:hook={app.config.hotkey.hide_foreground_hook}
+                bind:intercept={app.config.hotkey.hide_foreground_intercept}
+                bind:value={app.config.hotkey.hide_foreground_hotkey}
+                description={t("hotkeys.hideForegroundDesc")}
+                icon={IconAppWindow}
+                label={t("hotkeys.hideForeground")}
+        />
+    </SettingsGroup>
+
     <SettingsGroup title={t("globalHotkeys.deckCard")}>
         <HotkeyRecorder
                 bind:hook={app.config.hotkey.deck_cycle_hook}
@@ -56,23 +90,11 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
         />
     </SettingsGroup>
 
-    <SettingsGroup title={t("globalHotkeys.windowCard")}>
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.hide_foreground_hook}
-                bind:intercept={app.config.hotkey.hide_foreground_intercept}
-                bind:value={app.config.hotkey.hide_foreground_hotkey}
-                description={t("hotkeys.hideForegroundDesc")}
-                icon={IconAppWindow}
-                label={t("hotkeys.hideForeground")}
-        />
-    </SettingsGroup>
-
     <SettingsGroup title={t("globalHotkeys.appCard")}>
         <HotkeyRecorder
                 bind:hook={app.config.hotkey.close_hook}
                 bind:intercept={app.config.hotkey.close_intercept}
                 bind:value={app.config.hotkey.close_hotkey}
-                description={t("globalHotkeys.appCardDesc")}
                 icon={IconPower}
                 label={t("hotkeys.closeApp")}
         />

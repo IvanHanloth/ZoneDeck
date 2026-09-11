@@ -1,18 +1,24 @@
 <script>
-    import OverrideBadge from "../widgets/OverrideBadge.svelte";
   // Win11 SettingsCard：一项一卡。icon 传 unplugin-icons 组件本身。
   // variant="sub" 用于 Expander 内的子行：无独立卡面，靠分隔线区分。
+  import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import {registerRow} from "../../lib/stores/override.svelte.js";
+
   let {
     icon: Icon = null,
     iconColor = "",
     label,
-      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
-      field = "",
+    /** 本行对应的配置字段；一行含多个字段时改用 fields。 */
+    field = "",
+    fields = null,
     description = "",
     control,
     disabled = false,
     variant = "card",
   } = $props();
+
+  const row = $derived(fields ?? (field ? [field] : []));
+  registerRow(() => row);
 </script>
 
 <!-- data-setting 供顶部搜索定位到具体某一项，标题即锚点，无需逐个登记 id -->
@@ -26,7 +32,7 @@
     <div class="text">
         <div class="label">
             {label}
-            <OverrideBadge {field}/>
+            <OverrideBadge fields={row}/>
         </div>
       {#if description}<div class="desc">{description}</div>{/if}
     </div>
@@ -84,10 +90,12 @@
   .text {
     min-width: 0;
   }
+  /* 标记排不下时换到下一行，不挤压标题 */
   .label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
     line-height: 20px;
   }
   .desc {

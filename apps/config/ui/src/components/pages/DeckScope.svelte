@@ -11,7 +11,7 @@
     import {applyScopeEdits, effectiveScope, globalScope} from "../../lib/stores/decks.svelte.js";
     import {editingDeck} from "../../lib/stores/editing.svelte.js";
     import {provideOverrides} from "../../lib/stores/override.svelte.js";
-    import {isOverridden, revertField} from "../../lib/domain/scope.js";
+    import {isRowOverridden, revertFields} from "../../lib/domain/scope.js";
 
     /** 渲染哪一块："hotkeys" | "hide" | "power"。 */
     let {which} = $props();
@@ -20,20 +20,22 @@
     let editing = $state(null);
     /** 上一次落到覆盖项里的那份，用来判断这次哪些项真的变了。 */
     let baseline = null;
-    /** 这份 editing 是为哪个工作区摊开的；换了工作区就重新摊一次。 */
+    /** 这份 editing 是为哪个工作区对象摊开的；换了工作区或整份重读配置后重新摊一次。 */
     let loadedFor = null;
 
-    // 每一行据此标出「工作区级」并提供还原入口。
+    // 每一行据此标出「单独设置」，并可整行改回全局。
     provideOverrides({
-        isOverridden: (field) => isOverridden(editingDeck()?.overrides, field),
-        revert: (field) => {
+        isOverridden: (fields) => isRowOverridden(editingDeck()?.overrides, fields),
+        revert: (fields) => {
             const deck = editingDeck();
-            if (!deck || !revertField(deck.overrides, field)) return;
-            // 摊开的那份要立刻回到全局值，界面才会当场变过来；
-            // 基线一并更新，否则下一轮 effect 会把它当成新改动再记一次。
-            const value = structuredClone($state.snapshot(globalScope()[field]));
-            editing[field] = value;
-            if (baseline) baseline[field] = structuredClone(value);
+            if (!deck?.overrides) return;
+            const global = globalScope();
+            // 摊开的那份立刻回到全局值；基线一并更新，免得下一轮 effect 当成新改动再记一次。
+            for (const field of Object.keys(revertFields(deck.overrides, fields))) {
+                const value = structuredClone($state.snapshot(global[field]));
+                editing[field] = value;
+                if (baseline) baseline[field] = structuredClone(value);
+            }
         },
     });
 
@@ -43,8 +45,8 @@
         const snap = $state.snapshot(editing);
         if (!deck) return;
 
-        if (loadedFor !== deck.id) {
-            loadedFor = deck.id;
+        if (loadedFor !== deck) {
+            loadedFor = deck;
             baseline = structuredClone($state.snapshot(effectiveScope(deck)));
             editing = structuredClone(baseline);
             return;
@@ -57,7 +59,7 @@
 
 {#if editing}
     {#if which === "hotkeys"}
-        <HotkeysPanel setting={editing} hotkey={editing} deck={editingDeck()}/>
+        <HotkeysPanel setting={editing} deck={editingDeck()}/>
     {:else if which === "hide"}
         <HidePanel setting={editing}/>
     {:else}

@@ -2,6 +2,8 @@
 //
 // 只在开发构建里被引入（见 index.js 的动态导入），不进生产包。
 
+import {resolveScope} from "../domain/scope.js";
+
 const mockConfig = {
   version: "v3.0.0.0",
   history: [],
@@ -117,8 +119,7 @@ const mockConfig = {
       ignore_mute: false,
     },
   ],
-  // 与后端归一一致：顶层规则与工作区级设置都是启用工作区的权威副本。
-  // 真实环境每个 deck 的 scope 由后端写全，这里只列有代表性的几项供预览。
+  // 顶层规则与工作区级设置是启用工作区的生效副本；各工作区只存覆盖项。
   decks: [
     {
       id: "default",
@@ -185,7 +186,7 @@ const mockConfig = {
         order: 1,
         // 只改了这几项，其余仍跟着全局走。
         overrides: {
-        hide_hotkey: "Ctrl+Shift+Q",
+        minimize_before_hide: true,
         freeze_after_hide: true,
         auto_hide_enabled: true,
         auto_hide_time: 15,
@@ -199,7 +200,6 @@ const mockConfig = {
       process_rules: [],
         order: 2,
         overrides: {
-        hide_hotkey: "Ctrl+Alt+Q",
         mute_after_hide: false,
         },
     },
@@ -207,23 +207,11 @@ const mockConfig = {
     active_deck: "default",
     // 全局配置：所有工作区的基准。真实环境由后端写全。
     global_scope: {
-        hide_hotkey: "Ctrl+Q",
-        hide_hook: false,
-        hide_intercept: false,
-        hide_only_hotkey: "",
-        hide_only_hook: false,
-        hide_only_intercept: false,
-        show_only_hotkey: "",
-        show_only_hook: false,
-        show_only_intercept: false,
         mute_after_hide: true,
         send_before_hide: false,
         resume_media_after_show: false,
         minimize_before_hide: false,
         hide_current: true,
-        hide_icon_after_hide: false,
-        hide_config_after_hide: true,
-        show_float_window: false,
         freeze_after_hide: false,
         enhanced_freeze: false,
         power_scope: "self",
@@ -260,10 +248,15 @@ const mockWindows = [
 
 /** mock 下的核心监控状态。 */
 let mockMonitoring = true;
-/** mock 下的自动隐藏开关（随 save_config 更新，供状态轮询回读联动）。 */
-let mockAutoHide = mockConfig.setting.auto_hide_enabled;
-/** mock 下核心当前启用的工作区。 */
-let mockActiveDeck = mockConfig.active_deck;
+/** mock 下「磁盘上」的配置：save_config 存下，load_config 读回，状态查询据此回报。 */
+let savedConfig = mockConfig;
+
+/** 启用工作区的自动隐藏生效值：全局配置叠上它的覆盖项。 */
+function activeAutoHide(config) {
+  const deck = config.decks?.find((d) => d.id === config.active_deck);
+  return !!resolveScope(deck?.overrides, config.global_scope).auto_hide_enabled;
+}
+
 /** mock 下的开机自启状态（有状态，供预览联动 UI）。 */
 let mockAutostart = false;
 /** mock 下的能效统计；重置按钮在预览里也能看出效果。 */
@@ -282,7 +275,7 @@ let mockPowerStats = {
 export function mockInvoke(cmd, args) {
   switch (cmd) {
     case "load_config":
-      return { config: structuredClone(mockConfig), fallback: null, schema_note: null };
+      return { config: structuredClone(savedConfig), fallback: null, schema_note: null };
     case "list_windows":
       return structuredClone(mockWindows);
     case "window_icons":
@@ -295,13 +288,11 @@ export function mockInvoke(cmd, args) {
         hidden: false,
         elevated: false,
         monitoring: mockMonitoring,
-        auto_hide_enabled: mockAutoHide,
-        active_deck: mockActiveDeck,
+        auto_hide_enabled: activeAutoHide(savedConfig),
+        active_deck: savedConfig.active_deck,
       };
     case "save_config":
-      mockAutoHide = !!args?.config?.setting?.auto_hide_enabled;
-      // 预览里核心即「保存了什么就是什么」，据此回报当前工作区。
-      mockActiveDeck = args?.config?.active_deck ?? mockActiveDeck;
+      if (args?.config) savedConfig = structuredClone(args.config);
       return null;
     case "set_hotkeys_enabled":
       mockMonitoring = !!args?.enabled;

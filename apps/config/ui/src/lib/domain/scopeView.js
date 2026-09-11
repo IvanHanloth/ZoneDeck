@@ -1,80 +1,54 @@
-// 工作区配置一览：把一份 DeckScope 摊成分组的可读行，供「查看完整配置」列出。
+// 工作区级配置一览：把一份生效配置摊成按页面分组的可读行。
 //
-// 每行记住自己由哪些字段拼成（`fields`），据此判断它走的是工作区级还是全局配置：
-// 只要其中任一字段被覆盖，这一行就算工作区级。热键的组合、钩子、不传递三个字段
-// 合成一行显示，与热键页上的一张卡片对应。
-//
-// 后端新增 DeckScope 字段而这里忘了登记时，会落进「其他」分组按原始键名显示，
-// 宁可难看也不静默漏掉。
+// 一行对应页面上的一个「单独设置」标记：任一字段被覆盖即算单独设置，改回时整行一起改回。
+// 后端新增字段而这里没登记时，落进「其他」分组按原始键名显示。
 
-import {isOverridden} from "./scope.js";
+import {isRowOverridden} from "./scope.js";
 
-/** 热键行：主组合 + 它的两个开关。 */
-const HOTKEY_ROWS = [
-    {field: "hide_hotkey", labelKey: "hotkeys.hideShow"},
-    {field: "hide_only_hotkey", labelKey: "hotkeys.hideOnly"},
-    {field: "show_only_hotkey", labelKey: "hotkeys.showOnly"},
-].map((r) => {
-    const stem = r.field.replace(/_hotkey$/, "");
-    return {...r, kind: "hotkey", fields: [r.field, `${stem}_hook`, `${stem}_intercept`]};
-});
+/** 屏幕四角：页面上是一个选择器，合为一行。 */
+export const CORNER_FIELDS = ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"];
 
-/** 开关与取值行，按界面上的分组排列。 */
-const SETTING_GROUPS = [
+/** 各页的行，顺序与页面一致；`tab` 为页面 id。 */
+const PAGES = [
     {
-        titleKey: "hide.generalCard",
+        tab: "hotkeys",
+        titleKey: "tab.hotkeys",
         rows: [
-            {field: "mute_after_hide", labelKey: "hide.muteAfterHide"},
-            {field: "send_before_hide", labelKey: "hide.sendPause"},
-            {field: "resume_media_after_show", labelKey: "hide.resumeMedia"},
-            {field: "minimize_before_hide", labelKey: "hide.minimizeBeforeHide"},
-            {field: "hide_current", labelKey: "hide.hideCurrent"},
-            {field: "hide_icon_after_hide", labelKey: "hide.hideIcon"},
-            {field: "hide_config_after_hide", labelKey: "hide.hideConfig"},
+            {fields: ["mouse"], labelKey: "hotkeys.mouseCard", kind: "mouse"},
+            {fields: CORNER_FIELDS, labelKey: "hotkeys.cornerCard", kind: "corners"},
+            {fields: ["corner_fast_only"], labelKey: "hotkeys.fastOnly"},
+            {fields: ["allow_move_restore"], labelKey: "hotkeys.cornerRestore"},
+            {fields: ["auto_hide_enabled"], labelKey: "hotkeys.autoHide"},
+            {fields: ["auto_hide_time"], labelKey: "hotkeys.idleTime", kind: "minutes"},
         ],
     },
     {
-        titleKey: "power.freezeCard",
+        tab: "hide",
+        titleKey: "tab.hide",
         rows: [
-            {field: "freeze_after_hide", labelKey: "power.freezeAfterHide"},
-            {field: "enhanced_freeze", labelKey: "power.enhancedFreeze"},
-            {field: "power_scope", labelKey: "power.scopeFreeze", kind: "scope"},
-            {field: "trim_memory_after_freeze", labelKey: "power.trimMemory"},
+            {fields: ["mute_after_hide"], labelKey: "hide.muteAfterHide"},
+            {fields: ["hide_current"], labelKey: "hide.hideCurrent"},
+            {fields: ["send_before_hide"], labelKey: "hide.sendPause"},
+            {fields: ["resume_media_after_show"], labelKey: "hide.resumeMedia"},
+            {fields: ["minimize_before_hide"], labelKey: "hide.minimizeBeforeHide"},
         ],
     },
     {
-        titleKey: "power.efficiencyCard",
+        tab: "power",
+        titleKey: "tab.power",
         rows: [
-            {field: "efficiency_after_hide", labelKey: "power.efficiencyAfterHide"},
-            {field: "efficiency_scope", labelKey: "power.scopeEfficiency", kind: "scope"},
-        ],
-    },
-    {
-        titleKey: "hotkeys.mouseCard",
-        rows: [{field: "mouse", labelKey: "hotkeys.mouseCard", kind: "mouse"}],
-    },
-    {
-        titleKey: "hotkeys.cornerCard",
-        rows: [
-            {field: "top_left_hide", labelKey: "corner.topLeftHide"},
-            {field: "top_right_hide", labelKey: "corner.topRightHide"},
-            {field: "bottom_left_hide", labelKey: "corner.bottomLeftHide"},
-            {field: "bottom_right_hide", labelKey: "corner.bottomRightHide"},
-            {field: "corner_fast_only", labelKey: "hotkeys.fastOnly"},
-            {field: "allow_move_restore", labelKey: "hotkeys.cornerRestore"},
-        ],
-    },
-    {
-        titleKey: "hotkeys.idleCard",
-        rows: [
-            {field: "auto_hide_enabled", labelKey: "hotkeys.autoHide"},
-            {field: "auto_hide_time", labelKey: "hotkeys.idleTime", kind: "minutes"},
+            {fields: ["efficiency_after_hide"], labelKey: "power.efficiencyAfterHide"},
+            {fields: ["power_scope"], labelKey: "power.scopeFreeze", kind: "scope"},
+            {fields: ["efficiency_scope"], labelKey: "power.scopeEfficiency", kind: "scope"},
+            {fields: ["freeze_after_hide"], labelKey: "power.freezeAfterHide"},
+            {fields: ["enhanced_freeze"], labelKey: "power.enhancedFreeze"},
+            {fields: ["trim_memory_after_freeze"], labelKey: "power.trimMemory"},
         ],
     },
 ];
 
-/** 后端有、界面上还没放出来的字段，不列出。放出来时从这里删掉即可。 */
-const NOT_EXPOSED = new Set(["show_float_window"]);
+/** 每一行由哪些字段组成；合起来即全部工作区级字段。 */
+export const rowFields = PAGES.flatMap((p) => p.rows.map((r) => r.fields));
 
 /** power_scope / efficiency_scope 的取值 → 文案键。 */
 const SCOPE_LABELS = {
@@ -86,41 +60,29 @@ const SCOPE_LABELS = {
 const MOUSE_BUTTONS = ["left", "middle", "right", "side1", "side2"];
 const CLICK_LABELS = ["mouse.singleClick", "mouse.doubleClick", "mouse.tripleClick"];
 
-/** 已登记的字段，用来挑出漏网的。 */
-function claimedFields() {
-    const set = new Set(NOT_EXPOSED);
-    for (const row of HOTKEY_ROWS) for (const f of row.fields) set.add(f);
-    for (const g of SETTING_GROUPS) for (const r of g.rows) set.add(r.field);
-    return set;
-}
+const CORNER_LABELS = {
+    top_left_hide: "corner.topLeft",
+    top_right_hide: "corner.topRight",
+    bottom_left_hide: "corner.bottomLeft",
+    bottom_right_hide: "corner.bottomRight",
+};
 
 /** 一行的值文案；`t` 为取文案的函数。 */
 function formatValue(row, scope, t) {
-    const v = scope?.[row.field];
+    const v = scope?.[row.fields[0]];
     switch (row.kind) {
-        case "hotkey":
-            return formatHotkey(row, scope, t);
         case "scope":
             return SCOPE_LABELS[v] ? t(SCOPE_LABELS[v]) : String(v ?? "");
         case "minutes":
             return `${v ?? 0} ${t("hotkeys.minutes")}`;
         case "mouse":
             return formatMouse(v, t);
+        case "corners":
+            return formatCorners(scope, t);
         default:
             if (typeof v === "boolean") return t(v ? "common.on" : "common.off");
             return v == null || v === "" ? t("common.empty") : String(v);
     }
-}
-
-/** 热键：组合本身，后面缀上开着的那两个开关。 */
-function formatHotkey(row, scope, t) {
-    const [combo, hook, intercept] = row.fields;
-    const raw = scope?.[combo];
-    if (!raw) return t("recorder.disabled");
-    const tags = [];
-    if (scope?.[hook]) tags.push(t("hotkeys.hookShort"));
-    if (scope?.[intercept]) tags.push(t("hotkeys.interceptShort"));
-    return tags.length ? `${raw}（${tags.join("、")}）` : raw;
 }
 
 /** 鼠标：逐个列出启用了的按键与它的连击次数，都没启用就是「未启用」。 */
@@ -134,37 +96,39 @@ function formatMouse(mouse, t) {
     return on.length ? on.join("、") : t("mouse.notEnabled");
 }
 
-/** 一行的最终形态：文案、取值，以及它走的是不是工作区级配置。 */
+/** 四角：列出已启用的角，都没启用就是「未启用」。 */
+function formatCorners(scope, t) {
+    const on = CORNER_FIELDS.filter((f) => scope?.[f]).map((f) => t(CORNER_LABELS[f]));
+    return on.length ? on.join("、") : t("mouse.notEnabled");
+}
+
+/** 一行的最终形态：文案、取值，以及它是不是单独设置。`field` 为行内首个字段，兼作行 id。 */
 function buildRow(row, scope, overrides, t) {
-    const fields = row.fields ?? [row.field];
     return {
-        field: row.field,
-        fields,
-        label: t(row.labelKey),
+        field: row.fields[0],
+        fields: row.fields,
+        label: row.label ?? t(row.labelKey),
         value: formatValue(row, scope, t),
-        overridden: fields.some((f) => isOverridden(overrides, f)),
+        overridden: isRowOverridden(overrides, row.fields),
     };
 }
 
 /**
- * 一个工作区的配置一览。
+ * 一个工作区的配置一览，按页面分组。
  * `scope` 为它实际生效的配置，`overrides` 为它自己那份覆盖项。
- * `onlyOverridden` 为真时只留工作区级的行，整组都没有的分组一并去掉。
+ * `onlyOverridden` 为真时只留单独设置的行，整组都没有的分组一并去掉。
  */
 export function scopeSections(scope, overrides, t, onlyOverridden = false) {
-    const sections = [
-        {titleKey: "hotkeys.keyboardCard", rows: HOTKEY_ROWS},
-        ...SETTING_GROUPS,
-    ].map((g) => ({
-        title: t(g.titleKey),
-        rows: g.rows.map((r) => buildRow(r, scope, overrides, t)),
+    const sections = PAGES.map((p) => ({
+        tab: p.tab,
+        title: t(p.titleKey),
+        rows: p.rows.map((r) => buildRow(r, scope, overrides, t)),
     }));
 
-    // 登记表外的字段：后端加了新字段而这里没跟上时，至少让它露个面。
-    const claimed = claimedFields();
+    const claimed = new Set(rowFields.flat());
     const extra = Object.keys(scope ?? {})
         .filter((f) => !claimed.has(f))
-        .map((f) => buildRow({field: f, labelKey: f}, scope, overrides, (k) => k));
+        .map((f) => buildRow({fields: [f], label: f}, scope, overrides, t));
     if (extra.length) sections.push({title: t("home.otherFields"), rows: extra});
 
     if (!onlyOverridden) return sections;
@@ -173,7 +137,7 @@ export function scopeSections(scope, overrides, t, onlyOverridden = false) {
         .filter((s) => s.rows.length > 0);
 }
 
-/** 走工作区级配置的行数，用于告诉用户「只看特有的」会剩下多少。 */
+/** 单独设置的行数。 */
 export function overriddenCount(scope, overrides, t) {
     return scopeSections(scope, overrides, t, true).reduce((n, s) => n + s.rows.length, 0);
 }

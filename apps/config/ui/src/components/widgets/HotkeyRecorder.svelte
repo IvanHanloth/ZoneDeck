@@ -21,8 +21,6 @@
     label,
       /** 行内说明，显示在标题下方；留空则只有标题。 */
       description = "",
-      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
-      field = "",
     value = $bindable(""),
     hook = $bindable(false),
     intercept = $bindable(false),
@@ -146,7 +144,7 @@
 {/snippet}
 
 {#if switches}
-    <SettingsExpander {icon} {label} {description} {field} control={recorderControl}>
+    <SettingsExpander {icon} {label} {description} control={recorderControl}>
         <SettingsCard
                 variant="sub"
                 icon={IconKeyboard}
@@ -172,7 +170,7 @@
         </SettingsCard>
     </SettingsExpander>
 {:else}
-    <SettingsCard {icon} {label} {description} {field} control={recorderControl}/>
+    <SettingsCard {icon} {label} {description} control={recorderControl}/>
 {/if}
 
 <ContentDialog bind:open title={label}>

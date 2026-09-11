@@ -17,8 +17,7 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
   import { openExternal } from "../../lib/services/verhub.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
-  // 默认值为空时编辑当前生效的配置；「默认配置」页会传入 config.default_scope，
-  // 那是个把热键与设置摊平在一起的对象，同一套控件因而能直接复用。
+  // 全局配置页传入 global_scope，工作区页传入摊开的生效配置。
   let {setting = null} = $props();
 
   const s = $derived(setting ?? app.config.setting);
@@ -77,7 +76,6 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
 
 <SettingsGroup title={t("power.scopeCard")}>
   <SettingsExpander
-          field="power_scope"
     bind:open={scopeExpanded}
     icon={IconCrosshair}
     label={t("power.scope")}

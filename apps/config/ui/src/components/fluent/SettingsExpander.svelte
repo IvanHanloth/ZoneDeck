@@ -1,16 +1,18 @@
 <script>
-    import OverrideBadge from "../widgets/OverrideBadge.svelte";
   // Win11 SettingsExpander：头部同 SettingsCard，展开区收纳依赖于本项的子设置。
   // 展开动画走 grid-template-rows 0fr→1fr，不必预先知道内容高度。
   import IconChevronDown from "~icons/lucide/chevron-down";
+  import OverrideBadge from "../widgets/OverrideBadge.svelte";
   import { t } from "../../lib/stores/i18n.svelte.js";
+  import {collectRows, useOverrides} from "../../lib/stores/override.svelte.js";
 
   let {
     icon: Icon = null,
     iconColor = "",
     label,
-      /** 对应的配置字段名；工作区二级页据此标出「工作区级」并提供还原。 */
-      field = "",
+    /** 头部自身对应的配置字段；一行含多个字段时改用 fields。 */
+    field = "",
+    fields = null,
     description = "",
     control,
     children,
@@ -18,6 +20,13 @@
     autoExpand = undefined,
     disabled = false,
   } = $props();
+
+  const row = $derived(fields ?? (field ? [field] : []));
+
+  // 收起时在头部汇总子行里有几项单独设置。
+  const api = useOverrides();
+  const childRows = collectRows();
+  const inside = $derived(api ? [...childRows].filter((f) => api.isOverridden(f)).length : 0);
 
   // 主开关一开，把它管着的子设置露出来；关掉时不自动收起，子项置灰留在原地。
   // prevAuto 首轮是 undefined，初始就为 true 时不会强行展开。
@@ -31,9 +40,7 @@
 
 <div class="expander" class:open data-setting={label}>
   <div class="head" class:disabled>
-    <!-- 整条头部都是展开热区（同 Win11），按钮铺满后垫在内容底下：
-         正文与箭头改为 pointer-events:none 把点击让给它，只有右侧控件与标题上的
-         覆盖徽章浮在上面保持可操作。往正文里加可点元素时记得一并豁免。 -->
+    <!-- 整条头部都是展开热区：正文 pointer-events:none，正文里的可点元素须单独豁免 -->
     <button
       class="hit"
       aria-expanded={open}
@@ -49,7 +56,10 @@
       <div class="text">
           <div class="label">
               {label}
-              <OverrideBadge {field}/>
+              <OverrideBadge fields={row}/>
+              {#if inside && !open}
+                  <span class="inside">{t("override.inside", {n: inside})}</span>
+              {/if}
           </div>
         {#if description}<div class="desc">{description}</div>{/if}
       </div>
@@ -112,10 +122,8 @@
     pointer-events: none;
   }
 
-  /* 覆盖徽章是可点的（点它即改回全局配置），得从穿透里豁免出来，
-     否则点击会被底下铺满的展开热区吃掉。 */
   .main :global(.badge) {
-      pointer-events: auto;
+    pointer-events: auto;
   }
 
   .main {
@@ -134,11 +142,19 @@
   .text {
     min-width: 0;
   }
+  /* 标记排不下时换到下一行，不挤压标题 */
   .label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
     line-height: 20px;
+  }
+  .inside {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--accent);
+    white-space: nowrap;
   }
   .desc {
     margin-top: 2px;

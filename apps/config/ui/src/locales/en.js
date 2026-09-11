@@ -46,11 +46,10 @@ export default {
     "deckHome.reverted": "“{name}” now follows the global settings for every item",
     "deckHome.delete": "Delete this workspace",
     "deckHome.deleteDesc": "Deletes its binding rules along with it. This cannot be undone.",
-    "globalHotkeys.deckCard": "Workspace switching and capture",
-    "globalHotkeys.windowCard": "Windows",
+    "globalHotkeys.hideCard": "Hide & show",
+    "globalHotkeys.deckCard": "Workspaces",
     "globalHotkeys.appCard": "Application",
-    "globalHotkeys.appCardDesc": "Stopping the core is an application-level action, so it does not switch with the workspace — otherwise one switch could take your quit key away.",
-    "globalScope.notice": "These are the baseline for every workspace. Any setting a workspace has not changed on its own comes from here, so editing this page immediately affects every workspace still using the global value.",
+    "globalScope.notice": "Workspaces use these values for any setting they don't customize.",
   "home.defaultDeck": "Default workspace",
   "home.unnamed": "Unnamed workspace",
   "home.deckAria": "Workspace list",
@@ -104,8 +103,9 @@ export default {
   "home.deleteTitle": "Delete workspace",
   "home.deleteConfirm": "Delete “{name}”? Its binding rules will be removed as well. This cannot be undone.",
 
-    "override.deckLevel": "Workspace",
-    "override.revertTitle": "Use the global setting again",
+    "override.deckLevel": "Custom",
+    "override.revertTitle": "Reset to global",
+    "override.inside": "{n} custom inside",
 
   "common.close": "Close",
   "common.cancel": "Cancel",
@@ -239,24 +239,23 @@ export default {
   "broadRegex.inputTitle": "This pattern matched more than half of the random samples and may be too broad",
 
   "hotkeys.deckCard": "Jump to this workspace",
-  "hotkeys.keyboardCard": "Keyboard hotkeys",
   "hotkeys.hideShow": "Hide / show windows",
   "hotkeys.closeApp": "Close the core",
   "hotkeys.hideOnly": "Hide windows only",
   "hotkeys.showOnly": "Show windows only",
   "hotkeys.hideForeground": "Hide foreground window",
-  "hotkeys.hideForegroundDesc": "Ignores the binding rules and hides just the window you are working in; press it again to hide one more. It has nothing to do with workspaces, so it stays the same in all of them.",
+  "hotkeys.hideForegroundDesc": "Ignores the binding rules and hides only the foreground window; press again to hide another.",
   "hotkeys.hookShort": "Low-level keyboard hook",
   "hotkeys.hookDesc": "Trigger this hotkey through a low-level keyboard hook instead of registering it with the system, so it never clashes with a combination another app has taken — and it can record modifier-only and multi-key combinations.",
   "hotkeys.interceptShort": "Don't pass through",
   "hotkeys.interceptDesc": "With \"Don't pass through\" enabled, the key press never reaches the foreground app, so games or input boxes won't receive it. Requires the low-level keyboard hook.",
   "hotkeys.interceptModifierOnly": "The keys in a modifier-only combination cannot be held back, so \"Don't pass through\" has no effect on it.",
   "hotkeys.deckCycle": "Cycle through workspaces",
-  "hotkeys.deckCycleDesc": "Switches to the next workspace each time it is pressed. A workspace's own direct hotkey lives on its Hotkeys & Mouse page; windows are hidden and restored as you switch.",
-    "hotkeys.captureWindows": "Capture the open windows",
-    "hotkeys.captureWindowsDesc": "Adds every window open right now to the current workspace’s binding list. Only visible titled windows are taken; whitelisted programs and ZoneDeck itself are skipped, and anything already bound is not added twice.",
-    "hotkeys.captureDeck": "New workspace from current layout",
-    "hotkeys.captureDeckDesc": "Creates a workspace from the windows open right now and switches to it. The new workspace starts from the settings currently in effect and only swaps the bindings.",
+  "hotkeys.deckCycleDesc": "Switches to the next workspace in turn.",
+    "hotkeys.captureWindows": "Add open windows",
+    "hotkeys.captureWindowsDesc": "Adds the visible windows to the active workspace (skipping whitelisted and already bound ones).",
+    "hotkeys.captureDeck": "New workspace from open windows",
+    "hotkeys.captureDeckDesc": "Creates a workspace from the open windows and switches to it.",
   "hotkeys.mouseCard": "Hide with mouse buttons",
   "hotkeys.clickRestore": "Restore with the same button",
   "hotkeys.clickRestoreDesc": "Press the same button again to restore the hidden windows.",
@@ -380,12 +379,6 @@ export default {
   "hide.hideCurrent": "Also hide the active window",
   "hide.hideCurrentDesc":
     "When the hotkey is pressed, also hide the foreground window in addition to the bound windows.",
-  "hide.hideIcon": "Also hide ZoneDeck's tray icon",
-  "hide.hideIconDesc":
-    "Hide ZoneDeck's own tray icon along with the windows for more discretion; other programs' tray icons are not affected. Press the hotkey again to restore it.",
-  "hide.hideConfig": "Also hide the ZoneDeck settings window",
-  "hide.hideConfigDesc":
-    "When hiding is triggered, hide the settings window too if it is open, and bring it back with everything else; if it is not open, nothing happens.",
   "hide.sendPause": "Pause playback as well",
   "hide.sendPauseDesc": "Try to pause any playing media as the windows are hidden.",
   "hide.resumeMedia": "Resume playback on restore",
@@ -394,12 +387,6 @@ export default {
   "hide.minimizeBeforeHide": "Minimise windows before hiding",
   "hide.minimizeBeforeHideDesc":
     "Minimise each window before hiding it, then restore it to its original size. This helps cut the background usage of some game engines.",
-
-  "hide.supportCard": "Related support",
-  "hide.helpOtherIcons": "Want to hide other apps' tray icons?",
-  "hide.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/en/guide/hiding#also-hide-zonedeck-s-tray-icon",
-  "hide.taskbarSettings": "Windows taskbar settings",
 
   "power.statsCard": "Efficiency report",
   "power.statsCo2Label": "CO₂ avoided",
@@ -496,6 +483,19 @@ export default {
   "options.privilegeUser": "Standard user",
   "options.restartAsAdmin": "Restart as administrator",
   "options.startAsAdmin": "Start as administrator",
+  "options.hidingCard": "When hiding",
+  "options.hideIcon": "Also hide the tray icon",
+  "options.hideIconDesc":
+    "Hide ZoneDeck's own tray icon along with the windows for more discretion; other programs' tray icons are not affected. Press the hotkey again to restore it.",
+  "options.needTrayFirst": "Enable “Show the tray icon” first",
+  "options.hideConfig": "Also hide the settings window",
+  "options.hideConfigDesc":
+    "When hiding is triggered, hide the settings window too if it is open, and bring it back with everything else; if it is not open, nothing happens.",
+  "options.helpOtherIcons": "Want to hide other apps' tray icons?",
+  "options.helpOtherIconsUrl":
+    "https://zonedeck.ivan-hanloth.cn/en/guide/hiding#also-hide-zonedeck-s-tray-icon",
+  "options.taskbarSettings": "Windows taskbar settings",
+
 
   "options.logCard": "Logs",
   "options.logRetention": "Log retention",

@@ -46,11 +46,10 @@ export default {
     "deckHome.reverted": "「{name}」的設定已全部改回跟隨全域",
     "deckHome.delete": "刪除此工作區",
     "deckHome.deleteDesc": "連同它的繫結規則一併刪除，無法復原。",
-    "globalHotkeys.deckCard": "工作區切換與收錄",
-    "globalHotkeys.windowCard": "視窗",
+    "globalHotkeys.hideCard": "隱藏與顯示",
+    "globalHotkeys.deckCard": "工作區",
     "globalHotkeys.appCard": "程式",
-    "globalHotkeys.appCardDesc": "關閉核心是整個程式層級的動作，不隨工作區切換——否則切一下就可能遺失離開鍵。",
-    "globalScope.notice": "這裡是所有工作區的基準。工作區沒單獨改過的項都用它，因此改這裡會即時影響所有「使用全域設定」的工作區。",
+    "globalScope.notice": "各工作區未單獨設定的項目都使用這裡的值。",
   "home.defaultDeck": "預設工作區",
   "home.unnamed": "未命名工作區",
   "home.deckAria": "工作區清單",
@@ -104,8 +103,9 @@ export default {
   "home.deleteTitle": "刪除工作區",
   "home.deleteConfirm": "確定刪除「{name}」嗎？其綁定規則將一併刪除，此操作無法復原。",
 
-    "override.deckLevel": "工作區級",
-    "override.revertTitle": "改回使用全域設定",
+    "override.deckLevel": "單獨設定",
+    "override.revertTitle": "改回全域",
+    "override.inside": "含 {n} 項單獨設定",
 
   "common.close": "關閉",
   "common.cancel": "取消",
@@ -234,24 +234,23 @@ export default {
   "broadRegex.inputTitle": "這條正規表示式命中了超過一半的隨機樣本，可能過寬",
 
   "hotkeys.deckCard": "工作區直達",
-  "hotkeys.keyboardCard": "鍵盤快速鍵",
   "hotkeys.hideShow": "隱藏 / 顯示視窗",
   "hotkeys.closeApp": "關閉核心",
   "hotkeys.hideOnly": "僅隱藏視窗",
   "hotkeys.showOnly": "僅顯示視窗",
   "hotkeys.hideForeground": "隱藏前景視窗",
-  "hotkeys.hideForegroundDesc": "不套用繫結規則，只隱藏目前使用中的那一個視窗；可以連續按，每按一次多藏一個。它與工作區無關，因而在所有工作區裡都是同一個。",
+  "hotkeys.hideForegroundDesc": "不看綁定規則，只隱藏目前前景視窗，可連按。",
   "hotkeys.hookShort": "低階鍵盤掛鉤",
   "hotkeys.hookDesc": "改用低階鍵盤掛鉤觸發該快速鍵，不再向系統註冊，因此不受組合鍵被佔用的影響，還能錄製純修飾鍵與多主鍵組合。",
   "hotkeys.interceptShort": "不傳遞",
   "hotkeys.interceptDesc": "開啟「不傳遞」後，觸發該快速鍵時按鍵不會傳給前景程式，避免遊戲或輸入框誤收按鍵；需要先開啟低階鍵盤掛鉤。",
   "hotkeys.interceptModifierOnly": "純修飾鍵組合的按鍵無法攔下，「不傳遞」對它不生效。",
   "hotkeys.deckCycle": "循環切換工作區",
-  "hotkeys.deckCycleDesc": "按下後依序切換到下一個工作區。各工作區的直達快速鍵在它自己的「快速鍵與滑鼠」頁裡設；各工作區的視窗會隨切換隱藏與恢復。",
-    "hotkeys.captureWindows": "一鍵收錄目前視窗",
-    "hotkeys.captureWindowsDesc": "把此刻開著的視窗全部加進目前工作區的綁定清單。只收可見且帶標題的視窗，跳過白名單與 ZoneDeck 自身，已綁過的不重複新增。",
-    "hotkeys.captureDeck": "依目前配置新增工作區",
-    "hotkeys.captureDeckDesc": "依此刻的視窗新增一個工作區並切換過去；新工作區從目前生效的設定起步，只換一套綁定。",
+  "hotkeys.deckCycleDesc": "依序切換到下一個工作區。",
+    "hotkeys.captureWindows": "收錄目前視窗",
+    "hotkeys.captureWindowsDesc": "把目前可見視窗追加到啟用中的工作區（略過白名單和已綁定的）。",
+    "hotkeys.captureDeck": "從目前視窗新增工作區",
+    "hotkeys.captureDeckDesc": "用目前視窗新增工作區並切換過去。",
   "hotkeys.mouseCard": "滑鼠按鍵隱藏",
   "hotkeys.clickRestore": "按鍵復原",
   "hotkeys.clickRestoreDesc": "開啟後，再按一次同樣的按鍵即可復原已隱藏的視窗。",
@@ -367,12 +366,6 @@ export default {
   "hide.muteAfterHideDesc": "隱藏時將目標程序靜音，復原顯示時自動取消靜音。",
   "hide.hideCurrent": "同時隱藏目前使用中的視窗",
   "hide.hideCurrentDesc": "按下快速鍵時，除已綁定的視窗外，同時隱藏目前正在使用的前景視窗。",
-  "hide.hideIcon": "一併隱藏 ZoneDeck 通知區域圖示",
-  "hide.hideIconDesc":
-    "隱藏視窗時連 ZoneDeck 自身的通知區域圖示一起隱藏，更為隱密；不影響其他程式的通知區域圖示。再次觸發快速鍵即可復原。",
-  "hide.hideConfig": "一併隱藏 ZoneDeck 設定視窗",
-  "hide.hideConfigDesc":
-    "觸發隱藏時，設定視窗正開著就把它一起隱藏，復原時一併顯示；沒開著則不去動它。",
   "hide.sendPause": "同時暫停播放",
   "hide.sendPauseDesc": "隱藏同時嘗試暫停正在播放的媒體。",
   "hide.resumeMedia": "復原時繼續播放",
@@ -381,12 +374,6 @@ export default {
   "hide.minimizeBeforeHide": "隱藏前先最小化視窗",
   "hide.minimizeBeforeHideDesc":
     "隱藏前先把視窗最小化，復原時還原成原大小。此功能對降低部分遊戲引擎的背景佔用有效。",
-
-  "hide.supportCard": "相關支援",
-  "hide.helpOtherIcons": "想要隱藏其他應用程式的通知區域圖示？",
-  "hide.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
-  "hide.taskbarSettings": "Windows 工作列設定",
 
   "power.statsCard": "能效統計",
   "power.statsCo2Label": "減少碳排放",
@@ -478,6 +465,19 @@ export default {
   "options.privilegeUser": "一般使用者",
   "options.restartAsAdmin": "以系統管理員身分重新啟動",
   "options.startAsAdmin": "以系統管理員身分啟動",
+  "options.hidingCard": "隱藏時",
+  "options.hideIcon": "一併隱藏通知區域圖示",
+  "options.hideIconDesc":
+    "隱藏視窗時連 ZoneDeck 自身的通知區域圖示一起隱藏，更為隱密；不影響其他程式的通知區域圖示。再次觸發快速鍵即可復原。",
+  "options.needTrayFirst": "需先開啟「顯示通知區域圖示」",
+  "options.hideConfig": "一併隱藏設定視窗",
+  "options.hideConfigDesc":
+    "觸發隱藏時，設定視窗正開著就把它一起隱藏，復原時一併顯示；沒開著則不去動它。",
+  "options.helpOtherIcons": "想要隱藏其他應用程式的通知區域圖示？",
+  "options.helpOtherIconsUrl":
+    "https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hiding#%E4%B8%80%E4%BD%B5%E9%9A%B1%E8%97%8F-zonedeck-%E9%80%9A%E7%9F%A5%E5%8D%80%E5%9F%9F%E5%9C%96%E7%A4%BA",
+  "options.taskbarSettings": "Windows 工作列設定",
+
 
   "options.logCard": "記錄檔",
   "options.logRetention": "記錄檔保留天數",

@@ -47,11 +47,10 @@ export default {
     "deckHome.reverted": "「{name}」的配置已全部改回跟随全局",
     "deckHome.delete": "删除此工作区",
     "deckHome.deleteDesc": "连同它的绑定规则一并删除，无法撤销。",
-    "globalHotkeys.deckCard": "工作区切换与收录",
-    "globalHotkeys.windowCard": "窗口",
+    "globalHotkeys.hideCard": "隐藏与显示",
+    "globalHotkeys.deckCard": "工作区",
     "globalHotkeys.appCard": "程序",
-    "globalHotkeys.appCardDesc": "关闭核心是整个程序级别的动作，不随工作区切换——否则切一下就可能丢掉退出键。",
-    "globalScope.notice": "这里是所有工作区的基准。工作区没单独改过的项都用它，因此改这里会即时影响所有「使用全局配置」的工作区。",
+    "globalScope.notice": "各工作区未单独设置的项都使用这里的值。",
   "home.defaultDeck": "默认工作区",
   "home.unnamed": "未命名工作区",
   "home.deckAria": "工作区列表",
@@ -105,8 +104,9 @@ export default {
   "home.deleteTitle": "删除工作区",
   "home.deleteConfirm": "确定删除「{name}」吗？其绑定规则将一并删除，此操作无法撤销。",
 
-    "override.deckLevel": "工作区级",
-    "override.revertTitle": "改回使用全局配置",
+    "override.deckLevel": "单独设置",
+    "override.revertTitle": "改回全局",
+    "override.inside": "含 {n} 项单独设置",
 
   "common.close": "关闭",
   "common.cancel": "取消",
@@ -235,24 +235,23 @@ export default {
   "broadRegex.inputTitle": "这条正则命中了超过一半的随机样本，可能过宽",
 
   "hotkeys.deckCard": "工作区直达",
-  "hotkeys.keyboardCard": "键盘热键",
   "hotkeys.hideShow": "隐藏 / 显示窗口",
   "hotkeys.closeApp": "关闭核心",
   "hotkeys.hideOnly": "仅隐藏窗口",
   "hotkeys.showOnly": "仅显示窗口",
   "hotkeys.hideForeground": "隐藏前台窗口",
-  "hotkeys.hideForegroundDesc": "不套用绑定规则，只隐藏当前活动的那一个窗口；可以连续按，每按一次多藏一个。它与工作区无关，因而在所有工作区里都是同一个。",
+  "hotkeys.hideForegroundDesc": "不看绑定规则，只隐藏当前前台窗口，可连按。",
   "hotkeys.hookShort": "低级键盘钩子",
   "hotkeys.hookDesc": "改用低级键盘钩子触发该热键，不再向系统注册，因此不受组合键被占用的影响，还能录制纯修饰键与多主键组合。",
   "hotkeys.interceptShort": "不传递",
   "hotkeys.interceptDesc": "开启「不传递」后，触发该热键时按键不会传给前台程序，避免游戏或输入框误收按键；需要先开启低级键盘钩子。",
   "hotkeys.interceptModifierOnly": "纯修饰键组合的按键无法拦下，「不传递」对它不生效。",
   "hotkeys.deckCycle": "循环切换工作区",
-  "hotkeys.deckCycleDesc": "按下后依次切换到下一个工作区。各工作区的直达热键在它自己的「热键与鼠标」页里设；各工作区的窗口会随切换隐藏与恢复。",
-    "hotkeys.captureWindows": "一键收录当前窗口",
-    "hotkeys.captureWindowsDesc": "把此刻开着的窗口全部加进当前工作区的绑定列表。只收可见且带标题的窗口，跳过白名单与 ZoneDeck 自身，已绑过的不重复添加。",
-    "hotkeys.captureDeck": "按当前布局新建工作区",
-    "hotkeys.captureDeckDesc": "按此刻的窗口新建一个工作区并切换过去；新工作区从当前生效的设置起步，只换一套绑定。",
+  "hotkeys.deckCycleDesc": "依次切换到下一个工作区。",
+    "hotkeys.captureWindows": "收录当前窗口",
+    "hotkeys.captureWindowsDesc": "把当前可见窗口追加到启用中的工作区（跳过白名单和已绑定的）。",
+    "hotkeys.captureDeck": "从当前窗口新建工作区",
+    "hotkeys.captureDeckDesc": "用当前窗口新建工作区并切换过去。",
   "hotkeys.mouseCard": "鼠标按键隐藏",
   "hotkeys.clickRestore": "按键恢复",
   "hotkeys.clickRestoreDesc": "开启后，再按一次同样的键即可恢复已隐藏的窗口。",
@@ -368,12 +367,6 @@ export default {
   "hide.muteAfterHideDesc": "隐藏时静音目标进程的音频，恢复显示时自动取消静音。",
   "hide.hideCurrent": "同时隐藏当前活动窗口",
   "hide.hideCurrentDesc": "按下热键时，除已绑定窗口外，同时隐藏当前正在使用的前台窗口。",
-  "hide.hideIcon": "同时隐藏 ZoneDeck 托盘图标",
-  "hide.hideIconDesc":
-    "隐藏窗口时连 ZoneDeck 自身的托盘图标一起藏起，更隐蔽；不影响其他程序的托盘图标。再次触发热键可恢复。",
-  "hide.hideConfig": "同时隐藏 ZoneDeck 配置窗口",
-  "hide.hideConfigDesc":
-    "触发隐藏时，配置窗口正开着就把它一起藏起来，恢复时一并显示；没开着则不去动它。",
   "hide.sendPause": "同时暂停播放",
   "hide.sendPauseDesc": "隐藏同时尝试暂停正在播放的媒体。",
   "hide.resumeMedia": "恢复时继续播放",
@@ -382,13 +375,6 @@ export default {
   "hide.minimizeBeforeHide": "隐藏前先最小化窗口",
   "hide.minimizeBeforeHideDesc":
     "隐藏前先把窗口最小化，恢复时还原成原大小。此功能对降低部分游戏引擎的后台占用有效。",
-
-  "hide.supportCard": "相关支持",
-  "hide.helpOtherIcons": "想要隐藏其他应用的托盘图标？",
-  // 文档站按语言分目录，锚点也随标题译文变化，故逐语言写全
-  "hide.helpOtherIconsUrl":
-    "https://zonedeck.ivan-hanloth.cn/guide/hiding#%E5%90%8C%E6%97%B6%E9%9A%90%E8%97%8F-zonedeck-%E6%89%98%E7%9B%98%E5%9B%BE%E6%A0%87",
-  "hide.taskbarSettings": "Windows 任务栏设置",
 
   "power.statsCard": "能效统计",
   "power.statsCo2Label": "减少碳排放",
@@ -480,6 +466,20 @@ export default {
   "options.privilegeUser": "普通用户",
   "options.restartAsAdmin": "以管理员身份重启",
   "options.startAsAdmin": "以管理员身份启动",
+  "options.hidingCard": "隐藏时",
+  "options.hideIcon": "同时隐藏托盘图标",
+  "options.hideIconDesc":
+    "隐藏窗口时连 ZoneDeck 自身的托盘图标一起藏起，更隐蔽；不影响其他程序的托盘图标。再次触发热键可恢复。",
+  "options.needTrayFirst": "需先开启「显示托盘图标」",
+  "options.hideConfig": "同时隐藏配置窗口",
+  "options.hideConfigDesc":
+    "触发隐藏时，配置窗口正开着就把它一起藏起来，恢复时一并显示；没开着则不去动它。",
+  "options.helpOtherIcons": "想要隐藏其他应用的托盘图标？",
+  // 文档站按语言分目录，锚点也随标题译文变化，故逐语言写全
+  "options.helpOtherIconsUrl":
+    "https://zonedeck.ivan-hanloth.cn/guide/hiding#%E5%90%8C%E6%97%B6%E9%9A%90%E8%97%8F-zonedeck-%E6%89%98%E7%9B%98%E5%9B%BE%E6%A0%87",
+  "options.taskbarSettings": "Windows 任务栏设置",
+
 
   "options.logCard": "日志",
   "options.logRetention": "日志保留天数",

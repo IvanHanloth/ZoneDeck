@@ -14,10 +14,16 @@
   import IconGauge from "~icons/lucide/gauge";
   import IconLifeBuoy from "~icons/lucide/life-buoy";
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
+  import IconEyeOff from "~icons/lucide/eye-off";
+  import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
+  import IconCircleHelp from "~icons/lucide/circle-help";
+  import IconPanelBottom from "~icons/lucide/panel-bottom";
   import {app, openRestoreTool} from "../../lib/stores/app.svelte.js";
 import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte.js";
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
+  import {toast} from "../../lib/stores/toast.svelte.js";
+  import { openExternal } from "../../lib/services/verhub.js";
   import { LANGS, LANG_AUTO, LANG_NAMES, t } from "../../lib/stores/i18n.svelte.js";
 
   let elevating = $state(false);
@@ -74,6 +80,20 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
 
   // 「以管理员身份自启」需先开启开机自启。
   const autostartOff = $derived(!app.autostart);
+
+  // 没有托盘图标就无所谓「一起隐藏」。
+  const trayOff = $derived(!s.tray_enabled);
+
+  // 系统设置的「任务栏」页，其他程序的托盘图标在那里逐个开关。
+  const TASKBAR_SETTINGS_URI = "ms-settings:taskbar";
+
+  async function openLink(url) {
+    try {
+      await openExternal(url);
+    } catch (err) {
+      toast(t("options.openLinkFailed", { err }), true);
+    }
+  }
 
   /** 检查器运行期间按钮置灰，避免叠开第二个覆盖层。 */
   let inspecting = $state(false);
@@ -153,6 +173,40 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
 
 <TrayPanel />
 
+<SettingsGroup title={t("options.hidingCard")}>
+  <SettingsCard
+    icon={IconEyeOff}
+    label={t("options.hideIcon")}
+    description={t("options.hideIconDesc")}
+    disabled={trayOff}
+  >
+    {#snippet control()}
+      <ToggleSwitch
+        bind:checked={s.hide_icon_after_hide}
+        disabled={trayOff}
+        title={trayOff ? t("options.needTrayFirst") : ""}
+      />
+    {/snippet}
+  </SettingsCard>
+  <SettingsCard
+    icon={IconSlidersHorizontal}
+    label={t("options.hideConfig")}
+    description={t("options.hideConfigDesc")}
+  >
+    {#snippet control()}<ToggleSwitch bind:checked={s.hide_config_after_hide} />{/snippet}
+  </SettingsCard>
+  <div class="links">
+    <button class="link" type="button" onclick={() => openLink(t("options.helpOtherIconsUrl"))}>
+      <IconCircleHelp width="16" height="16" />
+      <span class="label">{t("options.helpOtherIcons")}</span>
+    </button>
+    <button class="link" type="button" onclick={() => openLink(TASKBAR_SETTINGS_URI)}>
+      <IconPanelBottom width="16" height="16" />
+      <span class="label">{t("options.taskbarSettings")}</span>
+    </button>
+  </div>
+</SettingsGroup>
+
 <SettingsGroup title={t("options.logCard")}>
   <SettingsCard icon={IconCalendarClock} label={t("options.logRetention")} description={t("options.logRetentionDesc")}>
     {#snippet control()}
@@ -221,5 +275,27 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
     font-size: 12px;
     color: var(--text-2);
     white-space: nowrap;
+  }
+
+  /* 左缘对齐分组标题 */
+  .links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 1px 2px;
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    color: var(--accent);
+  }
+  .link:hover .label {
+    text-decoration: underline;
+  }
+  .link:active {
+    color: var(--accent-pressed);
   }
 </style>

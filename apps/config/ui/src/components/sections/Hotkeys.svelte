@@ -9,10 +9,7 @@
   import CornerPicker from "../widgets/CornerPicker.svelte";
   import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
   import MousePicker from "../widgets/MousePicker.svelte";
-  import IconRepeat from "~icons/lucide/repeat";
   import IconLayers from "~icons/lucide/layers";
-  import IconEyeOff from "~icons/lucide/eye-off";
-  import IconEye from "~icons/lucide/eye";
   import IconUndo from "~icons/lucide/undo-2";
   import IconTimer from "~icons/lucide/timer";
   import IconZap from "~icons/lucide/zap";
@@ -27,16 +24,14 @@
     MAX_AUTO_HIDE_TIME,
     MIN_AUTO_HIDE_TIME,
   } from "../../lib/ui/sanitize.js";
+  import {CORNER_FIELDS} from "../../lib/domain/scopeView.js";
   import {app} from "../../lib/stores/app.svelte.js";
 import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
 
-  // 默认值为空时编辑当前生效的配置；「默认配置」页会传入 config.default_scope，
-  // 那是个把热键与设置摊平在一起的对象，同一套控件因而能直接复用。
-  // deck 只有工作区二级页会传，用来编辑它自己的直达热键（不是工作区级配置）。
-  let {setting = null, hotkey = null, deck = null} = $props();
+  // 全局配置页传入 global_scope，工作区页传入摊开的生效配置；deck 只有工作区页会传，用来编辑直达热键。
+  let {setting = null, deck = null} = $props();
 
   const s = $derived(setting ?? app.config.setting);
-  const hk = $derived(hotkey ?? app.config.hotkey);
 
   // 数字输入框清空或越界时失焦归位。
   function fixMultiClickMs() {
@@ -89,45 +84,16 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
     </SettingsGroup>
   {/if}
 
-  <SettingsGroup title={t("hotkeys.keyboardCard")}>
-    <HotkeyRecorder
-            bind:hook={hk.hide_hook}
-      icon={IconRepeat}
-      label={t("hotkeys.hideShow")}
-            bind:intercept={hk.hide_intercept}
-            bind:value={hk.hide_hotkey}
-            field="hide_hotkey"
-    />
-    <HotkeyRecorder
-            bind:hook={hk.hide_only_hook}
-      icon={IconEyeOff}
-      label={t("hotkeys.hideOnly")}
-            bind:intercept={hk.hide_only_intercept}
-            bind:value={hk.hide_only_hotkey}
-            field="hide_only_hotkey"
-    />
-    <HotkeyRecorder
-            bind:hook={hk.show_only_hook}
-      icon={IconEye}
-      label={t("hotkeys.showOnly")}
-            bind:intercept={hk.show_only_intercept}
-            bind:value={hk.show_only_hotkey}
-            field="show_only_hotkey"
-    />
-  </SettingsGroup>
-
-  <SettingsGroup title={t("hotkeys.mouseCard")}>
+  <SettingsGroup title={t("hotkeys.mouseCard")} fields={["mouse"]}>
     <div class="surface pad"><MousePicker bind:mouse={s.mouse} /></div>
-      <SettingsCard
-              description={t("hotkeys.clickRestoreDesc")}
-              field="mouse"
-              icon={IconUndo}
-              label={t("hotkeys.clickRestore")}
-      >
+    <SettingsCard
+      icon={IconUndo}
+      label={t("hotkeys.clickRestore")}
+      description={t("hotkeys.clickRestoreDesc")}
+    >
       {#snippet control()}<ToggleSwitch bind:checked={s.mouse.allow_click_restore} />{/snippet}
     </SettingsCard>
     <SettingsCard
-            field="mouse"
       icon={IconTimer}
       label={t("hotkeys.multiClickWindow")}
       description={t("hotkeys.multiClickWindowDesc")}
@@ -148,7 +114,7 @@ import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.
     </SettingsCard>
   </SettingsGroup>
 
-  <SettingsGroup title={t("hotkeys.cornerCard")}>
+  <SettingsGroup title={t("hotkeys.cornerCard")} fields={CORNER_FIELDS}>
     <div class="surface pad"><CornerPicker setting={s} ontoggle={(key) => (s[key] = !s[key])} /></div>
       <SettingsCard
               description={t("hotkeys.fastOnlyDesc")}

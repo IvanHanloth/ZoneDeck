@@ -1,10 +1,11 @@
 import {describe, expect, it} from "vitest";
 import {
     isOverridden,
+    isRowOverridden,
     mergeChanges,
     overriddenFields,
     resolveScope,
-    revertField,
+    revertFields,
 } from "./scope.js";
 
 describe("resolveScope", () => {
@@ -35,7 +36,7 @@ describe("resolveScope", () => {
 });
 
 describe("isOverridden", () => {
-    it("设过就是工作区级，哪怕值与全局相同", () => {
+    it("设过就是单独设置，哪怕值与全局相同", () => {
         expect(isOverridden({freeze_after_hide: false}, "freeze_after_hide")).toBe(true);
     });
 
@@ -85,7 +86,7 @@ describe("mergeChanges", () => {
         expect(resolveScope(overrides, moved).hide_hotkey).toBe("Ctrl+G");
     });
 
-    it("已覆盖的项改成与全局相同的值，仍是工作区级", () => {
+    it("已覆盖的项改成与全局相同的值，仍是单独设置", () => {
         const overrides = {freeze_after_hide: true};
         const effective = resolveScope(overrides, global);
         mergeChanges(overrides, {...effective, freeze_after_hide: false}, effective);
@@ -115,16 +116,43 @@ describe("mergeChanges", () => {
     });
 });
 
-describe("revertField", () => {
-    it("改回全局后该项跟着全局走", () => {
-        const overrides = {freeze_after_hide: true};
-        expect(revertField(overrides, "freeze_after_hide")).toBe(true);
-        expect(overrides).toEqual({});
-        expect(resolveScope(overrides, {freeze_after_hide: true}).freeze_after_hide).toBe(true);
+describe("isRowOverridden", () => {
+    const corners = ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"];
+
+    it("行里任一字段被覆盖即为真", () => {
+        expect(isRowOverridden({bottom_left_hide: false}, corners)).toBe(true);
     });
 
-    it("本来就用全局时什么都不做", () => {
-        const overrides = {};
-        expect(revertField(overrides, "freeze_after_hide")).toBe(false);
+    it("行外的覆盖、null 与空覆盖项都不算", () => {
+        expect(isRowOverridden({freeze_after_hide: true}, corners)).toBe(false);
+        expect(isRowOverridden({top_left_hide: null}, corners)).toBe(false);
+        expect(isRowOverridden(null, corners)).toBe(false);
+    });
+});
+
+describe("revertFields", () => {
+    it("整行删除，并返回被删的旧值", () => {
+        const overrides = {top_left_hide: true, bottom_right_hide: false, freeze_after_hide: true};
+        const removed = revertFields(overrides, [
+            "top_left_hide",
+            "top_right_hide",
+            "bottom_left_hide",
+            "bottom_right_hide",
+        ]);
+        expect(removed).toEqual({top_left_hide: true, bottom_right_hide: false});
+        expect(overrides).toEqual({freeze_after_hide: true});
+    });
+
+    it("改回后这一行跟着全局走", () => {
+        const overrides = {mouse: {middle: {enabled: false, clicks: 2}}};
+        revertFields(overrides, ["mouse"]);
+        const global = {mouse: {middle: {enabled: true, clicks: 2}}};
+        expect(resolveScope(overrides, global).mouse).toEqual(global.mouse);
+    });
+
+    it("本来就跟随全局时什么都不删", () => {
+        const overrides = {freeze_after_hide: true};
+        expect(revertFields(overrides, ["enhanced_freeze"])).toEqual({});
+        expect(overrides).toEqual({freeze_after_hide: true});
     });
 });
