@@ -745,6 +745,58 @@ fn the_config_window_joins_the_hide_only_while_it_is_on_screen() {
     assert_eq!(ids(&targets), vec![(10, 10)], "关掉开关后不再纳入");
 }
 
+/// 收起当前工作区时，未绑定的前台窗口留在桌面上。
+#[test]
+fn rules_only_leaves_the_foreground_window_alone() {
+    let mut config = Config {
+        window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+        ..Default::default()
+    };
+    config.setting.hide_current = true;
+    let windows = vec![
+        win("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+        win("浏览器", 20, "chrome.exe", "C:\\chrome.exe"),
+    ];
+
+    let (targets, _) =
+        resolve_targets_with(&mut config.clone(), &windows, 20, TargetMode::RulesOnly);
+    assert_eq!(ids(&targets), vec![(10, 10)], "未绑定的前台窗口不该被收走");
+
+    let (targets, _) = resolve_targets_with(&mut config, &windows, 20, TargetMode::Trigger);
+    assert_eq!(
+        ids(&targets),
+        vec![(10, 10), (20, 20)],
+        "普通隐藏照旧捎带前台窗口"
+    );
+}
+
+/// 收起当前工作区时，可见的配置窗口留在桌面上。
+#[test]
+fn rules_only_leaves_the_config_window_alone() {
+    let mut config = Config {
+        window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+        ..Default::default()
+    };
+    config.setting.hide_current = true;
+    config.setting.hide_config_after_hide = true;
+    let windows = vec![
+        win("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+        win("浏览器", 20, "chrome.exe", "C:\\chrome.exe"),
+        win("ZoneDeck", 30, "config.exe", "C:\\ZoneDeck\\config.exe"),
+    ];
+
+    let (targets, _) =
+        resolve_targets_with(&mut config.clone(), &windows, 20, TargetMode::RulesOnly);
+    assert_eq!(ids(&targets), vec![(10, 10)], "目标只含规则命中的窗口");
+
+    let (targets, _) = resolve_targets_with(&mut config, &windows, 20, TargetMode::Trigger);
+    assert_eq!(
+        ids(&targets),
+        vec![(10, 10), (20, 20), (30, 30)],
+        "普通隐藏照旧按开关带上配置窗口"
+    );
+}
+
 struct MockWm {
     windows: Vec<WindowInfo>,
     foreground: i64,

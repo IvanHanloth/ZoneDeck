@@ -15,8 +15,8 @@ use super::{AgentState, Trigger, log_hide, log_show};
 
 use zonedeck_common::{IgnoreMode, Setting};
 use zonedeck_domain::hide::{
-    ExternalShow, dormant_pids, expand_descendants, expand_same_image, filter_freeze_whitelist,
-    foreground_target, resolve_targets,
+    ExternalShow, TargetMode, dormant_pids, expand_descendants, expand_same_image,
+    filter_freeze_whitelist, foreground_target, resolve_targets_with,
 };
 
 impl AgentState {
@@ -131,7 +131,8 @@ impl AgentState {
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
         let windows = self.controller.enumerate();
         let foreground = self.controller.foreground();
-        let (targets, outcomes) = resolve_targets(&mut self.config, &windows, foreground);
+        let (targets, outcomes) =
+            resolve_targets_with(&mut self.config, &windows, foreground, target_mode(trigger));
         let plan = self.hide_targets(&targets, &windows);
         log_hide(trigger, &self.config, &outcomes, &plan);
     }
@@ -220,6 +221,37 @@ impl AgentState {
             self.apply_show(trigger);
         } else {
             self.apply_hide(trigger);
+        }
+    }
+}
+
+/// 切换工作区时的收尾隐藏只收规则命中的窗口。
+fn target_mode(trigger: Trigger) -> TargetMode {
+    if trigger == Trigger::DeckSwitch {
+        TargetMode::RulesOnly
+    } else {
+        TargetMode::Trigger
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_deck_switch_hide_is_limited_to_rules() {
+        assert_eq!(target_mode(Trigger::DeckSwitch), TargetMode::RulesOnly);
+        for trigger in [
+            Trigger::Hotkey,
+            Trigger::MouseButton,
+            Trigger::Corner,
+            Trigger::Idle,
+            Trigger::TrayClick,
+            Trigger::TrayMenu,
+            Trigger::FloatWindow,
+            Trigger::Ipc,
+        ] {
+            assert_eq!(target_mode(trigger), TargetMode::Trigger, "{trigger}");
         }
     }
 }

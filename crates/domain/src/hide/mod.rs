@@ -89,12 +89,31 @@ pub enum RuleOutcome {
     Regex(usize),
 }
 
-/// 依据窗口/进程规则解析出要隐藏的目标句柄集合，并对精确规则做追溯回填。
-/// 返回值 `outcomes` 与 `config.window_rules` 一一对应。
+/// 隐藏目标的解析范围。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetMode {
+    /// 规则命中的窗口，并按设置捎带前台窗口与配置窗口。
+    Trigger,
+    /// 只取规则命中的窗口，供切换工作区时收起当前工作区。
+    RulesOnly,
+}
+
+/// 按 [`TargetMode::Trigger`] 解析隐藏目标，见 [`resolve_targets_with`]。
 pub fn resolve_targets(
     config: &mut Config,
     windows: &[WindowInfo],
     foreground: i64,
+) -> (Vec<Target>, Vec<RuleOutcome>) {
+    resolve_targets_with(config, windows, foreground, TargetMode::Trigger)
+}
+
+/// 依据窗口/进程规则解析出要隐藏的目标句柄集合，并对精确规则做追溯回填。
+/// 返回值 `outcomes` 与 `config.window_rules` 一一对应。
+pub fn resolve_targets_with(
+    config: &mut Config,
+    windows: &[WindowInfo],
+    foreground: i64,
+    mode: TargetMode,
 ) -> (Vec<Target>, Vec<RuleOutcome>) {
     let mut result: Vec<Target> = Vec::new();
     let mut outcomes: Vec<RuleOutcome> = Vec::with_capacity(config.window_rules.len());
@@ -130,7 +149,7 @@ pub fn resolve_targets(
         }
     }
 
-    if config.setting.hide_current && foreground != 0 {
+    if mode == TargetMode::Trigger && config.setting.hide_current && foreground != 0 {
         // 枚举不到的前台窗口（如附属窗口）只带句柄，PID 由 plan_hide 补查。
         match windows.iter().find(|w| w.hwnd == foreground) {
             Some(w) => result.push(Target::from_window(w)),
@@ -138,13 +157,11 @@ pub fn resolve_targets(
         }
     }
 
-    // 配置窗口不归属任何工作区：规则命中的、以及「隐藏当前窗口」捎带上的，
-    // 一律先剔掉。它藏不藏只由下面 hide_config_after_hide 这一个全局开关说了算，
-    // 否则切到某个工作区就可能再也打不开设置界面。
+    // 配置窗口是否随隐藏由 `hide_config_after_hide` 决定，规则与前台捎带到的一律剔除。
     result.retain(|t| !is_config_target(t, windows));
 
-    // 配置窗口只在此刻可见时才纳入，本来就没开着的不去动它。
-    if config.setting.hide_config_after_hide {
+    // 只纳入此刻可见的配置窗口。
+    if mode == TargetMode::Trigger && config.setting.hide_config_after_hide {
         for w in windows
             .iter()
             .filter(|w| w.visible && is_config_image(&w.process))

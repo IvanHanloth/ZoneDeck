@@ -6,7 +6,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
-use zonedeck_common::log_warn;
+use zonedeck_common::{Config, log_warn};
 use zonedeck_platform::i18n::Msg;
 use zonedeck_platform::logging;
 use zonedeck_platform::wide::{append_menu_item, append_menu_text};
@@ -17,21 +17,35 @@ use super::{
     MENU_RESTORE, MENU_SETTINGS, MENU_TOGGLE,
 };
 
-/// 托盘菜单切换自动隐藏：翻转配置并落盘，与在设置界面切换等效。
+/// 托盘菜单切换自动隐藏：只改启用工作区的这一项，落盘后生效。
 pub(super) fn toggle_auto_hide(state: &mut AgentState, hwnd: HWND) {
-    let enabled = !state.config.setting.auto_hide_enabled;
-    state.config.setting.auto_hide_enabled = enabled;
+    let enabled = flip_auto_hide(&mut state.config);
     logging::debug(if enabled {
         "托盘菜单：已启用自动隐藏"
     } else {
         "托盘菜单：已暂停自动隐藏"
     });
-    // 顶层是算出来的，改完须记回当前工作区，否则下次归一会算掉这次切换。
-    state.config.capture_active_overrides();
     if let Err(e) = state.config.save(&state.config_path) {
         log_warn!("自动隐藏开关写入配置失败，核心重启后将丢失本次切换: {e}");
     }
     state.refresh_runtime(hwnd);
+}
+
+/// 翻转启用工作区的自动隐藏：按 [`auto_hide_override`] 写它的覆盖项并同步顶层，返回新值。
+fn flip_auto_hide(config: &mut Config) -> bool {
+    let enabled = !config.setting.auto_hide_enabled;
+    let global = config.global_scope.auto_hide_enabled;
+    let active = config.active_deck.clone();
+    if let Some(deck) = config.decks.iter_mut().find(|d| d.id == active) {
+        deck.overrides.auto_hide_enabled = auto_hide_override(enabled, global);
+    }
+    config.setting.auto_hide_enabled = enabled;
+    enabled
+}
+
+/// 托盘切换后的覆盖值：与全局相同即跟随全局。
+fn auto_hide_override(new: bool, global: bool) -> Option<bool> {
+    (new != global).then_some(new)
 }
 
 pub(super) fn toggle_autostart(state: &AgentState) {
@@ -134,4 +148,55 @@ pub(super) fn show_tray_menu(
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         append_menu_item(menu, MF_STRING, MENU_QUIT, Msg::MenuQuit);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zonedeck_common::DeckOverrides;
+
+    fn active_overrides(config: &Config) -> &DeckOverrides {
+        let active = config.decks.iter().find(|d| d.id == config.active_deck);
+        &active.expect("默认配置自带启用工作区").overrides
+    }
+
+    #[test]
+    fn the_override_follows_global_once_it_matches() {
+        assert_eq!(auto_hide_override(true, false), Some(true));
+        assert_eq!(auto_hide_override(false, true), Some(false));
+        assert_eq!(auto_hide_override(true, true), None);
+        assert_eq!(auto_hide_override(false, false), None);
+    }
+
+    /// 切一次记下新值且重新归一后仍保留；切回原值后不留覆盖。
+    #[test]
+    fn toggling_back_leaves_no_override() {
+        let mut config = Config::default();
+        let before = config.setting.auto_hide_enabled;
+
+        assert_eq!(flip_auto_hide(&mut config), !before);
+        assert_eq!(active_overrides(&config).auto_hide_enabled, Some(!before));
+        let mut reloaded = config.clone();
+        reloaded.normalize();
+        assert_eq!(
+            reloaded.setting.auto_hide_enabled, !before,
+            "重新归一不得算回去"
+        );
+
+        assert_eq!(flip_auto_hide(&mut config), before);
+        assert_eq!(active_overrides(&config).auto_hide_enabled, None);
+    }
+
+    /// 顶层其余字段与生效值不一致时，也不会被顺带钉成覆盖。
+    #[test]
+    fn a_tray_toggle_writes_only_the_auto_hide_override() {
+        let mut config = Config::default();
+        config.setting.hide_current = !config.global_scope.hide_current;
+
+        flip_auto_hide(&mut config);
+
+        let overrides = active_overrides(&config);
+        assert!(overrides.auto_hide_enabled.is_some());
+        assert_eq!(overrides.hide_current, None);
+    }
 }

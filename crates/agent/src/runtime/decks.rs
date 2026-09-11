@@ -13,11 +13,8 @@ use zonedeck_platform::logging;
 use super::{AgentState, MENU_DECK_BASE, Trigger, menu};
 
 impl AgentState {
-    /// 切换到指定工作区：藏起当前工作区 → 换配置 → 恢复目标工作区上次藏起的窗口。
-    ///
-    /// 当前工作区的隐藏记录整体挪进抽屉（窗口保持隐藏，一个都不弹出来），
-    /// 目标工作区的记录从抽屉里取出后逐条恢复。切换后配置立即落盘，
-    /// 配置界面据此显示新的启用工作区。
+    /// 切换到指定工作区：收起当前工作区 → 换配置 → 恢复目标工作区上次收起的窗口，
+    /// 随后落盘、重装热键并对齐托盘图标。
     pub(super) fn switch_deck(&mut self, hwnd: HWND, id: &str, trigger: Trigger) -> bool {
         if id == self.config.active_deck {
             logging::debug(&format!("{trigger}：目标工作区已是当前工作区，不动作"));
@@ -45,11 +42,11 @@ impl AgentState {
 
         self.persist_config();
         self.persist_recovery();
-        // 目标工作区的热键与鼠标设置各不相同，得整套重装：
-        // 先摘掉旧组合，sync_monitoring 才会按新配置重新注册。
+        // 先摘掉旧组合，sync_monitoring 再按新配置重新注册。
         self.hotkeys
             .sync(false, hwnd, &self.config, self.input_hooks.as_ref());
         self.sync_monitoring(hwnd);
+        self.sync_tray();
         if self.config.notifications.on_show {
             self.notify_with(
                 Msg::DeckSwitchedTitle,
@@ -60,7 +57,7 @@ impl AgentState {
         true
     }
 
-    /// 收起当前工作区：还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
+    /// 收起当前工作区：绑定的窗口还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
     /// 返回被收起的工作区 id。窗口一个都不会被弹出来。
     pub(super) fn stash_current_deck(&mut self) -> String {
         if !self.controller.is_hidden() {
@@ -156,7 +153,6 @@ impl AgentState {
         self.config.capture_active_overrides();
     }
 
-    /// 循环切到下一个工作区；只有一个工作区时不动作。
     /// 托盘菜单要显示的工作区清单，顺序与 `config.decks` 一致。
     pub(super) fn deck_menu_entries(&self) -> Vec<menu::DeckEntry> {
         self.config
@@ -169,6 +165,7 @@ impl AgentState {
             .collect()
     }
 
+    /// 循环切到下一个工作区；只有一个工作区时不动作。
     pub(super) fn cycle_deck(&mut self, hwnd: HWND, trigger: Trigger) {
         let decks = &self.config.decks;
         if decks.len() < 2 {

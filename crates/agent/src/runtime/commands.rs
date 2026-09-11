@@ -21,8 +21,7 @@ impl AgentState {
                     log_load_note(&self.config_path, note.as_ref(), "重载");
                     self.hotkeys
                         .sync(false, hwnd, &self.config, self.input_hooks.as_ref());
-                    // 配置界面切换了工作区：新配置里的规则已经是目标工作区的，
-                    // 因此必须赶在换配置之前，用旧规则把上一个工作区收好。
+                    // 配置界面切换了工作区时，须在换配置之前按旧规则收起上一个工作区。
                     let switched_to = (config.active_deck != self.config.active_deck)
                         .then(|| config.active_deck.clone());
                     if switched_to.is_some() {
@@ -42,6 +41,7 @@ impl AgentState {
                     i18n::set_from_pref(&self.config.setting.language);
                     logging::set_level(logging::Level::from_config(&self.config.setting.log_level));
                     self.sync_monitoring(hwnd);
+                    self.sync_tray();
                     logging::debug("配置已重新加载，热键、鼠标监控与日志等级均已对齐");
                     (Response::Ok, false)
                 }

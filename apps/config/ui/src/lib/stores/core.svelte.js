@@ -10,6 +10,7 @@ import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
 import {isDirty} from "./save.svelte.js";
 import {refreshWindows} from "./windows.svelte.js";
+import {needsReload} from "../domain/coreSync.js";
 
 // 按「理由」计数暂停核心监控，最后一个理由撤销后才恢复。
 
@@ -117,29 +118,16 @@ export async function setAutostart(enabled, admin) {
   }
 }
 
-/**
- * 核心侧用热键切过工作区时，把整份配置重新读回来。
- * 不这么做的话，界面手里还是切换前的那一份，它下一次自动保存
- * 会把工作区又切回去。有未落盘的改动时让用户的改动优先。
- */
-async function syncActiveDeckFromCore() {
-  const fromCore = app.status.active_deck;
-  if (!app.config || !fromCore || isDirty()) return;
-  if (fromCore === app.config.active_deck) return;
+/** 核心侧改了配置（切换工作区、托盘切换自动隐藏）时整份重读；有未保存的改动时以界面为准。 */
+async function syncConfigFromCore() {
+  if (!needsReload(app.status, app.config, isDirty())) return;
+  const before = app.config.active_deck;
   const loaded = await invoke("load_config").catch(() => null);
   if (!loaded?.config || isDirty()) return;
   app.config = loaded.config;
+  if (loaded.config.active_deck === before) return;
   toast(t("state.deckSwitchedByCore"));
   refreshWindows().catch(() => {});
-}
-
-/** 以核心回报回读自动隐藏开关，但不覆盖用户尚未保存的改动。 */
-function syncAutoHideFromCore() {
-  if (!app.config || !app.status.running) return;
-  if (isDirty()) return;
-  if (app.config.setting.auto_hide_enabled !== app.status.auto_hide_enabled) {
-    app.config.setting.auto_hide_enabled = app.status.auto_hide_enabled;
-  }
 }
 
 /** 刷新核心状态；失败时视为核心离线。 */
@@ -156,8 +144,7 @@ export async function refreshStatus() {
       active_deck: "",
     };
   }
-  syncAutoHideFromCore();
-  await syncActiveDeckFromCore();
+  await syncConfigFromCore();
   // 核心在停用期间重启过，重新按下停用。
   if (suspenders.size > 0 && app.status.running && app.status.monitoring) {
     invoke("set_hotkeys_enabled", { enabled: false }).catch(() => {});

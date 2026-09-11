@@ -47,12 +47,11 @@ impl AgentState {
         self.tray_icons.get_or_insert_with(TrayIconSet::new);
     }
 
+    /// 开了 `hide_icon_after_hide` 且处于隐藏状态时撤下托盘图标，否则挂上；随后刷新角标。
     pub(super) fn sync_tray(&mut self) {
-        let hidden = self.controller.is_hidden();
-        if self.config.setting.hide_icon_after_hide
-            && let Some(tray) = &mut self.tray
-        {
-            if hidden {
+        let hide_icon = self.config.setting.hide_icon_after_hide && self.controller.is_hidden();
+        if let Some(tray) = &mut self.tray {
+            if hide_icon {
                 tray.hide();
             } else {
                 tray.show();
