@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openLayer, tabTarget } from "./modal.js";
+import { closeOnFocusOut, openLayer, tabTarget } from "./modal.js";
 
 describe("openLayer", () => {
   it("后打开的在最上层，关掉后下一层回到顶上", () => {
@@ -71,5 +71,27 @@ describe("tabTarget", () => {
 
   it("没有可聚焦元素时返回 null", () => {
     expect(tabTarget([], "a", false)).toBeNull();
+  });
+});
+
+describe("closeOnFocusOut", () => {
+  /** 容器只认自己的后代。 */
+  const container = (inside) => ({contains: (el) => inside.includes(el)});
+  const fire = (inside, relatedTarget) => {
+    let closed = false;
+    closeOnFocusOut(() => (closed = true))({currentTarget: container(inside), relatedTarget});
+    return closed;
+  };
+
+  it("焦点移到容器外就收起", () => {
+    expect(fire(["btn"], "elsewhere")).toBe(true);
+  });
+
+  it("焦点还在容器里不收起", () => {
+    expect(fire(["btn", "item"], "item")).toBe(false);
+  });
+
+  it("焦点移出窗口（没有去处）不收起", () => {
+    expect(fire(["btn"], null)).toBe(false);
   });
 });

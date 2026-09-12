@@ -1307,14 +1307,39 @@ fn the_gesture_migration_is_idempotent() {
 }
 
 #[test]
-fn a_gesture_migration_note_skips_decks_whose_channel_was_closed() {
+fn a_gesture_migration_note_separates_closed_channels_from_unified_decks() {
     let msg = migration_message(load_reporting_json(pre_gesture_json()).1);
+    let (unified, closed) = msg.split_once("。").unwrap();
     assert!(
-        !msg.contains("「A」"),
+        !unified.contains("「A」"),
         "启用工作区的值就是新的全局值: {msg}"
     );
-    assert!(!msg.contains("「B」"), "鼠标通道已关，行为不变: {msg}");
-    assert!(!msg.contains("「C」"), "四角通道已关，行为不变: {msg}");
+    assert!(unified.contains("「D」鼠标按键隐藏"), "换了按键: {msg}");
+    assert!(
+        !unified.contains("「B」") && !unified.contains("「C」"),
+        "通道已关的不算被统一: {msg}"
+    );
+    assert!(closed.contains("「B」鼠标按键隐藏"), "{msg}");
+    assert!(closed.contains("「C」移动到屏幕四角隐藏"), "{msg}");
+}
+
+/// 只覆盖了一个角、叠加后四角全关：同样关掉通道，并写进说明。
+#[test]
+fn a_deck_that_overrode_one_corner_into_silence_closes_the_corner_channel() {
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.1.0",
+            "setting": {"top_left_hide": true},
+            "decks": [{"id": "a", "name": "A"}, {"id": "e", "name": "E", "overrides": {"top_left_hide": false}}],
+            "active_deck": "a",
+            "global_scope": {"top_left_hide": true}
+        }"#,
+    );
+    assert!(!c.effective_scope("e").corners_enabled);
+    assert!(c.effective_scope("a").corners_enabled);
+    let msg = migration_message(note);
+    assert!(msg.contains("「E」移动到屏幕四角隐藏"), "{msg}");
+    assert!(!msg.contains("「A」"), "{msg}");
 }
 
 /// main 分支格式（v3.0.0.0，没有工作区）。
@@ -1344,6 +1369,62 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
         scope.mouse_enabled && scope.corners_enabled,
         "两个通道都开着"
     );
+}
+
+/// 手改过的配置：`setting` 一节在、`mouse` 键不在。顶层鼠标取迁移前的生效值。
+#[test]
+fn a_missing_mouse_key_resolves_the_way_the_scope_did() {
+    let json = |global: &str, overrides: &str| {
+        format!(
+            r#"{{
+                "version": "v3.3.1.0",
+                "setting": {{"mute_after_hide": true}},
+                "decks": [{{"id": "a", "name": "A"{overrides}}}, {{"id": "b", "name": "B"}}],
+                "active_deck": "a",
+                "global_scope": {{"mute_after_hide": true{global}}}
+            }}"#
+        )
+    };
+
+    let (c, note) = load_reporting_json(&json("", ""));
+    assert!(
+        c.setting.mouse.middle.enabled && c.setting.mouse.middle.clicks == 2,
+        "全局也没有 mouse 时回落到中键双击，与升级前一致"
+    );
+    assert_eq!(note, None, "没人改过手势，不该报迁移");
+
+    let (c, note) = load_reporting_json(&json(r#", "mouse": {"side1": {"enabled": true}}"#, ""));
+    assert!(
+        c.setting.mouse.side1.enabled && !c.setting.mouse.middle.enabled,
+        "顶层取全局的 mouse"
+    );
+    assert_eq!(note, None);
+
+    let (c, note) = load_reporting_json(&json(
+        r#", "mouse": {"side1": {"enabled": true}}"#,
+        r#", "overrides": {"mouse": {"right": {"enabled": true, "clicks": 3}}}"#,
+    ));
+    assert!(
+        c.setting.mouse.right.enabled && c.setting.mouse.right.clicks == 3,
+        "顶层取启用工作区的覆盖值"
+    );
+    let msg = migration_message(note);
+    assert!(
+        msg.contains("「B」鼠标按键隐藏"),
+        "B 被统一掉，须说明: {msg}"
+    );
+    assert!(!msg.contains("「A」"), "A 的值就是新的全局值: {msg}");
+}
+
+/// 更老的扁平鼠标开关（没有工作区）仍按 `Setting::normalize` 迁移，不被补成中键双击。
+#[test]
+fn legacy_flat_mouse_flags_still_migrate() {
+    let (c, note) =
+        load_reporting_json(r#"{"version": "v3.0.0.0", "setting": {"side_button1_hide": true}}"#);
+    assert_eq!(note, None);
+    assert!(c.setting.mouse.side1.enabled && c.setting.mouse.side1.clicks == 1);
+    assert!(!c.setting.mouse.middle.enabled, "不该被补成默认的中键双击");
+    assert!(c.effective_scope(DEFAULT_DECK_ID).mouse_enabled);
 }
 
 #[test]

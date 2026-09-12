@@ -384,6 +384,15 @@ button {
 .revert:active {
   background: var(--subtle-pressed);
 }
+/* 设置行与概览里的图标形态：28×28，只放一个 lucide 图标 */
+.revert.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
 
 /* 「名称｜值｜改回全局」一行 */
 .override-row {

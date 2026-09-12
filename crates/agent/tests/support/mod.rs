@@ -94,7 +94,7 @@ impl TestWindow {
             )
             .expect("创建测试窗口失败");
             if visible {
-                // 只显示不激活：抢到前台会打断跑测试的人正在做的事。
+                // 只显示不激活，不抢前台。
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
             tx.send((hwnd.0 as isize, GetCurrentThreadId())).unwrap();

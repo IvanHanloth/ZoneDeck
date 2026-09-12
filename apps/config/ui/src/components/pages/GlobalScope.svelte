@@ -10,7 +10,7 @@
     import {decks, globalScope} from "../../lib/stores/decks.svelte.js";
     import {provideOverrides} from "../../lib/stores/override.svelte.js";
     import {isRowOverridden} from "../../lib/domain/scope.js";
-    import {overriddenBy} from "../../lib/domain/scopeView.js";
+    import {formatField, overriddenBy} from "../../lib/domain/scopeView.js";
     import {GLOBAL_SECTIONS} from "../../lib/ui/nav.js";
 
     const scope = $derived(app.config.global_scope);
@@ -20,6 +20,7 @@
     provideOverrides({
         isOverridden: (fields) => decks().some((d) => isRowOverridden(d.overrides, fields)),
         overriddenBy: (fields) => overriddenBy(decks(), globalScope(), fields, t),
+        globalValue: (fields) => formatField(fields[0], globalScope(), t),
     });
 </script>
 

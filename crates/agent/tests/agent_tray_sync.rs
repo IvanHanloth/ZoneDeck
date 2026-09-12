@@ -31,7 +31,7 @@ fn tray_present(agent: HWND) -> bool {
     unsafe { Shell_NotifyIconGetRect(&id).is_ok() }
 }
 
-/// 本机有没有托盘宿主（explorer 的任务栏）。没有宿主时图标挂不上，托盘断言无从谈起。
+/// 本机有没有托盘宿主（explorer 的任务栏）；没有时跳过托盘断言。
 fn tray_host_available() -> bool {
     unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).is_ok() }
 }

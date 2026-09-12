@@ -46,7 +46,7 @@ export function applyTheme(preference) {
   syncWindowTheme(theme);
 }
 
-/** 把主题同步给 DWM，否则 Mica 底色跟随系统而与应用配色不符；非 Tauri 环境跳过。 */
+/** 把主题同步给 DWM；非 Tauri 环境跳过。 */
 function syncWindowTheme(theme) {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   import("@tauri-apps/api/window")

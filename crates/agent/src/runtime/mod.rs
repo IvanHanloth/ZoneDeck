@@ -232,6 +232,8 @@ struct AgentState {
     ipc_rx: Receiver<(Command, Sender<Response>)>,
     /// 承载两个低级输入钩子的专职线程；起不来时为 None。
     input_hooks: Option<InputHooks>,
+    /// 上一轮算出来的「要不要装鼠标钩子」；只在它变了时记一次日志。
+    mouse_hook_wanted: Option<bool>,
     float_window: Option<FloatWindow>,
     /// 是否正在监听热键与鼠标（见 `Command::SetHotkeys`）。
     monitoring: bool,
@@ -282,9 +284,10 @@ impl AgentState {
         let want_mouse = self.monitoring && zonedeck_platform::input::mouse::wants_hook(&mouse);
         if want_mouse {
             zonedeck_platform::input::mouse::set_flags(&mouse);
-        } else if self.monitoring {
+        } else if self.monitoring && self.mouse_hook_wanted != Some(false) {
             logging::debug("鼠标按键与四角均未启用，不安装鼠标钩子");
         }
+        self.mouse_hook_wanted = Some(want_mouse);
         let mouse_armed = self
             .input_hooks
             .as_ref()
@@ -759,6 +762,7 @@ pub fn run(mut options: AgentOptions) {
         toast_worker: Some(toast_worker),
         ipc_rx,
         input_hooks,
+        mouse_hook_wanted: None,
         float_window: None,
         monitoring: true,
         hotkeys: HotkeyRegistry::default(),

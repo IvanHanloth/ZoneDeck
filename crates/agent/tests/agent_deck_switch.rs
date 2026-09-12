@@ -1,8 +1,7 @@
 //! 端到端：切换工作区只收起规则命中的窗口，没被绑定的窗口留在桌面上。
 //!
 //! 两条切换路径都走一遍：`SwitchDeck`（直达热键、托盘菜单同路）与配置界面改启用工作区后的
-//! `ReloadConfig`。「捎带前台窗口」与配置窗口那两支要求测试抢占前台或伪装成配置程序，
-//! 改由 `zonedeck_domain::hide` 的用例覆盖。
+//! `ReloadConfig`。「捎带前台窗口」与配置窗口两支由 `zonedeck_domain::hide` 的用例覆盖。
 
 mod support;
 

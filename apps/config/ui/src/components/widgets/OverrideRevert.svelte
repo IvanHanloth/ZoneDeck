@@ -1,11 +1,11 @@
 <script>
     // 把一行改回全局：所在行悬停或有焦点时显出，隐去时仍在 Tab 序列里。
-    // 设置行里只放得下图标，读屏名与提示写全。全局配置页不显示它，那里在 OverriddenBy 里逐个工作区改回。
+    // 只显示图标，读屏名带上行名；全局配置页改用 OverriddenBy。
     import IconRotateCcw from "~icons/lucide/rotate-ccw";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {rowFocusTarget, useOverrides} from "../../lib/stores/override.svelte.js";
 
-    let {fields = []} = $props();
+    let {fields = [], label = ""} = $props();
 
     const api = useOverrides();
     const on = $derived(!!api?.revert && fields.length > 0 && api.isOverridden(fields));
@@ -22,22 +22,11 @@
 {#if on}
     <button
             bind:this={root}
-            class="revert"
-            aria-label={t("override.revertTitle")}
-            title={t("override.revertTo", {value: api.globalValue(fields)})}
+            class="revert icon"
+            aria-label={label ? t("override.revertRow", {name: label}) : t("override.revertTitle")}
+            title={t("override.globalValue", {value: api.globalValue(fields)})}
             onclick={revert}
     >
         <IconRotateCcw height="14" width="14"/>
     </button>
 {/if}
-
-<style>
-    .revert {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        padding: 0;
-    }
-</style>

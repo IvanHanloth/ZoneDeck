@@ -277,9 +277,9 @@ schema 早于 `v3.3.1.0` 的配置读入时，以下 12 个字段不再随工作
 
 schema 早于 `v3.3.2.0` 的配置读入时，鼠标按键与四角的**手势定义**改为全局：`mouse`、四个 `*_hide`、`corner_fast_only`、`allow_move_restore` 移出可单独设置的字段，新增 `mouse_enabled`、`corners_enabled` 两个可单独设置的通道开关（默认 `true`）。工作区级字段因此从 20 个减到 15 个。
 
-1. 全局值同样取迁移前启用工作区的生效值（文件顶层的值）。
-2. 某个工作区原先把鼠标按键全关（有 `overrides.mouse` 且其中没有启用的键），迁移为它的 `mouse_enabled: false`；把四个角全关的，迁移为 `corners_enabled: false`。这两种情况下它的行为不变。
-3. 其余与新全局值不同的工作区，逐个写进同一条「设置已迁移」通知与警告日志，`version` 随之变为 `v3.3.2.0`。
+1. 全局值同样取迁移前启用工作区的生效值：依次取启用工作区的 `overrides`、`global_scope`、文件顶层 `setting`，都没有时取默认值。
+2. 某个工作区原先把鼠标按键全关（有 `overrides.mouse` 且其中没有启用的键），迁移为它的 `mouse_enabled: false`；覆盖过任一个角、且叠加后四个角都没开的，迁移为 `corners_enabled: false`。这两种情况下它的行为不变。
+3. 被这样关掉通道的工作区，以及其余与新全局值不同的工作区，分别写进同一条「设置已迁移」通知与警告日志，`version` 随之变为 `v3.3.2.0`。
 
 ::: warning 手改过的配置
 - 读入时数值会被夹到合法范围：`auto_hide_time` 为 1–120，`mouse.multi_click_ms` 为 150–1000，连击次数为 1–3。手改的超范围值会被静默修正，不写日志。

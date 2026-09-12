@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {needsReload, sameConfig, saveWouldOverwrite} from "./coreSync.js";
+import {coreRestarted, needsReload, saveWouldOverwrite} from "./coreSync.js";
 
 describe("needsReload", () => {
     const config = {
@@ -69,33 +69,28 @@ describe("saveWouldOverwrite", () => {
         expect(saveWouldOverwrite(null, 3)).toBe(false);
     });
 
-    it("核心重启后版本归零，是新实例，不拦下保存", () => {
+    it("核心重启后版本归零，不归它管", () => {
         expect(saveWouldOverwrite({...status, config_rev: 0}, 3)).toBe(false);
         expect(saveWouldOverwrite({...status, config_rev: 2}, 3)).toBe(false);
     });
 });
 
-describe("sameConfig", () => {
-    it("内容相同即相同，与键序无关", () => {
-        expect(sameConfig({a: 1, b: {c: 2, d: 3}}, {b: {d: 3, c: 2}, a: 1})).toBe(true);
+describe("coreRestarted", () => {
+    const status = {running: true, config_rev: 3};
+
+    it("版本比记下的还小即新实例", () => {
+        expect(coreRestarted({...status, config_rev: 0}, 3)).toBe(true);
+        expect(coreRestarted({...status, config_rev: 2}, 3)).toBe(true);
     });
 
-    it("值、键数或数组顺序不同就是不同", () => {
-        expect(sameConfig({a: 1}, {a: 2})).toBe(false);
-        expect(sameConfig({a: 1}, {a: 1, b: 2})).toBe(false);
-        expect(sameConfig({a: [1, 2]}, {a: [2, 1]})).toBe(false);
-        expect(sameConfig({a: undefined}, {b: undefined})).toBe(false);
+    it("版本没变或更大都不是", () => {
+        expect(coreRestarted(status, 3)).toBe(false);
+        expect(coreRestarted({...status, config_rev: 4}, 3)).toBe(false);
     });
 
-    it("原始值与 null 照常比较", () => {
-        expect(sameConfig(null, null)).toBe(true);
-        expect(sameConfig(null, {})).toBe(false);
-        expect(sameConfig(false, false)).toBe(true);
-        expect(sameConfig(0, "0")).toBe(false);
-    });
-
-    it("数组与对象不混为一谈", () => {
-        expect(sameConfig([], {})).toBe(false);
-        expect(sameConfig([1, 2], [1, 2])).toBe(true);
+    it("尚未对齐过或核心未运行时不判", () => {
+        expect(coreRestarted(status, null)).toBe(false);
+        expect(coreRestarted({running: false, config_rev: 0}, 3)).toBe(false);
+        expect(coreRestarted(null, 3)).toBe(false);
     });
 });

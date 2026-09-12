@@ -4,6 +4,7 @@
     import IconKeyboard from "~icons/lucide/keyboard";
     import IconPencil from "~icons/lucide/pencil";
     import IconReplace from "~icons/lucide/replace";
+    import IconRotateCcw from "~icons/lucide/rotate-ccw";
     import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
     import IconTrash from "~icons/lucide/trash-2";
     import SettingsCard from "../fluent/SettingsCard.svelte";
@@ -193,11 +194,12 @@
                                 <span class="name">{row.label}</span>
                                 <span class="value" title={row.value}>{row.value}</span>
                                 <button
-                                        class="revert"
+                                        class="revert icon"
+                                        aria-label={t("override.revertRow", {name: row.label})}
                                         title={t("override.globalValue", {value: formatField(row.field, globalScope(), t)})}
                                         onclick={(e) => revert(row, e)}
                                 >
-                                    {t("override.revertTitle")}
+                                    <IconRotateCcw height="14" width="14"/>
                                 </button>
                             </li>
                         {/each}

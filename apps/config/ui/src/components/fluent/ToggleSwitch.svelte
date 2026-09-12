@@ -1,6 +1,7 @@
 <script>
   // Win11 ToggleSwitch：轨道 40×20，thumb 12px；hover 涨到 14px，按下拉成胶囊。
   import { t } from "../../lib/stores/i18n.svelte.js";
+  import { rowLabel } from "../../lib/ui/rowLabel.js";
 
   let {
     checked = $bindable(false),
@@ -12,10 +13,19 @@
 
   // 带自定义 label 时不再重复显示开/关状态字。
   const showState = $derived(!label);
+  // 没有自定义 label 时读屏名取所在设置行的标题，只剩「开 / 关」听不出是哪一项。
+  const rowName = $derived(rowLabel());
 </script>
 
 <label class="toggle" {title} class:disabled>
-  <input type="checkbox" role="switch" bind:checked {disabled} {onchange} />
+  <input
+    type="checkbox"
+    role="switch"
+    aria-label={label ? null : rowName || null}
+    bind:checked
+    {disabled}
+    {onchange}
+  />
   {#if showState}
     <span class="state">{t(checked ? "common.on" : "common.off")}</span>
   {/if}

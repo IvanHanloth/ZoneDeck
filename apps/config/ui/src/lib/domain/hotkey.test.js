@@ -245,12 +245,13 @@ describe("findDuplicate", () => {
 });
 
 describe("GLOBAL_HOTKEYS", () => {
-  it("8 条热键，字段不重复，都登记了标题与分组", () => {
+  it("8 条热键，字段不重复，都登记了标题、分组与图标", () => {
     expect(GLOBAL_HOTKEYS).toHaveLength(8);
     expect(new Set(GLOBAL_HOTKEYS.map((h) => h.field)).size).toBe(8);
     for (const item of GLOBAL_HOTKEYS) {
       expect(item.labelKey, item.field).toMatch(/^hotkeys\./);
       expect(item.groupKey, item.field).toMatch(/^globalHotkeys\./);
+      expect(item.icon, item.field).toBeTruthy();
     }
   });
 });

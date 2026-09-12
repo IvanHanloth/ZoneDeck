@@ -2,8 +2,10 @@
   // Win11 SettingsCard：一项一卡。icon 传 unplugin-icons 组件本身。
   // variant="sub" 用于 Expander 内的子行：无独立卡面，靠分隔线区分。
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import OverriddenBy from "../widgets/OverriddenBy.svelte";
   import OverrideRevert from "../widgets/OverrideRevert.svelte";
   import {registerRow} from "../../lib/stores/override.svelte.js";
+  import {provideRowLabel} from "../../lib/ui/rowLabel.js";
 
   let {
     icon: Icon = null,
@@ -23,6 +25,9 @@
 
   const row = $derived(field ? [field] : []);
   registerRow(() => row);
+
+  // 行内控件（如开关）的读屏名取本行标题。
+  provideRowLabel(() => label);
 </script>
 
 <!-- data-setting 供顶部搜索定位到具体某一项，标题即锚点，无需逐个登记 id -->
@@ -43,7 +48,8 @@
     </div>
   </div>
   <div class="control">
-      <OverrideRevert fields={row}/>
+      <OverriddenBy fields={row}/>
+      <OverrideRevert fields={row} {label}/>
       {#if control}{@render control()}{/if}
   </div>
   {#if children}<div class="extra">{@render children()}</div>{/if}

@@ -2,6 +2,7 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {describe, expect, it} from "vitest";
 import zhCN from "../../locales/zh-CN.js";
+import {mockInvoke} from "../ipc/mock.js";
 import DECK_SCOPE_FIELDS from "./deckScopeFields.json";
 import {formatField, overriddenBy, overriddenCount, rowFields, scopeSections} from "./scopeView.js";
 
@@ -64,6 +65,11 @@ describe("字段清单对账", () => {
 
     it("测试用的完整配置也与清单一致", () => {
         expect(Object.keys(fullScope()).sort()).toEqual([...DECK_SCOPE_FIELDS].sort());
+    });
+
+    it("预览用 mock 的 global_scope 也与清单一致", async () => {
+        const {config} = await mockInvoke("load_config");
+        expect(Object.keys(config.global_scope).sort()).toEqual([...DECK_SCOPE_FIELDS].sort());
     });
 });
 

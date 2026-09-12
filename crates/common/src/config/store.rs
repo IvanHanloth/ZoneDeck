@@ -142,6 +142,13 @@ impl ScopeMigrationScan {
                     changes.join("；")
                 ));
             }
+            let closed = self.closed_channels();
+            if !closed.is_empty() {
+                parts.push(format!(
+                    "以下工作区原来没开这类手势，已改为关掉对应的通道开关，行为不变：{}",
+                    closed.join("；")
+                ));
+            }
         }
         (!parts.is_empty()).then(|| LoadNote::ScopeMigrated(parts.join("。")))
     }
@@ -164,6 +171,24 @@ impl ScopeMigrationScan {
             }
         }
         changes
+    }
+
+    /// 迁移为关闭通道的工作区，逐个列出关掉的是哪个通道。
+    fn closed_channels(&self) -> Vec<String> {
+        let mut items = Vec::new();
+        for (label, overrides) in &self.decks {
+            let mut channels = Vec::new();
+            if mouse_channel_off(overrides) {
+                channels.push("鼠标按键隐藏");
+            }
+            if corners_channel_off(overrides, &self.global) {
+                channels.push("移动到屏幕四角隐藏");
+            }
+            if !channels.is_empty() {
+                items.push(format!("「{label}」{}", channels.join("、")));
+            }
+        }
+        items
     }
 
     /// 手势定义：逐个工作区列出被统一掉的那几项；已迁移为关闭通道的不算。
@@ -195,8 +220,8 @@ impl ScopeMigrationScan {
     }
 }
 
-/// 手势改为全局时的通道开关迁移：原先把鼠标按键全关、或四角全关的工作区，
-/// 改为关掉对应通道，行为不变。就地改原始 JSON，幂等。
+/// 手势改为全局时的迁移：顶层手势补成启用工作区迁移前的生效值，原先把鼠标按键全关、
+/// 或四角全关的工作区改为关掉对应通道，行为不变。就地改原始 JSON，幂等。
 pub(super) fn migrate_gesture_channels(raw: &mut Value) {
     // 没有 version 的配置按当前版本处理，不迁移。
     let stale = raw
@@ -207,6 +232,7 @@ pub(super) fn migrate_gesture_channels(raw: &mut Value) {
         return;
     }
     let global = moved_entries(raw.get("global_scope"));
+    seed_top_gestures(raw, &global);
     for deck in raw
         .get_mut("decks")
         .and_then(Value::as_array_mut)
@@ -227,6 +253,58 @@ pub(super) fn migrate_gesture_channels(raw: &mut Value) {
             }
         }
     }
+}
+
+/// 把顶层手势补成启用工作区迁移前的生效值：作用域里有的照搬，作用域里没有而顶层也缺的
+/// 取默认值，顶层已有而作用域里没有的保持原样。没有工作区的旧格式不动，它的全局配置取自顶层。
+fn seed_top_gestures(raw: &mut Value, global: &Map<String, Value>) {
+    let Some(overrides) = active_deck_overrides(raw) else {
+        return;
+    };
+    let resolved = serde_json::to_value(resolve_layers::<Setting>(
+        &MOVED_GESTURE_KEYS,
+        &[&overrides, global],
+    ))
+    .unwrap_or_default();
+    let Some(root) = raw.as_object_mut() else {
+        return;
+    };
+    let section = root
+        .entry("setting")
+        .or_insert_with(|| serde_json::to_value(Setting::default()).unwrap_or_default());
+    let Some(setting) = section.as_object_mut() else {
+        return;
+    };
+    for key in MOVED_GESTURE_KEYS {
+        let in_scope = overrides.contains_key(key) || global.contains_key(key);
+        if !in_scope && setting.contains_key(key) {
+            continue;
+        }
+        if let Some(value) = resolved.get(key) {
+            setting.insert(key.to_string(), value.clone());
+        }
+    }
+}
+
+/// 启用工作区 `overrides` 里的移出字段；`active_deck` 指不到时取 `order` 最小的那个，
+/// 与工作区归一的回落一致。没有工作区时为 `None`。
+fn active_deck_overrides(raw: &Value) -> Option<Map<String, Value>> {
+    let decks: Vec<&Value> = raw
+        .get("decks")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter(|deck| deck.is_object())
+        .collect();
+    let active = raw.get("active_deck").and_then(Value::as_str);
+    let deck = decks
+        .iter()
+        .find(|deck| deck.get("id").and_then(Value::as_str) == active)
+        .or_else(|| {
+            decks
+                .iter()
+                .min_by_key(|deck| deck.get("order").and_then(Value::as_i64).unwrap_or(0))
+        })?;
+    Some(moved_entries(deck.get("overrides")))
 }
 
 /// 这个工作区原先是不是把鼠标按键全关了：整块覆盖过 `mouse`，且其中没有启用的键。

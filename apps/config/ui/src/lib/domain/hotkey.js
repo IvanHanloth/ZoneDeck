@@ -1,5 +1,12 @@
 // 热键：把键盘事件转换为核心可解析的热键字符串，以及应用内查重。
 
+import IconRepeat from "~icons/lucide/repeat";
+import IconEyeOff from "~icons/lucide/eye-off";
+import IconEye from "~icons/lucide/eye";
+import IconAppWindow from "~icons/lucide/app-window";
+import IconLayers from "~icons/lucide/layers";
+import IconCrosshair from "~icons/lucide/crosshair";
+import IconPower from "~icons/lucide/power";
 import {deckName} from "./decks.js";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
@@ -11,38 +18,42 @@ export const MODIFIER_NAMES = new Set(["Ctrl", "Alt", "Shift", "Win"]);
 export const MAX_KEYS = 4;
 
 /**
- * 「热键」页的 8 条热键：配置字段前缀、标题与说明的文案键、所属分组，顺序同页面。
+ * 「热键」页的 8 条热键：配置字段前缀、标题与说明的文案键、所属分组与图标，顺序同页面。
  * 页面按它渲染，查重也按它收集，新增热键只改这一处。
  */
 export const GLOBAL_HOTKEYS = [
-  { field: "hide", labelKey: "hotkeys.hideShow", groupKey: "globalHotkeys.hideCard" },
-  { field: "hide_only", labelKey: "hotkeys.hideOnly", groupKey: "globalHotkeys.hideCard" },
-  { field: "show_only", labelKey: "hotkeys.showOnly", groupKey: "globalHotkeys.hideCard" },
+  { field: "hide", labelKey: "hotkeys.hideShow", groupKey: "globalHotkeys.hideCard", icon: IconRepeat },
+  { field: "hide_only", labelKey: "hotkeys.hideOnly", groupKey: "globalHotkeys.hideCard", icon: IconEyeOff },
+  { field: "show_only", labelKey: "hotkeys.showOnly", groupKey: "globalHotkeys.hideCard", icon: IconEye },
   {
     field: "hide_foreground",
     labelKey: "hotkeys.hideForeground",
     descKey: "hotkeys.hideForegroundDesc",
     groupKey: "globalHotkeys.hideCard",
+    icon: IconAppWindow,
   },
   {
     field: "deck_cycle",
     labelKey: "hotkeys.deckCycle",
     descKey: "hotkeys.deckCycleDesc",
     groupKey: "globalHotkeys.deckCard",
+    icon: IconLayers,
   },
   {
     field: "capture_windows",
     labelKey: "hotkeys.captureWindows",
     descKey: "hotkeys.captureWindowsDesc",
     groupKey: "globalHotkeys.deckCard",
+    icon: IconCrosshair,
   },
   {
     field: "capture_deck",
     labelKey: "hotkeys.captureDeck",
     descKey: "hotkeys.captureDeckDesc",
     groupKey: "globalHotkeys.deckCard",
+    icon: IconLayers,
   },
-  { field: "close", labelKey: "hotkeys.closeApp", groupKey: "globalHotkeys.appCard" },
+  { field: "close", labelKey: "hotkeys.closeApp", groupKey: "globalHotkeys.appCard", icon: IconPower },
 ];
 
 const KEY_MAP = {

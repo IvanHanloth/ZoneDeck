@@ -8,7 +8,8 @@ import {invoke} from "../ipc/index.js";
 import {t} from "./i18n.svelte.js";
 import {sanitizeConfig} from "../ui/sanitize.js";
 import {createAutosave} from "../domain/autosave.js";
-import {needsReload, sameConfig, saveWouldOverwrite} from "../domain/coreSync.js";
+import {coreRestarted, needsReload, saveWouldOverwrite} from "../domain/coreSync.js";
+import {sameValue} from "../domain/scope.js";
 import {createBreadthGuard} from "../domain/regexcheck.js";
 import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
@@ -65,17 +66,33 @@ let syncedRev = null;
 function adoptLoaded(config, rev) {
   syncedRev = rev;
   trackedConfig = sanitizeConfig(structuredClone(config));
-  if (!sameConfig(config, $state.snapshot(app.config))) app.config = config;
+  if (!sameValue(config, $state.snapshot(app.config))) app.config = config;
+}
+
+/** 磁盘上的配置是不是仍是界面副本的基线，即这之后没人再写过盘。 */
+function matchesTracked(config) {
+  return sameValue(sanitizeConfig(structuredClone(config)), trackedConfig);
 }
 
 const autosave = createAutosave(async () => {
   if (!app.config) return true;
   const config = sanitizeConfig($state.snapshot(app.config));
   // 与最近一次读回或写入的内容相同：没有要落盘的改动，重读引出的回写到此为止。
-  if (sameConfig(config, trackedConfig)) return true;
+  if (sameValue(config, trackedConfig)) return true;
   await warnOnBroadRegex(config);
   // 核对紧挨着写盘：弹窗期间核心也可能写过配置。
   const status = await invoke("core_status").catch(() => null);
+  // 核心换了实例，版本从头数起：先重读磁盘对齐，新实例写过盘就按被盖掉处理。
+  if (coreRestarted(status, syncedRev)) {
+    const loaded = await invoke("load_config").catch(() => null);
+    if (!loaded?.config) return false;
+    if (!matchesTracked(loaded.config)) {
+      adoptLoaded(loaded.config, status.config_rev);
+      toast(t("state.coreChangedConfig"), true);
+      return false;
+    }
+    syncedRev = status.config_rev;
+  }
   if (saveWouldOverwrite(status, syncedRev)) {
     const loaded = await invoke("load_config").catch(() => null);
     if (loaded?.config) adoptLoaded(loaded.config, status.config_rev);

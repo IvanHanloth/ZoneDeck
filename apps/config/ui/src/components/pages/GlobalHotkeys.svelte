@@ -3,29 +3,10 @@
     import {onDestroy, onMount} from "svelte";
     import SettingsGroup from "../fluent/SettingsGroup.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
-    import IconRepeat from "~icons/lucide/repeat";
-    import IconEyeOff from "~icons/lucide/eye-off";
-    import IconEye from "~icons/lucide/eye";
-    import IconAppWindow from "~icons/lucide/app-window";
-    import IconLayers from "~icons/lucide/layers";
-    import IconCrosshair from "~icons/lucide/crosshair";
-    import IconPower from "~icons/lucide/power";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {app} from "../../lib/stores/app.svelte.js";
     import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
     import {GLOBAL_HOTKEYS, hotkeyOwner} from "../../lib/domain/hotkey.js";
-
-    /** 各条热键的图标，键为配置字段前缀。 */
-    const ICONS = {
-        hide: IconRepeat,
-        hide_only: IconEyeOff,
-        show_only: IconEye,
-        hide_foreground: IconAppWindow,
-        deck_cycle: IconLayers,
-        capture_windows: IconCrosshair,
-        capture_deck: IconLayers,
-        close: IconPower,
-    };
 
     /** 按分组摊开，组与组内顺序都同 GLOBAL_HOTKEYS。 */
     const GROUPS = [...new Set(GLOBAL_HOTKEYS.map((h) => h.groupKey))].map((key) => ({
@@ -69,7 +50,7 @@
                             (v) => (hotkey[`${item.field}_hotkey`] = v)
                         }
                         description={item.descKey ? t(item.descKey) : ""}
-                        icon={ICONS[item.field]}
+                        icon={item.icon}
                         label={t(item.labelKey)}
                         owner={hotkeyOwner(item.field)}
                 />

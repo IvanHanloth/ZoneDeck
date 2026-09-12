@@ -22,6 +22,16 @@ export function openLayer({ popup = false } = {}) {
   };
 }
 
+/**
+ * 焦点离开容器就收起：装在容器的 `onfocusout` 上，`close` 收起它自带的弹出层。
+ * 焦点移到容器内（含层内）或移出窗口时不收。
+ */
+export function closeOnFocusOut(close) {
+  return (e) => {
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+  };
+}
+
 /** root 内可由 Tab 到达的元素，按文档顺序。 */
 export function focusables(root) {
   return [...root.querySelectorAll(FOCUSABLE)].filter(

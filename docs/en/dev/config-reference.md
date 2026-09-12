@@ -277,9 +277,9 @@ When a configuration's schema is older than `v3.3.1.0`, these 12 fields stop var
 
 When a configuration's schema is older than `v3.3.2.0`, the **gesture definitions** for mouse buttons and screen corners become global: `mouse`, the four `*_hide` fields, `corner_fast_only` and `allow_move_restore` leave the per-workspace fields, and two per-workspace channel switches are added, `mouse_enabled` and `corners_enabled` (both `true` by default). That takes the per-workspace fields from 20 down to 15.
 
-1. The global value is again the active workspace's effective value before the migration (the top-level value in the file).
-2. A workspace that had every mouse button off (it has `overrides.mouse` with no button enabled) migrates to `mouse_enabled: false`, and one that had all four corners off migrates to `corners_enabled: false`. Either way its behaviour is unchanged.
-3. Every other workspace that differs from the new global value is listed in the same "Settings migrated" notification and warning log, and `version` becomes `v3.3.2.0`.
+1. The global value is again the active workspace's effective value before the migration: the active workspace's `overrides`, then `global_scope`, then the top-level `setting` in the file, falling back to the default.
+2. A workspace that had every mouse button off (it has `overrides.mouse` with no button enabled) migrates to `mouse_enabled: false`, and one that overrode any corner and ended up with all four corners off migrates to `corners_enabled: false`. Either way its behaviour is unchanged.
+3. The workspaces whose channel was switched off this way, and every other workspace that differs from the new global value, are listed separately in the same "Settings migrated" notification and warning log, and `version` becomes `v3.3.2.0`.
 
 ::: warning Hand-edited configurations
 - Numbers are clamped into range on load: `auto_hide_time` to 1–120, `mouse.multi_click_ms` to 150–1000, click counts to 1–3. Out-of-range values edited by hand are corrected silently, without a log entry.

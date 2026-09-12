@@ -3,10 +3,12 @@
   // 展开动画走 grid-template-rows 0fr→1fr，不必预先知道内容高度。
   import IconChevronDown from "~icons/lucide/chevron-down";
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import OverriddenBy from "../widgets/OverriddenBy.svelte";
   import OverrideRevert from "../widgets/OverrideRevert.svelte";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {collectRows, useOverrides} from "../../lib/stores/override.svelte.js";
   import {countOverriddenRows} from "../../lib/domain/scope.js";
+  import {provideRowLabel} from "../../lib/ui/rowLabel.js";
 
   let {
     icon: Icon = null,
@@ -23,6 +25,9 @@
   } = $props();
 
   const row = $derived(field ? [field] : []);
+
+  // 行内控件（如开关）的读屏名取本行标题。
+  provideRowLabel(() => label);
 
   // 收起时汇总子行里有几项单独设置，交给头部的标记一并显示。
   const api = useOverrides();
@@ -63,7 +68,8 @@
       </div>
     </div>
     <div class="control">
-      <OverrideRevert fields={row}/>
+      <OverriddenBy fields={row}/>
+      <OverrideRevert fields={row} {label}/>
       {#if control}{@render control()}{/if}
     </div>
     <span class="chev" aria-hidden="true">

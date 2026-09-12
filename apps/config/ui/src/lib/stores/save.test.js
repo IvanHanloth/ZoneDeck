@@ -145,6 +145,22 @@ describe("自动保存", () => {
     expect(saves()).toBe(2);
   });
 
+  it("核心重启后新实例已写过盘：拦下保存、重读并提示", async () => {
+    await syncConfigFromCore(status(7));
+    app.config.setting.hide_current = false;
+    // 新实例的版本从头数起，且它已经自行写过一次配置。
+    mockStatus = status(2);
+    mockDisk.setting.auto_hide_enabled = true;
+    expect(await save()).toBe(false);
+    expect(saves()).toBe(0);
+    expect(toastState).toMatchObject({message: t("state.coreChangedConfig"), error: true});
+    expect(app.config.setting.auto_hide_enabled).toBe(true);
+    // 已对齐到新实例：重做的改动照常写盘。
+    app.config.setting.hide_current = false;
+    expect(await save()).toBe(true);
+    expect(saves()).toBe(1);
+  });
+
   it("核心状态在「正则过宽」弹窗之后才取", async () => {
     await syncConfigFromCore(status(3));
     mockBreadth = 200;

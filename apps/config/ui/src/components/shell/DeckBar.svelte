@@ -95,13 +95,12 @@
 />
 
 <style>
-    /* 一行放不下时，启用状态整段换到第二行 */
+    /* 页头恒为一行；放不下时只截断工作区名 */
     .bar {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         column-gap: 10px;
-        row-gap: 4px;
     }
 
     .crumbs {
@@ -150,7 +149,7 @@
     }
 
     .name {
-        min-width: 0;
+        min-width: 4em;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;

@@ -2,6 +2,7 @@
   // 分组：小标题排在卡片外（Win11 设置的分组样式），下接一摞卡片。
   // fields 用于只能整组覆盖的项，「单独设置」标记挂在标题旁。
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import OverriddenBy from "../widgets/OverriddenBy.svelte";
   import OverrideRevert from "../widgets/OverrideRevert.svelte";
 
   let { title = "", fields = [], children } = $props();
@@ -12,7 +13,8 @@
     <h3 class="type-body-strong">
       {title}
       <OverrideBadge {fields} />
-      <OverrideRevert {fields} />
+      <OverriddenBy {fields} />
+      <OverrideRevert {fields} label={title} />
     </h3>
   {/if}
   <div class="stack">{@render children?.()}</div>

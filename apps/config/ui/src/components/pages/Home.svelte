@@ -36,6 +36,7 @@
   import {capturable, nextDeckName} from "../../lib/domain/decks.js";
   import {overriddenCount} from "../../lib/domain/scopeView.js";
   import {moveActive} from "../../lib/ui/listbox.js";
+  import {closeOnFocusOut} from "../../lib/ui/modal.js";
 
   /** 轮播中聚焦的工作区下标。 */
   let selected = $state(0);
@@ -49,7 +50,6 @@
 
   /** 「新建工作区 ▾」菜单。 */
   let menuOpen = $state(false);
-  let menuRoot = $state(null);
   let menuBtn = $state(null);
   let menu = $state(null);
 
@@ -137,10 +137,6 @@
     items[to].focus();
   }
 
-  function onMenuFocusOut(e) {
-    if (e.relatedTarget && !menuRoot.contains(e.relatedTarget)) menuOpen = false;
-  }
-
   function pick(action) {
     menuOpen = false;
     action();
@@ -177,7 +173,7 @@
 
 <div class="home">
   <div class="toolbar">
-    <span bind:this={menuRoot} class="menu-root" onfocusout={onMenuFocusOut}>
+    <span class="menu-root" onfocusout={closeOnFocusOut(() => (menuOpen = false))}>
       <button
         bind:this={menuBtn}
         class="mini"

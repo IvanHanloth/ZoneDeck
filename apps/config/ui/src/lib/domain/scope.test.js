@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import DECK_SCOPE_FIELDS from "./deckScopeFields.json";
 import {
     changedKeys,
     countOverriddenRows,
@@ -7,6 +8,7 @@ import {
     mergeChanges,
     resolveScope,
     revertFields,
+    sameValue,
     settleChanges,
     syncScope,
 } from "./scope.js";
@@ -252,17 +254,23 @@ describe("changedKeys", () => {
 });
 
 describe("syncScope", () => {
-    const global = {
+    const base = {
         freeze_after_hide: false,
         mute_after_hide: true,
-        mouse: {middle: {enabled: true, clicks: 2}},
+        power_scope: "self",
+        auto_hide_time: 5,
     };
+
+    it("夹具只用真实存在的工作区级字段", () => {
+        expect(Object.keys(base).filter((f) => !DECK_SCOPE_FIELDS.includes(f))).toEqual([]);
+    });
 
     /** 按 DeckScope 的 effect 驱动 syncScope，一直同步到没有新动作为止。 */
     function open(deck) {
         let state = null;
         let editing = null;
         let kinds = [];
+        let global = structuredClone(base);
 
         function settle() {
             kinds = [];
@@ -307,6 +315,11 @@ describe("syncScope", () => {
                 deck.overrides = structuredClone(overrides);
                 settle();
             },
+            /** 别处改了全局配置。 */
+            setGlobal(changes) {
+                global = {...global, ...structuredClone(changes)};
+                settle();
+            },
             /** 整份重读配置：同一个工作区换成了新对象。 */
             reload(next = structuredClone(deck)) {
                 deck = next;
@@ -322,7 +335,7 @@ describe("syncScope", () => {
 
     it("摊开时控件取生效值", () => {
         const page = open({id: "a", overrides: {freeze_after_hide: true}});
-        expect(page.editing).toEqual({...global, freeze_after_hide: true});
+        expect(page.editing).toEqual({...base, freeze_after_hide: true});
     });
 
     it("别处改回全局或撤销：控件跟过去，不反过来记成覆盖", () => {
@@ -393,13 +406,63 @@ describe("syncScope", () => {
         expect(page.editing.mute_after_hide).toBe(false);
     });
 
-    it("嵌套对象与基线各存一份，改回原值同样认得出来", () => {
+    it("字符串与数值字段改回原值同样认得出来", () => {
         const page = open({id: "a", overrides: {}});
-        const mouse = structuredClone(page.editing.mouse);
-        mouse.middle.clicks = 3;
-        page.set("mouse", mouse);
-        expect(page.overrides.mouse.middle.clicks).toBe(3);
-        page.set("mouse", structuredClone(global.mouse));
+        page.set("power_scope", "tree");
+        expect(page.overrides).toEqual({power_scope: "tree"});
+        page.set("power_scope", base.power_scope);
         expect(page.overrides).toEqual({});
+        page.set("auto_hide_time", 30);
+        expect(page.overrides).toEqual({auto_hide_time: 30});
+    });
+
+    it("重读时核心改过全局值：没覆盖这一项的控件跟过去", () => {
+        const page = open({id: "a", overrides: {freeze_after_hide: true}});
+        page.setGlobal({mute_after_hide: false});
+        expect(page.editing.mute_after_hide).toBe(false);
+        expect(page.editing.mute_after_hide).toBe(page.effective.mute_after_hide);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
+    });
+
+    it("全局改了已单独设置的项：控件与覆盖项都不动", () => {
+        const page = open({id: "a", overrides: {freeze_after_hide: true}});
+        page.setGlobal({freeze_after_hide: true});
+        expect(page.editing.freeze_after_hide).toBe(true);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
+    });
+
+    it("全局改过之后点错又点回：以新的全局值为准，不留覆盖", () => {
+        const page = open({id: "a", overrides: {}});
+        page.setGlobal({mute_after_hide: false});
+        page.set("mute_after_hide", true);
+        expect(page.overrides).toEqual({mute_after_hide: true});
+        page.set("mute_after_hide", false);
+        expect(page.overrides).toEqual({});
+        expect(page.editing.mute_after_hide).toBe(page.effective.mute_after_hide);
+    });
+});
+
+describe("sameValue", () => {
+    it("内容相同即相同，与键序无关", () => {
+        expect(sameValue({a: 1, b: {c: 2, d: 3}}, {b: {d: 3, c: 2}, a: 1})).toBe(true);
+    });
+
+    it("值、键数或数组顺序不同就是不同", () => {
+        expect(sameValue({a: 1}, {a: 2})).toBe(false);
+        expect(sameValue({a: 1}, {a: 1, b: 2})).toBe(false);
+        expect(sameValue({a: [1, 2]}, {a: [2, 1]})).toBe(false);
+        expect(sameValue({a: undefined}, {b: undefined})).toBe(false);
+    });
+
+    it("原始值与 null 照常比较", () => {
+        expect(sameValue(null, null)).toBe(true);
+        expect(sameValue(null, {})).toBe(false);
+        expect(sameValue(false, false)).toBe(true);
+        expect(sameValue(0, "0")).toBe(false);
+    });
+
+    it("数组与对象不混为一谈", () => {
+        expect(sameValue([], {})).toBe(false);
+        expect(sameValue([1, 2], [1, 2])).toBe(true);
     });
 });

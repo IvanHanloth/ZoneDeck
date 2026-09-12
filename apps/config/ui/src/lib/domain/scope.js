@@ -46,7 +46,7 @@ export function countOverriddenRows(rows, isOverridden) {
 export function mergeChanges(overrides, scope, effective) {
     let changed = false;
     for (const [key, value] of Object.entries(scope ?? {})) {
-        if (same(value, effective?.[key])) continue;
+        if (sameValue(value, effective?.[key])) continue;
         overrides[key] = value;
         changed = true;
     }
@@ -62,7 +62,7 @@ export function settleChanges(overrides, entryOverrides, snapshot, entryEffectiv
     const settled = [];
     for (const key of Object.keys(overrides ?? {})) {
         if (!isOverridden(overrides, key) || isOverridden(entryOverrides, key)) continue;
-        if (!same(snapshot?.[key], entryEffective?.[key])) continue;
+        if (!sameValue(snapshot?.[key], entryEffective?.[key])) continue;
         delete overrides[key];
         settled.push(key);
     }
@@ -83,12 +83,12 @@ export function revertFields(overrides, fields) {
 /** 两份覆盖项里取值不同的字段。 */
 export function changedKeys(before, after) {
     const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
-    return [...keys].filter((k) => !same(before?.[k], after?.[k]));
+    return [...keys].filter((k) => !sameValue(before?.[k], after?.[k]));
 }
 
 /**
- * 工作区页的一轮同步判定：换了工作区就重新摊开，别处改了覆盖项就让控件跟过去，
- * 否则把控件改动记回覆盖项。
+ * 工作区页的一轮同步判定：换了工作区就重新摊开，别处改了覆盖项、或跟随全局的项在全局
+ * 改了值，就让控件跟过去，否则把控件改动记回覆盖项。
  * `state` 为上一轮返回的状态（首次传 null），`input` 为 `{deckId, overrides, editing, global}`。
  * 返回 `{kind, state}`，另按 kind 给出要写回的内容：
  *   `seed` 的 `editing` 是控件的新值；`moved` 的 `changes` 是要写进控件的字段；
@@ -108,11 +108,13 @@ export function syncScope(state, {deckId, overrides, editing, global}) {
                 },
                 synced: structuredClone(overrides ?? {}),
                 baseline: structuredClone(effective),
+                global: structuredClone(global ?? {}),
             },
         };
     }
 
-    const moved = changedKeys(state.synced, overrides);
+    const followed = changedKeys(state.global, global).filter((k) => !isOverridden(overrides, k));
+    const moved = [...new Set([...changedKeys(state.synced, overrides), ...followed])];
     if (moved.length) {
         const effective = resolveScope(overrides, global);
         const changes = {};
@@ -121,10 +123,19 @@ export function syncScope(state, {deckId, overrides, editing, global}) {
             changes[key] = structuredClone(effective[key]);
             baseline[key] = structuredClone(effective[key]);
         }
+        // 一直跟随全局的项，「没有覆盖时的值」也跟着全局走。
+        const effectiveAtEntry = {...state.entry.effective};
+        for (const key of followed) effectiveAtEntry[key] = structuredClone(effective[key]);
         return {
             kind: "moved",
             changes,
-            state: {...state, synced: structuredClone(overrides ?? {}), baseline},
+            state: {
+                ...state,
+                entry: {...state.entry, effective: effectiveAtEntry},
+                synced: structuredClone(overrides ?? {}),
+                baseline,
+                global: structuredClone(global ?? {}),
+            },
         };
     }
 
@@ -139,11 +150,15 @@ export function syncScope(state, {deckId, overrides, editing, global}) {
     };
 }
 
-/** 深比较；配置里只有原始值、数组与朴素对象，JSON 足够且键序稳定。 */
-function same(a, b) {
+/** 与键序无关的深比较；配置里只有原始值、数组与朴素对象。 */
+export function sameValue(a, b) {
     if (a === b) return true;
-    if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
-        return false;
-    }
-    return JSON.stringify(a) === JSON.stringify(b);
+    if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
+    const keys = Object.keys(a);
+    return (
+        keys.length === Object.keys(b).length &&
+        keys.every((k) => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
+    );
 }
