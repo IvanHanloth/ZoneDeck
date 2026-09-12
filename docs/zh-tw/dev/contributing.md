@@ -90,10 +90,18 @@ cargo build --release
 | `t("鍵")` 引用的鍵存在 | 介面直接顯示原始鍵名 |
 | catalog 無死鍵 | 刪功能時殘留的文案越積越多 |
 | `Msg` 變體已登記進 `ALL_MSGS` | 該條文案跳過跨語言驗證，漏譯不會被發現 |
+| 介面與文件不出現術語表的禁用寫法 | 同一個東西在不同頁面叫不同名字，使用者照介面的說法在文件裡搜不到 |
+| 術語守衛自己的樣本自測 | 規則寫錯一個字元就靜默失效，之後什麼也擋不住 |
 
 ```bash
 # 手動全量檢查
 pwsh -File scripts/i18n-check.ps1
+
+# 只跑術語守衛的自測
+pwsh -File scripts/i18n-check.ps1 -SelfTest
+
+# 站內連結與錨點（需先建構）
+pnpm docs:build && pnpm docs:linkcheck
 ```
 
 儲存庫帶了 `pre-commit` 掛鉤跑這套檢查（只檢查與本次暫存內容相關的部分）。**每個克隆需啟用一次**：

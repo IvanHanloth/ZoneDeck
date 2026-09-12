@@ -90,10 +90,18 @@ cargo build --release
 | `t("键")` 引用的键存在 | 界面直接显示原始键名 |
 | catalog 无死键 | 删功能时残留的文案越积越多 |
 | `Msg` 变体已登记进 `ALL_MSGS` | 该条文案跳过跨语言校验，漏译不会被发现 |
+| 界面与文档不出现术语表的禁用写法 | 同一个东西在不同页面叫不同名字，用户按界面的说法在文档里搜不到 |
+| 术语守卫自己的样本自测 | 规则写错一个字符就静默失效，之后什么也拦不住 |
 
 ```bash
 # 手动全量检查
 pwsh -File scripts/i18n-check.ps1
+
+# 只跑术语守卫的自测
+pwsh -File scripts/i18n-check.ps1 -SelfTest
+
+# 站内链接与锚点（需先构建）
+pnpm docs:build && pnpm docs:linkcheck
 ```
 
 仓库带了 `pre-commit` 钩子跑这套检查（只检查与本次暂存内容相关的部分）。**每个克隆需启用一次**：

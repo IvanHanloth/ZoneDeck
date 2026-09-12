@@ -90,10 +90,18 @@ Unit tests can only validate a catalog from the inside (key sets, empty values, 
 | Every key used in `t("key")` exists | The UI renders the raw key name |
 | No orphaned catalog keys | Strings left behind by removed features pile up |
 | Every `Msg` variant is listed in `ALL_MSGS` | That message skips the cross-language check, so a missing translation goes unnoticed |
+| UI and docs avoid the wording banned by the glossary | One thing ends up with different names on different pages, and searching the docs for what the UI says finds nothing |
+| The terminology guard checks itself against a sample table | One wrong character in a rule disables it silently, and it stops catching anything |
 
 ```bash
 # Run the full check manually
 pwsh -File scripts/i18n-check.ps1
+
+# Run only the terminology guard's self-test
+pwsh -File scripts/i18n-check.ps1 -SelfTest
+
+# Internal links and anchors (build first)
+pnpm docs:build && pnpm docs:linkcheck
 ```
 
 The repository ships a `pre-commit` hook that runs it (limited to the parts your staged changes touch). **Enable it once per clone:**
