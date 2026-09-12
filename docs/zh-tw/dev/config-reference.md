@@ -24,8 +24,8 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `active_deck` | string | 目前啟用的工作區 id |
 | `global_scope` | object | 全域設定：可單獨設定的 15 個欄位的預設值 |
 | `window_rules` | object[] | 視窗規則（細粒度）；啟用工作區規則的鏡像，手動修改無效 |
-| `process_rules` | object[] | 程序規則（粗粒度）；同上 |
-| `whitelist` | object[] | 白名單：逐程序宣告略過隱藏／凍結／靜音 |
+| `process_rules` | object[] | 處理程序規則（粗粒度）；同上 |
+| `whitelist` | object[] | 白名單：逐處理程序宣告略過隱藏／凍結／靜音 |
 | `history` | number[] | 已淘汰：讀入後清空，不再寫出 |
 | `frozen_pids` | number[] | 已淘汰：同上 |
 | `hide_binding` | object[] | *v2 版*扁平綁定，僅用於移轉，移轉後清空、不再寫回 |
@@ -54,7 +54,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `name` | string | `""` | 顯示名稱；為空時介面與核心依目前語言產生預設名稱 |
 | `hotkey` | string | `""` | 直達快速鍵，按下即切換到該工作區；所有工作區的直達快速鍵同時註冊。空字串為未設定 |
 | `window_rules` | object[] | `[]` | 該工作區的視窗規則，欄位見[視窗規則](#window-rules-視窗規則) |
-| `process_rules` | object[] | `[]` | 該工作區的程序規則，欄位見[程序規則](#process-rules-程序規則) |
+| `process_rules` | object[] | `[]` | 該工作區的處理程序規則，欄位見[處理程序規則](#process-rules-處理程序規則) |
 | `overrides` | object | `{}` | 單獨設定的項目，見下 |
 | `order` | number | `0` | 清單順序，小的在前；讀入時依它排序並重新編為 0、1、2… |
 
@@ -112,12 +112,12 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications#圖示狀態提示) |
 | `tray_show_tooltip` | bool | `true` | | [顯示圖示懸浮名稱](/zh-tw/guide/notifications#顯示圖示懸浮名稱) |
-| `freeze_after_hide` | bool | `false` | ✓ | [程序凍結總開關](/zh-tw/guide/freeze) |
+| `freeze_after_hide` | bool | `false` | ✓ | [處理程序凍結總開關](/zh-tw/guide/freeze) |
 | `enhanced_freeze` | bool | `false` | ✓ | [增強凍結](/zh-tw/guide/freeze) |
-| `power_scope` | string | `"self"` | ✓ | [凍結及記憶體控制範圍](/zh-tw/guide/freeze)：`self`（僅目標程序）｜`tree`（及所有子程序）｜`image`（同映像名稱的所有實例）；決定凍結與降低記憶體佔用的涵蓋面，未知取值歸一為 `self` |
-| `efficiency_after_hide` | bool | `false` | ✓ | [效率模式](/zh-tw/guide/freeze)：隱藏後把程序降為 EcoQoS + 低優先權，與凍結相互獨立 |
+| `power_scope` | string | `"self"` | ✓ | [凍結及記憶體控制範圍](/zh-tw/guide/freeze)：`self`（僅目標處理程序）｜`tree`（及所有子處理程序）｜`image`（同映像名稱的所有實例）；決定凍結與降低記憶體佔用的涵蓋面，未知取值歸一為 `self` |
+| `efficiency_after_hide` | bool | `false` | ✓ | [效率模式](/zh-tw/guide/freeze)：隱藏後把處理程序降為 EcoQoS + 低優先權，與凍結相互獨立 |
 | `efficiency_scope` | string | `"self"` | ✓ | [效率模式範圍](/zh-tw/guide/freeze)，取值同 `power_scope`，與凍結的範圍互不影響 |
-| `trim_memory_after_freeze` | bool | `false` | ✓ | [降低記憶體佔用](/zh-tw/guide/freeze)（僅對被凍結的程序生效） |
+| `trim_memory_after_freeze` | bool | `false` | ✓ | [降低記憶體佔用](/zh-tw/guide/freeze)（僅對被凍結的處理程序生效） |
 | `show_float_window` | bool | `false` | | 浮動視窗（開發中） |
 | `mouse` | object | 見下 | | [滑鼠按鍵隱藏](/zh-tw/guide/hotkeys)的手勢定義：哪幾顆按鍵、連按幾次、輔助鍵 |
 | `mouse_enabled` | bool | `true` | ✓ | 本工作區是否啟用滑鼠按鍵觸發 |
@@ -136,7 +136,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 `middle_button_hide`／`side_button1_hide`／`side_button2_hide` 僅用於還原序列化移轉，移轉後歸零、不再寫回檔案。請使用 `mouse` 結構。
 :::
 
-::: details 舊版「凍結完整程序」開關（已淘汰）
+::: details 舊版「凍結完整處理程序」開關（已淘汰）
 `freeze_whole_tree` 僅用於還原序列化移轉：讀取時若設定檔裡沒有 `power_scope`，`true` 移轉為 `power_scope: "tree"`、`false` 移轉為 `"self"`，隨後歸零、不再寫回檔案。已明確設定過 `power_scope` 的檔案不受它影響。
 :::
 
@@ -177,9 +177,9 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `red` | `"hidden"` | 存在隱藏中的視窗 |
 | `green` | `"auto_hide"` | 已啟用自動隱藏 |
 | `yellow` | `"hide_current"` | 已啟用同時隱藏目前視窗 |
-| `blue` | `"freeze"` | 已啟用程序凍結 |
+| `blue` | `"freeze"` | 已啟用處理程序凍結 |
 
-每項取值：`hidden`（存在隱藏中的視窗）｜`auto_hide`（已啟用自動隱藏）｜`hide_current`（已啟用同時隱藏目前視窗）｜`freeze`（已啟用程序凍結）｜`elevated`（以系統管理員身分執行）｜`monitor_paused`（快速鍵監控已暫停）｜`""`（留空 = 不顯示該顏色）；未知取值讀取時正規化為留空。
+每項取值：`hidden`（存在隱藏中的視窗）｜`auto_hide`（已啟用自動隱藏）｜`hide_current`（已啟用同時隱藏目前視窗）｜`freeze`（已啟用處理程序凍結）｜`elevated`（以系統管理員身分執行）｜`monitor_paused`（快速鍵監控已暫停）｜`""`（留空 = 不顯示該顏色）；未知取值讀取時正規化為留空。
 
 ## `notifications`
 
@@ -210,39 +210,39 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | --- | --- |
 | `title` | 視窗標題 |
 | `hwnd` | 視窗控制代碼 |
-| `process` | 程序名稱 |
-| `PID` | 程序 ID（**大寫** key，相容舊設定） |
+| `process` | 處理程序名稱 |
+| `PID` | 處理程序 ID（**大寫** key，相容舊設定） |
 | `path` | 執行檔路徑 |
 | `regex` | 標題正規表示式（進階模式；省略表示精確規則） |
 | `include_untitled` | 正規表示式是否納入無標題視窗 |
 | `include_background` | 正規表示式是否納入背景視窗 |
 
-## `process_rules`（程序規則）
+## `process_rules`（處理程序規則）
 
 粗粒度規則，按執行檔隱藏該程式的所有視窗。與視窗規則一樣，每個工作區各有一份，頂層這份是啟用工作區的鏡像。
 
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
-| `process` | | 程序名稱 |
+| `process` | | 處理程序名稱 |
 | `path` | | 執行檔路徑 |
 | `regex` | | 正規表示式（作用於路徑或檔名） |
 | `by_name` | `false` | 只按檔名比對，忽略路徑 |
-| `include_untitled` | `true` | 是否納入無標題視窗（程序規則預設納入） |
+| `include_untitled` | `true` | 是否納入無標題視窗（處理程序規則預設納入） |
 | `include_background` | `false` | 是否納入背景視窗 |
 
 ## `whitelist`（白名單）
 
-按程序宣告在哪些模式下略過，見[白名單](/zh-tw/guide/whitelist)。白名單對所有工作區生效。比對方式與 `process_rules` 同構，但**預設按檔名**比對；檔名與路徑的比較都不區分大小寫。
+按處理程序宣告在哪些模式下略過，見[白名單](/zh-tw/guide/whitelist)。白名單對所有工作區生效。比對方式與 `process_rules` 同構，但**預設按檔名**比對；檔名與路徑的比較都不區分大小寫。
 
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
-| `process` | | 程序名 |
+| `process` | | 處理程序名 |
 | `path` | | 執行檔路徑 |
 | `regex` | | 正規表示式（作用於路徑或檔名） |
 | `by_name` | `true` | 只按檔名比對，忽略路徑 |
 | `ignore_hide` | `false` | 隱藏時略過該程式的視窗 |
-| `ignore_freeze` | `false` | 隱藏後不凍結該程式的程序 |
-| `ignore_mute` | `false` | 隱藏後不靜音該程式的程序 |
+| `ignore_freeze` | `false` | 隱藏後不凍結該程式的處理程序 |
+| `ignore_mute` | `false` | 隱藏後不靜音該程式的處理程序 |
 
 ::: tip 鍵不存在 vs 空陣列
 `whitelist` **鍵不存在**（舊設定／全新設定）時會植入一條預設的 `explorer.exe`；寫成 `[]` 表示使用者清空了清單，不會再被植入。正規化後該欄位恆為陣列，不會是 `null`。

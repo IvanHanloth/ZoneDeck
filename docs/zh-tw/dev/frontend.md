@@ -55,7 +55,7 @@ apps/config/ui/
 | 根層（頁尾） | 關於與意見回饋 | `pages/About.svelte` | 版本、更新、公告、意見回饋（可轉為 GitHub Issue） |
 | 根層（頁尾） | 通用設定 | `pages/Options.svelte` | 啟動與權限、語言、通知區域與系統通知、隱藏時、記錄檔、隱私、工具 |
 | 工作區層 | 概覽 | `pages/DeckHome.svelte` | 預覽與就地重新命名、直達快速鍵、以目前視窗取代綁定、單獨設定的項目、刪除 |
-| 工作區層 | 視窗綁定 | `pages/Binding.svelte` | 視窗清單 + 視窗／程序規則 |
+| 工作區層 | 視窗綁定 | `pages/Binding.svelte` | 視窗清單 + 視窗／處理程序規則 |
 | 工作區層 | 滑鼠與閒置／隱藏設定／能效控制 | `pages/DeckScope.svelte` | 與「全域設定」的三個分段一一對應 |
 
 「全域設定」的三個分段與工作區層的三頁共用 id（`hotkeys` / `hide` / `power`）和同一套區塊元件（`sections/*`）：全域設定頁傳入 `global_scope`，工作區頁傳入由 `DeckScope.svelte` 攤開的生效值。頁面 id 是搜尋與跳轉的依據，改名只改顯示文案。
@@ -109,7 +109,7 @@ Tauri 設定 `decorations: false`，標題列由前端自繪：
 import { t } from "../../lib/stores/i18n.svelte.js";
 
 t("common.close");                    // → 關閉
-t("restore.frozen", { n: 3 });        // → 已凍結 3 個程序
+t("restore.frozen", { n: 3 });        // → 已凍結 3 個處理程序
 ```
 
 - `t()` 讀取 `$state` 裡的目前語言，因此在範本中呼叫它即可在切換語言時自動重新算繪，不需手動訂閱。
@@ -119,7 +119,7 @@ t("restore.frozen", { n: 3 });        // → 已凍結 3 個程序
 - `lib/` 裡的純邏輯模組（如 `domain/grouping.js`、`domain/search.js`、`ui/pointer.js`、`ui/theme.js`）也經由 `t()` 取文案；因預設語言為簡體中文，它們的單元測試不需切換語言。
 
 ::: warning NO_TITLE 不是文案
-`lib/domain/grouping.js` 的 `NO_TITLE`（`"无标题窗口"`）與核心 `zonedeck_common::NO_TITLE` 一致，是寫進 `config.json` 的跨程序哨兵值，**不可翻譯**；僅在顯示時用 `t("common.noTitleWindow")` 換成目前語言。
+`lib/domain/grouping.js` 的 `NO_TITLE`（`"无标题窗口"`）與核心 `zonedeck_common::NO_TITLE` 一致，是寫進 `config.json` 的跨處理程序哨兵值，**不可翻譯**；僅在顯示時用 `t("common.noTitleWindow")` 換成目前語言。
 :::
 
 ## 公告與更新記錄的 Markdown 算繪

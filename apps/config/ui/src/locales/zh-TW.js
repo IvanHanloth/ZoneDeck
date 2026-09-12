@@ -543,7 +543,7 @@ export default {
 
   "restore.title": "視窗復原工具",
   "restore.hintLine1": "勾選後可顯示／隱藏視窗，或凍結／解除凍結其所屬處理程序",
-  "restore.hintLine2": "凍結會跟隨「處理程序凍結」裡的增強凍結與「凍結完整處理程序」設定。",
+  "restore.hintLine2": "凍結會跟隨「能效控制」裡的增強凍結與「凍結及記憶體控制範圍」設定。",
   "restore.allWindows": "所有視窗",
   "restore.pickFirst": "請先勾選視窗",
   "restore.showWindows": "顯示視窗",

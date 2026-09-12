@@ -563,7 +563,7 @@ export default {
   "restore.title": "Window recovery tool",
   "restore.hintLine1": "Select windows to show / hide them, or freeze / resume their processes",
   "restore.hintLine2":
-    "Freezing follows the enhanced-freezing and whole-process-tree settings under “Process freezing”.",
+    "Freezing follows the enhanced-freezing and “Freezing & memory scope” settings under “Power & Memory”.",
   "restore.allWindows": "All windows",
   "restore.pickFirst": "Select a window first",
   "restore.showWindows": "Show windows",

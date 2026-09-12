@@ -543,7 +543,7 @@ export default {
 
   "restore.title": "窗口恢复工具",
   "restore.hintLine1": "勾选后可显示 / 隐藏窗口，或冻结 / 解冻其所属进程",
-  "restore.hintLine2": "冻结跟随「进程冻结」里的增强冻结与「冻结完整进程」设置。",
+  "restore.hintLine2": "冻结跟随「能效控制」里的增强冻结与「冻结及内存控制范围」设置。",
   "restore.allWindows": "所有窗口",
   "restore.pickFirst": "请先勾选窗口",
   "restore.showWindows": "显示窗口",

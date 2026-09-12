@@ -49,8 +49,8 @@ cargo test -p zonedeck-platform -- --test-threads=1
 | 快速鍵攔截 | 鍵盤掛鉤判定的純邏輯：修飾鍵完全吻合、長按只觸發一次、按下被吞則放開也吞 |
 | 單一執行個體互斥鎖 | 具名互斥鎖 |
 | 具名管道 | 伺服端收發；連開連關的重連競態（用戶端搶在 `ConnectNamedPipe` 之前連上仍須正常應答） |
-| 程序凍結 | 真實子程序暫停／復原 |
-| 能效統計 | 真實子程序走一遍凍結／效率模式，核對寫入磁碟的成績單；經 IPC 重設歸零 |
+| 處理程序凍結 | 真實子處理程序暫停／復原 |
+| 能效統計 | 真實子處理程序走一遍凍結／效率模式，核對寫入磁碟的成績單；經 IPC 重設歸零 |
 | 靜音 | Core Audio COM 鏈路 |
 | 媒體暫停 | SMTC 的 AUMID 與映像路徑比對 |
 | HideController | mock 注入驗證靜音／凍結／暫停媒體編排 |
@@ -71,7 +71,7 @@ cargo test -p zonedeck-platform -- --test-threads=1
 
 - `hotkey.test.js` —— 快速鍵解析／格式化；
 - `pointer.test.js` —— 滑鼠連按／連按時間；
-- `grouping.test.js` —— 視窗／程序規則增刪與篩選；
+- `grouping.test.js` —— 視窗／處理程序規則增刪與篩選；
 - `theme.test.js` —— 佈景主題偏好邏輯；
 - `i18n.test.js` —— 語言解析，以及三份 catalog 的鍵集／佔位符對齊。
 
