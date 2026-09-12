@@ -193,7 +193,7 @@ export default {
   "whitelist.title": "白名單",
   "whitelist.aria": "白名單項目",
   "whitelist.intro": "名單內的程式在隱藏時可略過：隱藏 / 凍結 / 靜音。",
-  "whitelist.empty": "還沒有白名單項目。",
+  "whitelist.empty": "內建項目之外還沒有你新增的：在左側勾選視窗後按「新增處理程序」。",
   "whitelist.addTitle": "將左側選取視窗所屬的處理程序加入白名單",
   "whitelist.add": "新增處理程序",
   "whitelist.addRegexTitle": "新增白名單正規表示式項目",

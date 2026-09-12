@@ -196,7 +196,7 @@ export default {
   "whitelist.title": "Whitelist",
   "whitelist.aria": "Whitelist entries",
   "whitelist.intro": "Programs on this list can skip hiding, freezing or muting.",
-  "whitelist.empty": "No whitelist entries yet.",
+  "whitelist.empty": "Nothing of your own yet, besides the built-in entries: select windows on the left, then add their processes.",
   "whitelist.addTitle": "Add the processes owning the windows selected on the left",
   "whitelist.add": "Add process",
   "whitelist.addRegexTitle": "Add a whitelist regex entry",

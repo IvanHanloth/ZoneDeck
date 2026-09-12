@@ -194,7 +194,7 @@ export default {
   "whitelist.title": "白名单",
   "whitelist.aria": "白名单条目",
   "whitelist.intro": "名单内的程序在隐藏时可跳过：隐藏 / 冻结 / 静音。",
-  "whitelist.empty": "还没有白名单条目。",
+  "whitelist.empty": "内置条目之外还没有你添加的：在左侧勾选窗口后点「添加进程」。",
   "whitelist.addTitle": "把左侧选中窗口所属进程加入白名单",
   "whitelist.add": "添加进程",
   "whitelist.addRegexTitle": "添加白名单正则条目",

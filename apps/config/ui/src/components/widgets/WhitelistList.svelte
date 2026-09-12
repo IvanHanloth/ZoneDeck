@@ -110,7 +110,7 @@
       </div>
     {/each}
 
-    {#if rules.length === 0 && app.whitelistBuiltins.length === 0}
+    {#if rules.length === 0}
       <p class="hint lv-empty">{t("whitelist.empty")}</p>
     {/if}
 
