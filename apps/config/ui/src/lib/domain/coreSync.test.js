@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {needsReload, saveWouldOverwrite} from "./coreSync.js";
+import {needsReload, sameConfig, saveWouldOverwrite} from "./coreSync.js";
 
 describe("needsReload", () => {
     const config = {
@@ -67,5 +67,35 @@ describe("saveWouldOverwrite", () => {
         expect(saveWouldOverwrite(status, null)).toBe(false);
         expect(saveWouldOverwrite({running: false, config_rev: 0}, 3)).toBe(false);
         expect(saveWouldOverwrite(null, 3)).toBe(false);
+    });
+
+    it("核心重启后版本归零，是新实例，不拦下保存", () => {
+        expect(saveWouldOverwrite({...status, config_rev: 0}, 3)).toBe(false);
+        expect(saveWouldOverwrite({...status, config_rev: 2}, 3)).toBe(false);
+    });
+});
+
+describe("sameConfig", () => {
+    it("内容相同即相同，与键序无关", () => {
+        expect(sameConfig({a: 1, b: {c: 2, d: 3}}, {b: {d: 3, c: 2}, a: 1})).toBe(true);
+    });
+
+    it("值、键数或数组顺序不同就是不同", () => {
+        expect(sameConfig({a: 1}, {a: 2})).toBe(false);
+        expect(sameConfig({a: 1}, {a: 1, b: 2})).toBe(false);
+        expect(sameConfig({a: [1, 2]}, {a: [2, 1]})).toBe(false);
+        expect(sameConfig({a: undefined}, {b: undefined})).toBe(false);
+    });
+
+    it("原始值与 null 照常比较", () => {
+        expect(sameConfig(null, null)).toBe(true);
+        expect(sameConfig(null, {})).toBe(false);
+        expect(sameConfig(false, false)).toBe(true);
+        expect(sameConfig(0, "0")).toBe(false);
+    });
+
+    it("数组与对象不混为一谈", () => {
+        expect(sameConfig([], {})).toBe(false);
+        expect(sameConfig([1, 2], [1, 2])).toBe(true);
     });
 });

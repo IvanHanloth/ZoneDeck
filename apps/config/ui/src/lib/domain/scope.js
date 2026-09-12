@@ -86,9 +86,57 @@ export function changedKeys(before, after) {
     return [...keys].filter((k) => !same(before?.[k], after?.[k]));
 }
 
-/** 工作区页的摊开副本要不要重新摊开：换了工作区，或整份重读配置后工作区成了新对象。 */
-export function needsReseed(loadedFor, deck) {
-    return !!deck && loadedFor !== deck;
+/**
+ * 工作区页的一轮同步判定：换了工作区就重新摊开，别处改了覆盖项就让控件跟过去，
+ * 否则把控件改动记回覆盖项。
+ * `state` 为上一轮返回的状态（首次传 null），`input` 为 `{deckId, overrides, editing, global}`。
+ * 返回 `{kind, state}`，另按 kind 给出要写回的内容：
+ *   `seed` 的 `editing` 是控件的新值；`moved` 的 `changes` 是要写进控件的字段；
+ *   `edit` 的 `overrides` 是要写回工作区的覆盖项；`noop` 无事可做。
+ */
+export function syncScope(state, {deckId, overrides, editing, global}) {
+    if (!state || state.deckId !== deckId) {
+        const effective = resolveScope(overrides, global);
+        return {
+            kind: "seed",
+            editing: structuredClone(effective),
+            state: {
+                deckId,
+                entry: {
+                    overrides: structuredClone(overrides ?? {}),
+                    effective: structuredClone(effective),
+                },
+                synced: structuredClone(overrides ?? {}),
+                baseline: structuredClone(effective),
+            },
+        };
+    }
+
+    const moved = changedKeys(state.synced, overrides);
+    if (moved.length) {
+        const effective = resolveScope(overrides, global);
+        const changes = {};
+        const baseline = {...state.baseline};
+        for (const key of moved) {
+            changes[key] = structuredClone(effective[key]);
+            baseline[key] = structuredClone(effective[key]);
+        }
+        return {
+            kind: "moved",
+            changes,
+            state: {...state, synced: structuredClone(overrides ?? {}), baseline},
+        };
+    }
+
+    if (!editing) return {kind: "noop", state};
+    const next = structuredClone(overrides ?? {});
+    if (!mergeChanges(next, editing, state.baseline)) return {kind: "noop", state};
+    settleChanges(next, state.entry.overrides, editing, state.entry.effective);
+    return {
+        kind: "edit",
+        overrides: next,
+        state: {...state, synced: structuredClone(next), baseline: structuredClone(editing)},
+    };
 }
 
 /** 深比较；配置里只有原始值、数组与朴素对象，JSON 足够且键序稳定。 */

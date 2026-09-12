@@ -24,20 +24,13 @@
     function onFocusOut(e) {
         if (e.relatedTarget && !root.contains(e.relatedTarget)) open = false;
     }
-
-    // 按 Esc 收起时焦点还在列表里，交还给按钮。
-    $effect.pre(() => {
-        if (!open && root?.contains(document.activeElement) && document.activeElement !== trigger) {
-            trigger?.focus();
-        }
-    });
 </script>
 
 {#if list.length}
     <span bind:this={root} class="by" onfocusout={onFocusOut}>
         <button
                 bind:this={trigger}
-                class="pill"
+                class="override-pill pill"
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 onclick={() => (open = !open)}
@@ -48,7 +41,7 @@
         <Flyout bind:open anchor={trigger} minWidth={220} role="dialog" ariaLabel={label}>
             <ul class="list">
                 {#each list as item (item.deck.id)}
-                    <li class="item">
+                    <li class="override-row item">
                         <span class="name">{item.name}</span>
                         <span class="value" title={item.value}>{item.value}</span>
                         <button class="revert" onclick={(e) => revert(item, e)}>
@@ -73,13 +66,7 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 0 6px 0 7px;
-        border: 1px solid var(--accent);
-        border-radius: 999px;
-        color: var(--accent);
-        font-size: 11px;
-        line-height: 16px;
-        white-space: nowrap;
+        padding-inline-end: 6px;
         transition: background var(--dur-fast) var(--ease-standard);
     }
 
@@ -92,6 +79,7 @@
         background: var(--subtle-pressed);
     }
 
+    /* 弹层里的「改回全局」一直显示 */
     .list {
         display: flex;
         flex-direction: column;
@@ -102,46 +90,10 @@
         color: var(--text);
         font-size: 13px;
         line-height: 18px;
+        --override-reveal: 1;
     }
 
     .item {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        align-items: center;
-        gap: 12px;
-        min-height: 32px;
         padding: 2px 2px 2px 8px;
-    }
-
-    .name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .value {
-        max-width: 16em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--text-2);
-        font-size: 12px;
-    }
-
-    .revert {
-        padding: 3px 8px;
-        border-radius: var(--r-control);
-        color: var(--accent);
-        font-size: 12px;
-        white-space: nowrap;
-        transition: background var(--dur-fast) var(--ease-standard);
-    }
-
-    .revert:hover {
-        background: var(--subtle-hover);
-    }
-
-    .revert:active {
-        background: var(--subtle-pressed);
     }
 </style>

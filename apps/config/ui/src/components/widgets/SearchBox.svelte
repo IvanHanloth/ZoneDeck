@@ -27,8 +27,7 @@
     deckName(app.level === "root" ? deckById(activeDeckId()) : editingDeck()),
   );
 
-  // 有输入就展开（没结果也开着，好把「无匹配」说出来），清空则收起。
-  // 换关键字后高亮回到第一条。
+  // 有输入就展开，清空则收起；换关键字后高亮回到第一条。
   $effect(() => {
     open = query.trim().length > 0;
     active = 0;
@@ -36,7 +35,7 @@
 
   /** 高亮停留时长，与 app.css 的 search-hit 动画一致。 */
   const HIT_MS = 1600;
-  /** 换页后等正文浮入到看得见再定位，滚动量才不是按动画中途的位置算的。 */
+  /** 换页后等正文浮入到看得见再定位。 */
   const SETTLE_MS = 160;
   /** 展开器撑开的时长，同 --dur-slow。 */
   const EXPAND_MS = 350;
@@ -88,7 +87,7 @@
     );
     if (!el) return;
 
-    // 目标落在收起的展开器里时先撑开：收起态的子项高度为零，滚过去也看不见。
+    // 目标落在收起的展开器里时先撑开。
     const holder = el.closest(".expander");
     if (holder && !holder.classList.contains("open")) {
       holder.querySelector(".hit")?.click();
@@ -101,7 +100,11 @@
 
   function onKey(e) {
     if (e.key === "Escape") {
-      query = "";
+      // 先清空文字与结果，焦点留在输入框；已经是空的再按才收起搜索。
+      if (query) {
+        query = "";
+        return;
+      }
       input?.blur();
       onescape?.();
       return;
@@ -288,7 +291,10 @@
     display: flex;
     flex-direction: column;
   }
-  .res-label,
+  /* 标题正是要找的内容，放不下时折行显示 */
+  .res-label {
+    overflow-wrap: anywhere;
+  }
   .res-desc,
   .res-page > span {
     overflow: hidden;

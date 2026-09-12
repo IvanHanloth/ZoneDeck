@@ -5,7 +5,7 @@ import {NO_TITLE} from "./grouping.js";
 /** 旧配置迁移出的默认工作区 id，与后端 `DEFAULT_DECK_ID` 一致。 */
 export const DEFAULT_DECK_ID = "default";
 
-/** ZoneDeck 自己的映像名：一键收录时必须跳过，绑上核心等于自断热键。 */
+/** ZoneDeck 自己的映像名，收录与替换时跳过。 */
 const OWN_IMAGES = ["zonedeck.exe", "core.exe", "config.exe", "zonedeck-config.exe"];
 
 /** 线框预览最多画几个窗口。 */
@@ -29,7 +29,7 @@ export function deckName(deck, t) {
   return deck?.name || fallbackName(deck, t);
 }
 
-/** 新建时名称留空写入的「工作区 {n}」：n 从现有数量加 1 起，与已有名称重复就继续递增。 */
+/** 名称留空时写入的「工作区 {n}」：n 从现有数量加 1 起，与已有名称重复就继续递增。 */
 export function nextDeckName(decks, t) {
   const taken = new Set(decks.map((d) => deckName(d, t)));
   for (let n = decks.length + 1; ; n++) {
@@ -82,18 +82,17 @@ export function replaceSummary(deck) {
 }
 
 /**
- * 工作区级配置（DeckScope）的字段落在 config.hotkey 还是 config.setting。
- * 字段清单不在前端重复维护：后端归一后每个工作区的 scope 都是完整的，
- * 按键名去两个对象里认领即可。两边键名无重叠。
+ * 改名落定后存进配置的名称：留空则写入「工作区 {n}」，默认工作区例外，它有专名。
+ * 重名判定不算它自己，改回原名不会被挤到下一个序号。
  */
-export function scopeTargetOf(config, key) {
-  if (config?.hotkey && key in config.hotkey) return config.hotkey;
-  if (config?.setting && key in config.setting) return config.setting;
-  return null;
+export function settleDeckName(deck, name, decks, t) {
+  const trimmed = (name ?? "").trim();
+  if (trimmed || deck?.id === DEFAULT_DECK_ID) return trimmed;
+  return nextDeckName(decks.filter((d) => d !== deck), t);
 }
 
 /**
- * 一键收录的候选窗口：只留可见且有标题的，剔掉 ZoneDeck 自己与重复项。
+ * 可收录的窗口：只留可见且有标题的，剔掉 ZoneDeck 自己与重复项。
  * 与后端 `capturable_windows` 同一套取舍；白名单过滤在后端做。
  */
 export function capturable(windows) {

@@ -2,16 +2,21 @@
   // Win11 SettingsCard：一项一卡。icon 传 unplugin-icons 组件本身。
   // variant="sub" 用于 Expander 内的子行：无独立卡面，靠分隔线区分。
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import OverrideRevert from "../widgets/OverrideRevert.svelte";
   import {registerRow} from "../../lib/stores/override.svelte.js";
 
   let {
     icon: Icon = null,
     iconColor = "",
     label,
+    /** 标题后的计数徽标；null 表示不显示。 */
+    count = null,
     /** 本行对应的工作区级字段，用于「单独设置」标记。 */
     field = "",
     description = "",
     control,
+    /** 卡片下方的附加内容，如逐行列表。 */
+    children,
     disabled = false,
     variant = "card",
   } = $props();
@@ -31,12 +36,17 @@
     <div class="text">
         <div class="label">
             {label}
+            {#if count != null}<span class="count">{count}</span>{/if}
             <OverrideBadge fields={row}/>
         </div>
       {#if description}<div class="desc">{description}</div>{/if}
     </div>
   </div>
-  {#if control}<div class="control">{@render control()}</div>{/if}
+  <div class="control">
+      <OverrideRevert fields={row}/>
+      {#if control}{@render control()}{/if}
+  </div>
+  {#if children}<div class="extra">{@render children()}</div>{/if}
 </div>
 
 <style>
@@ -83,6 +93,7 @@
     gap: 20px;
     flex: 1;
     min-width: 160px;
+    min-height: 32px;
   }
   .icon {
     flex: none;
@@ -101,6 +112,14 @@
     gap: 4px 8px;
     line-height: 20px;
   }
+  .count {
+    padding: 0 8px;
+    border-radius: 99px;
+    background: var(--control-alt);
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 18px;
+  }
   .desc {
     margin-top: 2px;
     font-size: 12px;
@@ -116,5 +135,16 @@
     align-items: center;
     gap: 10px;
     margin-inline-start: auto;
+  }
+  /* 附加内容满宽，贴到卡片边缘；里面的行各自决定何时显出「改回全局」 */
+  .extra {
+    flex-basis: 100%;
+    margin: 8px -16px -10px;
+    border-top: 1px solid var(--divider);
+    background: var(--card-2);
+    --override-reveal: 0;
+  }
+  .extra:empty {
+    display: none;
   }
 </style>

@@ -8,7 +8,7 @@ import {invoke} from "../ipc/index.js";
 import {t} from "./i18n.svelte.js";
 import {sanitizeConfig} from "../ui/sanitize.js";
 import {createAutosave} from "../domain/autosave.js";
-import {needsReload, saveWouldOverwrite} from "../domain/coreSync.js";
+import {needsReload, sameConfig, saveWouldOverwrite} from "../domain/coreSync.js";
 import {createBreadthGuard} from "../domain/regexcheck.js";
 import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
@@ -65,11 +65,16 @@ let syncedRev = null;
 function adoptLoaded(config, rev) {
   syncedRev = rev;
   trackedConfig = sanitizeConfig(structuredClone(config));
-  if (JSON.stringify(config) !== JSON.stringify($state.snapshot(app.config))) app.config = config;
+  if (!sameConfig(config, $state.snapshot(app.config))) app.config = config;
 }
 
 const autosave = createAutosave(async () => {
   if (!app.config) return true;
+  const config = sanitizeConfig($state.snapshot(app.config));
+  // 与最近一次读回或写入的内容相同：没有要落盘的改动，重读引出的回写到此为止。
+  if (sameConfig(config, trackedConfig)) return true;
+  await warnOnBroadRegex(config);
+  // 核对紧挨着写盘：弹窗期间核心也可能写过配置。
   const status = await invoke("core_status").catch(() => null);
   if (saveWouldOverwrite(status, syncedRev)) {
     const loaded = await invoke("load_config").catch(() => null);
@@ -77,8 +82,6 @@ const autosave = createAutosave(async () => {
     toast(t("state.coreChangedConfig"), true);
     return false;
   }
-  const config = sanitizeConfig($state.snapshot(app.config));
-  await warnOnBroadRegex(config);
   app.saving = true;
   try {
     await invoke("save_config", { config });

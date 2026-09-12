@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import TitleBar from "./components/shell/TitleBar.svelte";
   import NavView from "./components/shell/NavView.svelte";
   import ResizeHandles from "./components/shell/ResizeHandles.svelte";
@@ -61,6 +61,16 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     if (appliedLang === applied) return;
     if (appliedLang !== null) refreshLocalizedContent();
     appliedLang = applied;
+  });
+
+  // 换层后把焦点交给新页面的标题，不让它掉回 body。
+  let headEl = $state(null);
+  let focusedLevel = app.level;
+  $effect(() => {
+    const level = app.level;
+    if (level === focusedLevel) return;
+    focusedLevel = level;
+    tick().then(() => headEl?.querySelector("h1")?.focus());
   });
 
   // 加载阶段不自动保存；loadAll 完成后才武装。
@@ -154,11 +164,11 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
 
     <main class="content">
       <!-- 标题不进 key 块：同 Win11 设置，换页时标题直接切换，不跟正文动画。 -->
-        <div class="head" class:wide={fill}>
+        <div bind:this={headEl} class="head" class:wide={fill}>
             {#if inDeck}
                 <DeckBar page={pageTitle}/>
             {:else}
-                <h1 class="type-subtitle page-title">
+                <h1 class="type-subtitle page-title" tabindex="-1">
                     <PageIcon width="22" height="22"/>
                     {pageTitle}
                 </h1>

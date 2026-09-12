@@ -1,5 +1,5 @@
 <script>
-    // 热键页：全局生效的键盘热键。
+    // 热键页：全局生效的键盘热键，按 GLOBAL_HOTKEYS 渲染，查重也用同一份清单。
     import {onDestroy, onMount} from "svelte";
     import SettingsGroup from "../fluent/SettingsGroup.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
@@ -13,7 +13,27 @@
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {app} from "../../lib/stores/app.svelte.js";
     import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
-    import {hotkeyOwner} from "../../lib/domain/hotkey.js";
+    import {GLOBAL_HOTKEYS, hotkeyOwner} from "../../lib/domain/hotkey.js";
+
+    /** 各条热键的图标，键为配置字段前缀。 */
+    const ICONS = {
+        hide: IconRepeat,
+        hide_only: IconEyeOff,
+        show_only: IconEye,
+        hide_foreground: IconAppWindow,
+        deck_cycle: IconLayers,
+        capture_windows: IconCrosshair,
+        capture_deck: IconLayers,
+        close: IconPower,
+    };
+
+    /** 按分组摊开，组与组内顺序都同 GLOBAL_HOTKEYS。 */
+    const GROUPS = [...new Set(GLOBAL_HOTKEYS.map((h) => h.groupKey))].map((key) => ({
+        key,
+        items: GLOBAL_HOTKEYS.filter((h) => h.groupKey === key),
+    }));
+
+    const hotkey = $derived(app.config.hotkey);
 
     // 鼠标停在本页时暂停核心监控，录制热键时不会误触发。
     const REASON = {area: "global-hotkeys-panel"};
@@ -32,82 +52,30 @@
         onpointerenter={() => suspendMonitoring(REASON)}
         onpointerleave={() => resumeMonitoring(REASON)}
 >
-    <SettingsGroup title={t("globalHotkeys.hideCard")}>
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.hide_hook}
-                bind:intercept={app.config.hotkey.hide_intercept}
-                bind:value={app.config.hotkey.hide_hotkey}
-                icon={IconRepeat}
-                label={t("hotkeys.hideShow")}
-                owner={hotkeyOwner("hide")}
-        />
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.hide_only_hook}
-                bind:intercept={app.config.hotkey.hide_only_intercept}
-                bind:value={app.config.hotkey.hide_only_hotkey}
-                icon={IconEyeOff}
-                label={t("hotkeys.hideOnly")}
-                owner={hotkeyOwner("hide_only")}
-        />
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.show_only_hook}
-                bind:intercept={app.config.hotkey.show_only_intercept}
-                bind:value={app.config.hotkey.show_only_hotkey}
-                icon={IconEye}
-                label={t("hotkeys.showOnly")}
-                owner={hotkeyOwner("show_only")}
-        />
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.hide_foreground_hook}
-                bind:intercept={app.config.hotkey.hide_foreground_intercept}
-                bind:value={app.config.hotkey.hide_foreground_hotkey}
-                description={t("hotkeys.hideForegroundDesc")}
-                icon={IconAppWindow}
-                label={t("hotkeys.hideForeground")}
-                owner={hotkeyOwner("hide_foreground")}
-        />
-    </SettingsGroup>
-
-    <SettingsGroup title={t("globalHotkeys.deckCard")}>
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.deck_cycle_hook}
-                bind:intercept={app.config.hotkey.deck_cycle_intercept}
-                bind:value={app.config.hotkey.deck_cycle_hotkey}
-                description={t("hotkeys.deckCycleDesc")}
-                icon={IconLayers}
-                label={t("hotkeys.deckCycle")}
-                owner={hotkeyOwner("deck_cycle")}
-        />
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.capture_windows_hook}
-                bind:intercept={app.config.hotkey.capture_windows_intercept}
-                bind:value={app.config.hotkey.capture_windows_hotkey}
-                description={t("hotkeys.captureWindowsDesc")}
-                icon={IconCrosshair}
-                label={t("hotkeys.captureWindows")}
-                owner={hotkeyOwner("capture_windows")}
-        />
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.capture_deck_hook}
-                bind:intercept={app.config.hotkey.capture_deck_intercept}
-                bind:value={app.config.hotkey.capture_deck_hotkey}
-                description={t("hotkeys.captureDeckDesc")}
-                icon={IconLayers}
-                label={t("hotkeys.captureDeck")}
-                owner={hotkeyOwner("capture_deck")}
-        />
-    </SettingsGroup>
-
-    <SettingsGroup title={t("globalHotkeys.appCard")}>
-        <HotkeyRecorder
-                bind:hook={app.config.hotkey.close_hook}
-                bind:intercept={app.config.hotkey.close_intercept}
-                bind:value={app.config.hotkey.close_hotkey}
-                icon={IconPower}
-                label={t("hotkeys.closeApp")}
-                owner={hotkeyOwner("close")}
-        />
-    </SettingsGroup>
+    {#each GROUPS as group (group.key)}
+        <SettingsGroup title={t(group.key)}>
+            {#each group.items as item (item.field)}
+                <HotkeyRecorder
+                        bind:hook={
+                            () => hotkey[`${item.field}_hook`],
+                            (v) => (hotkey[`${item.field}_hook`] = v)
+                        }
+                        bind:intercept={
+                            () => hotkey[`${item.field}_intercept`],
+                            (v) => (hotkey[`${item.field}_intercept`] = v)
+                        }
+                        bind:value={
+                            () => hotkey[`${item.field}_hotkey`],
+                            (v) => (hotkey[`${item.field}_hotkey`] = v)
+                        }
+                        description={item.descKey ? t(item.descKey) : ""}
+                        icon={ICONS[item.field]}
+                        label={t(item.labelKey)}
+                        owner={hotkeyOwner(item.field)}
+                />
+            {/each}
+        </SettingsGroup>
+    {/each}
 </div>
 
 <style>

@@ -118,10 +118,7 @@ function count(list, predicate) {
 
 const isRegex = (rule) => !!rule?.regex;
 
-/**
- * 启动时的功能采用快照：哪些功能开着、规则与白名单各有几条、热键设成了什么。
- * 「多少人在用某个功能」只能靠它算——变更事件算出来的是改动次数，不是人数。
- */
+/** 启动时的功能采用快照：哪些功能开着、规则与白名单各有几条、热键设成了什么。 */
 export function trackFeatures(config, env = {}) {
   if (!config) return;
   track("features", featureProps(config, env));
@@ -188,8 +185,7 @@ export function featureProps(config, env = {}) {
 }
 
 /**
- * 比较前后两份配置，把关心的改动记成事件。首次调用（`before` 为空）只登记基线，
- * 不上报——否则每次启动都会把整份设置当成「刚改过」重报一遍。
+ * 比较前后两份配置，把关心的改动记成事件。首次调用（`before` 为空）只登记基线，不上报。
  * 工作区级项前后都按 `after` 里启用的那个工作区取值，切换工作区本身不算改动。
  * 返回本次的快照，供下次调用传回。
  */

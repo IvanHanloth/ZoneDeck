@@ -155,7 +155,7 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
         <strong class:missing={!app.pssuspend}>
           {t(app.pssuspend ? "power.pssuspendFound" : "power.pssuspendMissing")}
         </strong>
-        <!-- 已就位就没什么可下载、可重测的了，只留一个「去看看」的入口 -->
+        <!-- 未就位时显示下载入口 -->
         {#if !app.pssuspend}
           <button class="btn" onclick={() => openExternalOrToast(PSTOOLS_URL)} disabled={freezeOff}>
             <IconDownload width="14" height="14" />

@@ -46,15 +46,21 @@ export function registerRow(getFields) {
 
 /**
  * 把某个工作区的一行改回全局，并弹出 6 秒内可撤销的提示；返回删掉的旧值。
- * `focus` 为真时焦点移到提示的「撤销」上，键盘触发时用。
+ * `focus` 为真时焦点移到提示的「撤销」上，键盘触发时用；`onUndo` 在撤销写回之后调用。
  */
-export function revertWithUndo(deck, fields, {focus = false} = {}) {
+export function revertWithUndo(deck, fields, {focus = false, onUndo} = {}) {
     if (!deck?.overrides) return {};
     const removed = $state.snapshot(revertFields(deck.overrides, fields));
     if (Object.keys(removed).length === 0) return removed;
     const id = deck.id;
     toast(t("override.reverted"), {
-        action: {label: t("override.undo"), run: () => restore(id, removed)},
+        action: {
+            label: t("override.undo"),
+            run: () => {
+                restore(id, removed);
+                onUndo?.();
+            },
+        },
         focus,
     });
     return removed;

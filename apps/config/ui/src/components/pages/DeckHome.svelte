@@ -16,6 +16,7 @@
     import {
         deckName,
         deckRules,
+        decks,
         effectiveScope,
         globalScope,
         removeDeck,
@@ -24,7 +25,7 @@
     } from "../../lib/stores/decks.svelte.js";
     import {revertWithUndo} from "../../lib/stores/override.svelte.js";
     import {refreshWindows} from "../../lib/stores/windows.svelte.js";
-    import {capturable, fallbackName, replaceSummary} from "../../lib/domain/decks.js";
+    import {capturable, fallbackName, replaceSummary, settleDeckName} from "../../lib/domain/decks.js";
     import {formatField, scopeSections} from "../../lib/domain/scopeView.js";
 
     /** 正在配置的工作区，由 App 传入。 */
@@ -55,10 +56,11 @@
         renaming = true;
     }
 
+    /** 名称留空时落定为「工作区 {n}」，默认工作区除外。 */
     function commitRename() {
         if (!renaming) return;
         renaming = false;
-        updateDeck(deck, {name: draft.trim()});
+        updateDeck(deck, {name: settleDeckName(deck, draft, decks(), t)});
     }
 
     /** 回车落定、Esc 放弃，焦点回到名字上。 */
@@ -99,7 +101,13 @@
         const buttons = [...block.querySelectorAll(".revert")];
         const i = custom.indexOf(row);
         (buttons[i + 1] ?? buttons[i - 1] ?? block).focus();
-        revertWithUndo(deck, row.fields, {focus: e.detail === 0});
+        revertWithUndo(deck, row.fields, {focus: e.detail === 0, onUndo: () => focusRow(row.field)});
+    }
+
+    /** 撤销后这一行会回来，焦点交还给它的「改回全局」。 */
+    async function focusRow(field) {
+        await tick();
+        block?.querySelector(`[data-row="${field}"] .revert`)?.focus();
     }
 
     function revertAll(e) {
@@ -136,7 +144,7 @@
                         use:focused
                 />
             {:else}
-                <button bind:this={nameBtn} class="name" onclick={startRename} title={t("deckHome.rename")}>
+                <button bind:this={nameBtn} class="rename" onclick={startRename} title={t("deckHome.rename")}>
                     <span class="type-subtitle">{name}</span>
                     <IconPencil height="15" width="15"/>
                 </button>
@@ -165,38 +173,37 @@
             {/snippet}
         </SettingsCard>
 
-        <div bind:this={block} class="custom" tabindex="-1" data-setting={t("deckHome.overrides")}>
-            <div class="head">
-                <span class="icon" aria-hidden="true"><IconSlidersHorizontal height="20" width="20"/></span>
+        <div bind:this={block} tabindex="-1">
+            <SettingsCard
+                    count={custom.length || null}
+                    icon={IconSlidersHorizontal}
+                    label={t("deckHome.overrides")}
+            >
+                {#snippet control()}
+                    {#if custom.length}
+                        <button class="btn" onclick={() => (pending = "revertAll")}>{t("deckHome.revertAll")}</button>
+                    {:else}
+                        <span class="hint">{t("deckHome.noOverrides")}</span>
+                    {/if}
+                {/snippet}
                 {#if custom.length}
-                    <div class="text">
-                        <div class="label">
-                            {t("deckHome.overrides")}<span class="count">{custom.length}</span>
-                        </div>
-                        <div class="desc">{t("deckHome.overridesDesc")}</div>
-                    </div>
-                    <button class="btn" onclick={() => (pending = "revertAll")}>{t("deckHome.revertAll")}</button>
-                {:else}
-                    <span>{t("deckHome.noOverrides")}</span>
+                    <ul class="rows" aria-label={t("deckHome.overrides")}>
+                        {#each custom as row (row.field)}
+                            <li class="override-row row" data-row={row.field}>
+                                <span class="name">{row.label}</span>
+                                <span class="value" title={row.value}>{row.value}</span>
+                                <button
+                                        class="revert"
+                                        title={t("override.globalValue", {value: formatField(row.field, globalScope(), t)})}
+                                        onclick={(e) => revert(row, e)}
+                                >
+                                    {t("override.revertTitle")}
+                                </button>
+                            </li>
+                        {/each}
+                    </ul>
                 {/if}
-            </div>
-            {#if custom.length}
-                <ul class="rows" aria-label={t("deckHome.overrides")}>
-                    {#each custom as row (row.field)}
-                        <li class="row">
-                            <span class="row-label">{row.label}</span>
-                            <span class="value" title={row.value}>{row.value}</span>
-                            <button
-                                    class="revert"
-                                    title={t("override.globalValue", {value: formatField(row.field, globalScope(), t)})}
-                                    onclick={(e) => revert(row, e)}
-                            >
-                                {t("override.revertTitle")}
-                            </button>
-                        </li>
-                    {/each}
-                </ul>
-            {/if}
+            </SettingsCard>
         </div>
 
         <SettingsCard icon={IconTrash} label={t("home.delete")}>
@@ -264,7 +271,7 @@
     }
 
     /* 名字即改名入口：平时只是标题，指上去才浮出可点的底 */
-    .name {
+    .rename {
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -277,15 +284,15 @@
         transition: background var(--dur-fast) var(--ease-standard);
     }
 
-    .name:hover {
+    .rename:hover {
         background: var(--subtle-hover);
     }
 
-    .name:active {
+    .rename:active {
         background: var(--subtle-pressed);
     }
 
-    .name span {
+    .rename span {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -318,128 +325,18 @@
         gap: 4px;
     }
 
-    /* 「单独设置的项」：头部同 SettingsCard，下接逐行列表 */
-    .custom {
-        background: var(--card);
-        border: 1px solid var(--stroke);
-        border-radius: var(--r-card);
-    }
-
-    .head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px 20px;
-        min-height: 52px;
-        padding: 10px 16px;
-    }
-
-    .head:has(.desc) {
-        min-height: 68px;
-    }
-
-    .icon {
-        flex: none;
-        display: inline-flex;
-        color: var(--text-2);
-    }
-
-    .text {
-        flex: 1 1 160px;
-        min-width: 0;
-    }
-
-    .label {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        line-height: 20px;
-    }
-
-    .count {
-        padding: 0 8px;
-        border-radius: 99px;
-        background: var(--control-alt);
-        color: var(--text-2);
-        font-size: 12px;
-        line-height: 18px;
-    }
-
-    .desc {
-        margin-top: 2px;
-        font-size: 12px;
-        line-height: 16px;
-        color: var(--text-2);
-    }
-
-    .head .btn {
-        margin-inline-start: auto;
-    }
-
     .rows {
         margin: 0;
         padding: 0;
         list-style: none;
-        border-top: 1px solid var(--divider);
-        background: var(--card-2);
     }
 
     /* 行首与头部标题对齐 */
     .row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        align-items: center;
-        gap: 12px;
-        min-height: 32px;
         padding: 0 10px 0 56px;
     }
 
     .row + .row {
         border-top: 1px solid var(--divider);
-    }
-
-    .row-label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .value {
-        max-width: 16em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--text-2);
-        font-size: 12px;
-    }
-
-    /* 所在行悬停或有焦点时显出「改回全局」；隐去时仍在 Tab 序列里 */
-    .revert {
-        padding: 3px 8px;
-        border-radius: var(--r-control);
-        opacity: 0;
-        color: var(--accent);
-        font-size: 12px;
-        line-height: 18px;
-        white-space: nowrap;
-        transition:
-            opacity var(--dur-fast) var(--ease-standard),
-            background var(--dur-fast) var(--ease-standard);
-    }
-
-    .row:is(:hover, :focus-within) .revert {
-        opacity: 1;
-    }
-
-    .revert:hover {
-        background: var(--subtle-hover);
-    }
-
-    .revert:active {
-        background: var(--subtle-pressed);
-    }
-
-    .danger {
-        color: var(--danger);
     }
 </style>

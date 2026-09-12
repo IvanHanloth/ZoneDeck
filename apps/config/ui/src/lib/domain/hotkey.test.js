@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GLOBAL_HOTKEYS,
   collectHotkeys,
   findDuplicate,
   isModifierKey,
@@ -212,5 +213,44 @@ describe("findDuplicate", () => {
   it("未设置的组合既不查也不被查到", () => {
     expect(findDuplicate("", entries, "deck:game")).toBeNull();
     expect(findDuplicate("Alt+X", entries, "deck:game")).toBeNull();
+  });
+
+  // 手改过的配置里会出现这些写法，核心一律解析成同一条热键。
+  it("认得核心接受的修饰键别名", () => {
+    for (const combo of ["Control+Q", "CONTROL+q", "Q+ctrl"]) {
+      expect(findDuplicate(combo, entries, "deck:game")?.owner, combo).toBe("hotkey:hide");
+    }
+    const close = [{ owner: "hotkey:close", combo: "Win+Esc", name: "关闭核心" }];
+    for (const combo of ["Windows+Escape", "Meta+Esc", "Cmd+Esc", "Super+ESCAPE"]) {
+      expect(findDuplicate(combo, close, "deck:game")?.owner, combo).toBe("hotkey:close");
+    }
+  });
+
+  it("认得核心接受的主键别名与空格下划线写法", () => {
+    const list = [
+      { owner: "hotkey:hide", combo: "Ctrl+PageUp", name: "隐藏 / 显示窗口" },
+      { owner: "hotkey:close", combo: "Ctrl+Delete", name: "关闭核心" },
+      { owner: "deck:work", combo: "Ctrl+OEM_1", name: "摸鱼" },
+    ];
+    expect(findDuplicate("Ctrl+Prior", list, "deck:game")?.owner).toBe("hotkey:hide");
+    expect(findDuplicate("Ctrl+Page Up", list, "deck:game")?.owner).toBe("hotkey:hide");
+    expect(findDuplicate("Ctrl+Del", list, "deck:game")?.owner).toBe("hotkey:close");
+    expect(findDuplicate("Ctrl+OEM1", list, "deck:game")?.owner).toBe("deck:work");
+  });
+
+  it("别名不同的按键仍是不同热键", () => {
+    expect(findDuplicate("Ctrl+Enter", entries, "deck:game")).toBeNull();
+    expect(findDuplicate("Alt+Q", entries, "deck:game")).toBeNull();
+  });
+});
+
+describe("GLOBAL_HOTKEYS", () => {
+  it("8 条热键，字段不重复，都登记了标题与分组", () => {
+    expect(GLOBAL_HOTKEYS).toHaveLength(8);
+    expect(new Set(GLOBAL_HOTKEYS.map((h) => h.field)).size).toBe(8);
+    for (const item of GLOBAL_HOTKEYS) {
+      expect(item.labelKey, item.field).toMatch(/^hotkeys\./);
+      expect(item.groupKey, item.field).toMatch(/^globalHotkeys\./);
+    }
   });
 });

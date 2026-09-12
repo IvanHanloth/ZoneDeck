@@ -21,7 +21,6 @@ export default {
   "nav.expand": "展开导航",
   "nav.collapse": "折叠导航",
 
-    "deck.notActive": "未启用",
     "deck.activate": "启用",
     "deck.pickerAria": "要配置的工作区",
     "deckHome.rename": "重命名",
@@ -32,7 +31,6 @@ export default {
     "deckHome.captureBody": "将用当前 {n} 个窗口替换「{name}」的全部绑定（移除 {w} 条窗口规则、{p} 条进程规则）。",
     "deckHome.replace": "替换",
     "deckHome.overrides": "单独设置的项",
-    "deckHome.overridesDesc": "这些项不再跟随全局配置。",
     "deckHome.noOverrides": "全部跟随全局配置",
     "deckHome.revertAll": "全部改回全局",
     "deckHome.revertAllBody": "「{name}」的单独设置将全部改回全局。",
@@ -65,8 +63,6 @@ export default {
   "home.switched": "已切换到「{name}」",
   "home.deckHotkey": "直达热键",
   "home.hotkeyUnset": "未设置直达热键",
-  "home.windowCount": "{n} 个窗口",
-  "home.processCount": "{n} 个进程",
   "home.empty": "还没有绑定窗口",
   "home.goBind": "选择要一键隐藏的窗口",
     "home.overriddenCount": "{n} 项单独设置",
@@ -80,6 +76,7 @@ export default {
     "override.custom": "单独设置",
     "override.revertTitle": "改回全局",
     "override.globalValue": "全局：{value}",
+    "override.revertTo": "改回全局：{value}",
     "override.reverted": "已改回全局",
     "override.undo": "撤销",
     "override.inside": "含 {n} 项单独设置",
@@ -480,6 +477,7 @@ export default {
   "options.language": "界面语言",
   "options.languageDesc": "配置界面与核心的托盘菜单、通知所用的语言；「跟随系统」时使用系统显示语言。",
   "options.languageAuto": "跟随系统",
+
   "options.appearanceCard": "外观",
   "options.appearance": "主题",
 

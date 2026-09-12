@@ -7,7 +7,6 @@
   import IconPlus from "~icons/lucide/plus";
   import IconKeyboard from "~icons/lucide/keyboard";
   import IconAppWindow from "~icons/lucide/app-window";
-  import IconBoxes from "~icons/lucide/boxes";
   import IconCheck from "~icons/lucide/check";
   import IconSettings2 from "~icons/lucide/settings-2";
   import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
@@ -141,13 +140,6 @@
   function onMenuFocusOut(e) {
     if (e.relatedTarget && !menuRoot.contains(e.relatedTarget)) menuOpen = false;
   }
-
-  // 菜单收起时焦点若还在菜单里，交还给触发按钮。
-  $effect.pre(() => {
-    if (!menuOpen && menuRoot?.contains(document.activeElement) && document.activeElement !== menuBtn) {
-      menuBtn?.focus();
-    }
-  });
 
   function pick(action) {
     menuOpen = false;
@@ -293,11 +285,7 @@
         </span>
         <span class="chip">
           <IconAppWindow width="12" height="12" />
-          {t("home.windowCount", { n: rules.windows.length })}
-        </span>
-        <span class="chip">
-          <IconBoxes width="12" height="12" />
-          {t("home.processCount", { n: rules.processes.length })}
+          {t("deckHome.counts", { w: rules.windows.length, p: rules.processes.length })}
         </span>
         {#if overrideTotal > 0}
           <span class="chip">

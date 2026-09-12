@@ -3,6 +3,7 @@
   // 展开动画走 grid-template-rows 0fr→1fr，不必预先知道内容高度。
   import IconChevronDown from "~icons/lucide/chevron-down";
   import OverrideBadge from "../widgets/OverrideBadge.svelte";
+  import OverrideRevert from "../widgets/OverrideRevert.svelte";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {collectRows, useOverrides} from "../../lib/stores/override.svelte.js";
   import {countOverriddenRows} from "../../lib/domain/scope.js";
@@ -61,7 +62,10 @@
         {#if description}<div class="desc">{description}</div>{/if}
       </div>
     </div>
-    {#if control}<div class="control">{@render control()}</div>{/if}
+    <div class="control">
+      <OverrideRevert fields={row}/>
+      {#if control}{@render control()}{/if}
+    </div>
     <span class="chev" aria-hidden="true">
       <IconChevronDown width="14" height="14" />
     </span>

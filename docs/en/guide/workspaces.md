@@ -25,7 +25,7 @@ For a workspace that is not active, the main button in the bar is **Activate**; 
 
 ## Inside a workspace
 
-Once a workspace is open, the page header becomes "Workspaces › {workspace name} ▾ › {page}": click "Workspaces" to go back to the list, or the workspace name to configure another one. When the workspace you are configuring is not active, the header is followed by "Not active" and an **Activate** button.
+Once a workspace is open, the page header becomes "Workspaces › {workspace name} ▾ › {page}": click "Workspaces" to go back to the list, or the workspace name to configure another one. When the workspace you are configuring is not active, the header is followed by an **Activate** button.
 
 | Page | Contents |
 | --- | --- |

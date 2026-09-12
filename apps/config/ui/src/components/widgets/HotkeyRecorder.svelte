@@ -45,7 +45,7 @@
   let rec = $state(initRecorder());
   // 没能独占键盘，按键仍会漏给其他程序。
   let degraded = $state(false);
-  // 核心的热键确实撤掉了，占用探测才不会探到 ZoneDeck 自己。
+  // 核心的热键已经撤掉，可以开始探测占用。
   let probeReady = $state(false);
   // 探到被别的程序占用的那个组合；为空表示当前草稿没冲突。
   let taken = $state("");
@@ -57,11 +57,11 @@
   // 手按着就跟着手走，录完与全松开后停在已录到的组合上。
   const stage = $derived(rec.committed ? rec.draft : held || rec.draft);
   const stageKeys = $derived(stage ? stage.split("+") : []);
-  // 纯修饰键的按下抬起早已传给前台，「不传递」对它没有意义。
+  // 纯修饰键组合不支持「不传递」。
   const modifierOnly = $derived(isModifierOnly(value));
   // 待保存的组合只有钩子承载得了，保存时会自动打开钩子开关。
   const willEnableHook = $derived(!!rec.draft && !hook && requiresHook(rec.draft));
-  // 只有走系统注册的组合才谈得上被占用；走钩子的不受影响，不必探。
+  // 只探测走系统注册的组合。
   const probe = $derived(
     probeReady && rec.draft && !hook && !requiresHook(rec.draft) ? rec.draft : "",
   );
@@ -70,7 +70,7 @@
     rec.draft ? findDuplicate(rec.draft, collectHotkeys(app.config, t), owner) : null,
   );
 
-  // 草稿一落定就试注册一次，把冲突当场告诉用户，而不是等保存后热键悄悄失灵。
+  // 草稿落定即试注册一次，当场提示冲突。
   $effect(() => {
     const combo = probe;
     taken = "";
@@ -277,7 +277,6 @@
     color: var(--text-2);
     text-align: center;
   }
-  /* 被占用或重复都是「保存了也不生效」，比其余提示更醒目 */
   .note.warn {
     color: var(--warn);
   }

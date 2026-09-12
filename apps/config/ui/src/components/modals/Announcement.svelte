@@ -4,13 +4,11 @@
   import Markdown from "../widgets/Markdown.svelte";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import {app} from "../../lib/stores/app.svelte.js";
-import {analyticsUnanswered} from "../../lib/stores/telemetry.svelte.js";
 import {markAnnouncementSeen} from "../../lib/stores/updates.svelte.js";
   import { formatTime } from "../../lib/services/verhub.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
-  // 首次启动要先答完统计授权，别让两层弹窗叠在一起。
-  const item = $derived(analyticsUnanswered() ? null : app.pendingAnnouncement);
+  const item = $derived(app.pendingAnnouncement);
 
   // 关闭（含 Esc / 点遮罩）即记为已读。
   let open = $state(false);

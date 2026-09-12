@@ -61,7 +61,7 @@ The UI has two levels. The page lists live in `lib/ui/nav.js`, and the page ids 
 
 The three segments of Global settings share their ids (`hotkeys` / `hide` / `power`) and the same block components (`sections/*`) with the three workspace pages: the Global settings page passes in `global_scope`, the workspace pages pass in the effective values spread out by `DeckScope.svelte`. Page ids drive search and navigation; renaming a page only changes its display string.
 
-Inside the workspace level, the page header becomes the breadcrumb "Workspaces › {workspace name} ▾ › {page}" (`shell/DeckBar.svelte`): clicking "Workspaces" returns to the root level; clicking the workspace name switches to configuring another workspace on the same page; when the workspace being configured is not active, the breadcrumb is followed by "Not active" and an **Activate** button.
+Inside the workspace level, the page header becomes the breadcrumb "Workspaces › {workspace name} ▾ › {page}" (`shell/DeckBar.svelte`): clicking "Workspaces" returns to the root level; clicking the workspace name switches to configuring another workspace on the same page; when the workspace being configured is not active, the breadcrumb is followed by an **Activate** button.
 
 ## The Workspaces page and the Overview
 

@@ -11,7 +11,7 @@ import {scheduleSave} from "./save.svelte.js";
 import {toast} from "./toast.svelte.js";
 import { t } from "./i18n.svelte.js";
 import * as pure from "../domain/decks.js";
-import {mergeChanges, resolveScope} from "../domain/scope.js";
+import {resolveScope} from "../domain/scope.js";
 import {windowRuleFromWindow} from "../domain/grouping.js";
 
 export function decks() {
@@ -50,16 +50,6 @@ export function deckRules(deck) {
     };
 }
 
-/**
- * 把一套改动写回某个工作区的覆盖项。
- * `effective` 须是改动之前的生效配置，据此判断哪些项真的变了。
- */
-export function applyScopeEdits(deck, scope, effective) {
-    if (!deck) return false;
-    deck.overrides ??= {};
-    return mergeChanges(deck.overrides, scope, effective);
-}
-
 /** 兜底：预览 mock 或异常配置缺 decks 时就地播种。真实环境由后端归一。 */
 export function ensureDecks() {
   const cfg = app.config;
@@ -95,13 +85,10 @@ export function switchDeck(id) {
   if (!target) return false;
   cfg.window_rules = structuredClone($state.snapshot(target.window_rules ?? []));
   cfg.process_rules = structuredClone($state.snapshot(target.process_rules ?? []));
-    const scope = structuredClone($state.snapshot(effectiveScope(target)));
-    for (const [key, value] of Object.entries(scope)) {
-        const bucket = pure.scopeTargetOf(cfg, key);
-        if (bucket) bucket[key] = value;
-    }
+    // 工作区级字段都在 config.setting 下。
+    Object.assign(cfg.setting, structuredClone($state.snapshot(effectiveScope(target))));
   cfg.active_deck = id;
-  // 立刻落盘：核心据此重载配置并真正交换窗口，等防抖就慢半拍了。
+  // 立即落盘，核心据此重载并交换窗口。
   scheduleSave(0);
   toast(t("home.switched", { name: deckName(target) }));
   return true;
@@ -124,13 +111,11 @@ export function addDeck(name = "", hotkey = "") {
     return id;
 }
 
-/** 用一组窗口替换某个工作区的全部绑定，返回移除的规则数。 */
+/** 用一组窗口替换某个工作区的全部绑定。 */
 export function setDeckWindows(deck, windows) {
-    const removed = pure.replaceSummary(deck);
-    if (!deck) return removed;
+    if (!deck) return;
     deck.window_rules = windows.map(windowRuleFromWindow);
     deck.process_rules = [];
-    return removed;
 }
 
 /** 按一组窗口新建工作区，返回其 id。 */

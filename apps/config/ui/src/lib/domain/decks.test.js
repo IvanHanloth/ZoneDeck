@@ -9,7 +9,7 @@ import {
   nextDeckName,
   previewItems,
   replaceSummary,
-  scopeTargetOf,
+  settleDeckName,
 } from "./decks.js";
 import { setLangPref, t as translate } from "../stores/i18n.svelte.js";
 
@@ -230,19 +230,31 @@ describe("capturable", () => {
     });
 });
 
-describe("scopeTargetOf", () => {
-  const config = {
-    hotkey: { hide_hotkey: "Ctrl+Q", close_hotkey: "Win+Esc" },
-    setting: { freeze_after_hide: true, language: "en" },
-  };
+describe("settleDeckName", () => {
+  const decks = [
+    { id: "default", name: "", order: 0 },
+    { id: "deck-work", name: "摸鱼专用", order: 1 },
+    { id: "deck-meet", name: "会议模式", order: 2 },
+  ];
 
-  it("按键名认领到 hotkey 或 setting", () => {
-    expect(scopeTargetOf(config, "hide_hotkey")).toBe(config.hotkey);
-    expect(scopeTargetOf(config, "freeze_after_hide")).toBe(config.setting);
+  it("改了名字就用新名字，前后空白去掉", () => {
+    expect(settleDeckName(decks[2], "  摸鱼 ", decks, t)).toBe("摸鱼");
   });
 
-  it("两边都没有的键不认领，不会误建字段", () => {
-    expect(scopeTargetOf(config, "不存在的键")).toBeNull();
-    expect(scopeTargetOf(null, "hide_hotkey")).toBeNull();
+  it("清空名称时写入「工作区 {n}」，不再按位置显示", () => {
+    expect(settleDeckName(decks[2], "   ", decks, translate)).toBe("工作区 3");
+    expect(settleDeckName(decks[2], "", decks, translate)).toBe("工作区 3");
+  });
+
+  it("默认工作区清空后仍留空，它有专名", () => {
+    expect(settleDeckName(decks[0], "", decks, translate)).toBe("");
+  });
+
+  it("重名判定不算它自己", () => {
+    const list = [
+      { id: "a", name: "工作区 2", order: 0 },
+      { id: "b", name: "工作区 3", order: 1 },
+    ];
+    expect(settleDeckName(list[0], "", list, translate)).toBe("工作区 2");
   });
 });

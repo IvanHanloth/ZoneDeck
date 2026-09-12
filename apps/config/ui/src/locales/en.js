@@ -20,7 +20,6 @@ export default {
   "nav.expand": "Expand navigation",
   "nav.collapse": "Collapse navigation",
 
-    "deck.notActive": "Not active",
     "deck.activate": "Activate",
     "deck.pickerAria": "Workspace to configure",
     "deckHome.rename": "Rename",
@@ -28,10 +27,9 @@ export default {
     "deckHome.counts": "Windows: {w} · Processes: {p}",
     "deckHome.capture": "Replace bindings with open windows",
     "deckHome.captureDesc": "Replaces all existing bindings. Window positions aren't saved.",
-    "deckHome.captureBody": "Replace all bindings of “{name}” with the {n} open window(s)? This removes {w} window rule(s) and {p} process rule(s).",
+    "deckHome.captureBody": "Replace all bindings of “{name}” with the open windows? Windows: {n} · Window rules removed: {w} · Process rules removed: {p}",
     "deckHome.replace": "Replace",
     "deckHome.overrides": "Custom settings",
-    "deckHome.overridesDesc": "These no longer follow the global settings.",
     "deckHome.noOverrides": "Everything follows the global settings",
     "deckHome.revertAll": "Reset all to global",
     "deckHome.revertAllBody": "All custom settings of “{name}” will be reset to global.",
@@ -50,7 +48,7 @@ export default {
     "home.manage": "Manage",
     "home.capturedInto": "Created “{name}” from open windows",
     "home.captureNone": "No open windows to add",
-    "home.capturedHere": "Bound {n} open window(s) to “{name}”",
+    "home.capturedHere": "Bound the open windows to “{name}” · Windows: {n}",
     "home.captureOverwrite": "Replace “{name}”",
     "home.createTitle": "New workspace",
     "home.create": "Create",
@@ -64,8 +62,6 @@ export default {
   "home.switched": "Switched to “{name}”",
   "home.deckHotkey": "Direct hotkey",
   "home.hotkeyUnset": "No direct hotkey",
-  "home.windowCount": "Windows: {n}",
-  "home.processCount": "Processes: {n}",
   "home.empty": "No windows bound yet",
   "home.goBind": "Choose windows to hide",
     "home.overriddenCount": "Custom: {n}",
@@ -79,6 +75,7 @@ export default {
     "override.custom": "Custom",
     "override.revertTitle": "Reset to global",
     "override.globalValue": "Global: {value}",
+    "override.revertTo": "Reset to global: {value}",
     "override.reverted": "Reset to global",
     "override.undo": "Undo",
     "override.inside": "Custom inside: {n}",
@@ -498,6 +495,7 @@ export default {
   "options.languageDesc":
     "Language used by the settings window and by the core’s tray menu and notifications. “Follow system” uses the Windows display language.",
   "options.languageAuto": "Follow system",
+
   "options.appearanceCard": "Appearance",
   "options.appearance": "Theme",
 

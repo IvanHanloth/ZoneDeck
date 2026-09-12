@@ -48,7 +48,7 @@
 </script>
 
 <div class="bar">
-    <h1 class="type-subtitle crumbs">
+    <h1 class="type-subtitle crumbs" tabindex="-1">
         <button class="crumb" onclick={() => exitDeck()}>{t("tab.home")}</button>
         <span class="sep" aria-hidden="true"><IconChevronRight height="14" width="14"/></span>
         <button
@@ -73,12 +73,9 @@
     </h1>
 
     {#if isActive}
-        <span class="state on"><IconCheck height="14" width="14"/>{t("home.active")}</span>
+        <span class="state"><IconCheck height="14" width="14"/>{t("home.active")}</span>
     {:else if deck}
-        <span class="state">
-            {t("deck.notActive")}
-            <button class="mini" onclick={activate}>{t("deck.activate")}</button>
-        </span>
+        <button class="mini" onclick={activate}>{t("deck.activate")}</button>
     {/if}
 </div>
 
@@ -171,19 +168,18 @@
         color: var(--text-2);
     }
 
-    .state {
+    .state,
+    .mini {
         flex: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        line-height: 16px;
-        color: var(--text-2);
-        white-space: nowrap;
     }
 
-    .state.on {
+    .state {
+        display: inline-flex;
+        align-items: center;
         gap: 4px;
+        font-size: 12px;
+        line-height: 16px;
         color: var(--accent);
+        white-space: nowrap;
     }
 </style>

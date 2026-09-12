@@ -107,7 +107,7 @@
     background: var(--subtle-pressed);
     color: var(--text-2);
   }
-  /* 选中项左侧的 accent 竖条，Win11 列表的通用选中标记 */
+  /* 选中项左侧的 accent 竖条 */
   .ind {
     flex: none;
     width: 3px;
@@ -121,7 +121,6 @@
   .opt.sel {
     background: var(--subtle-hover);
   }
-  /* 同 NavView：选中项被指到时要看得出来 */
   .opt.sel.active {
     background: var(--subtle-selected-hover);
   }

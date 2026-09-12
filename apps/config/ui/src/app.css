@@ -345,6 +345,69 @@ button {
   background: transparent;
 }
 
+/* 危险动作：删除、替换 */
+.btn.danger,
+.mini.danger:not(:disabled) {
+  color: var(--danger);
+}
+
+/* ---- 单独设置 ----
+   工作区页的行标记、概览的逐行列表与全局配置页的工作区列表共用这一套外观。 */
+.override-pill {
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* 「改回全局」：所在行把 --override-reveal 设为 1 时显出，隐去时仍在 Tab 序列里 */
+.revert {
+  padding: 3px 8px;
+  border-radius: var(--r-control);
+  opacity: var(--override-reveal, 0);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.revert:hover {
+  background: var(--subtle-hover);
+}
+.revert:active {
+  background: var(--subtle-pressed);
+}
+
+/* 「名称｜值｜改回全局」一行 */
+.override-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.override-row:is(:hover, :focus-within) {
+  --override-reveal: 1;
+}
+.override-row .name,
+.override-row .value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.override-row .value {
+  max-width: 16em;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
 /* ---- 滚动条 ----
    实际轨道 14px，靠透明边框 + background-clip 收成 4px 细条；
    hover 时边框收窄即变粗，效果接近 WinUI 滚动条的展开。 */

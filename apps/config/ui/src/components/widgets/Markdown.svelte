@@ -7,7 +7,7 @@
 
   const html = $derived(renderMarkdown(source));
 
-  // 链接一律交给系统浏览器，webview 内导航后回不到配置界面。
+  // 链接交给系统浏览器打开。
   function onClick(e) {
     const a = e.target.closest?.("a[href]");
     if (!a) return;

@@ -3,11 +3,11 @@
     import HotkeysPanel from "../sections/Hotkeys.svelte";
     import HidePanel from "../sections/Hide.svelte";
     import PowerPanel from "../sections/Power.svelte";
-    import {applyScopeEdits, effectiveScope, globalScope} from "../../lib/stores/decks.svelte.js";
+    import {globalScope} from "../../lib/stores/decks.svelte.js";
     import {editingDeck} from "../../lib/stores/editing.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {provideOverrides, revertWithUndo} from "../../lib/stores/override.svelte.js";
-    import {changedKeys, isRowOverridden, needsReseed, settleChanges} from "../../lib/domain/scope.js";
+    import {isRowOverridden, syncScope} from "../../lib/domain/scope.js";
     import {formatField} from "../../lib/domain/scopeView.js";
 
     /** 渲染哪一块："hotkeys" | "hide" | "power"。 */
@@ -15,14 +15,8 @@
 
     /** 供控件绑定的完整配置。 */
     let editing = $state(null);
-    /** 上一次与覆盖项对齐时的值，用来判断这次哪些项是控件改的。 */
-    let baseline = null;
-    /** 上一次对齐后的覆盖项；与之不同说明别处改过（改回全局、撤销）。 */
-    let synced = null;
-    /** 进入本页时的覆盖项与生效值，点错又点回时据此撤掉覆盖。 */
-    let entry = null;
-    /** 这份 editing 是为哪个工作区对象摊开的。 */
-    let loadedFor = null;
+    /** 同步判定的状态：进入基线、上次对齐的覆盖项与控件值，见 syncScope。 */
+    let sync = null;
 
     provideOverrides({
         isOverridden: (fields) => isRowOverridden(editingDeck()?.overrides, fields),
@@ -36,33 +30,17 @@
         const overrides = $state.snapshot(deck?.overrides ?? {});
         if (!deck) return;
 
-        if (needsReseed(loadedFor, deck)) {
-            loadedFor = deck;
-            const effective = $state.snapshot(effectiveScope(deck));
-            entry = {overrides, effective};
-            synced = overrides;
-            baseline = effective;
-            editing = structuredClone(effective);
-            return;
-        }
-        if (!snap) return;
-
-        // 别处改了覆盖项：控件跟过去，不当成这次的改动。
-        const moved = changedKeys(synced, overrides);
-        if (moved.length) {
-            const effective = effectiveScope(deck);
-            for (const key of moved) {
-                editing[key] = $state.snapshot(effective[key]);
-                baseline[key] = $state.snapshot(effective[key]);
-            }
-            synced = overrides;
-            return;
-        }
-
-        if (!applyScopeEdits(deck, snap, baseline)) return;
-        settleChanges(deck.overrides, entry.overrides, snap, entry.effective);
-        baseline = snap;
-        synced = $state.snapshot(deck.overrides);
+        const next = syncScope(sync, {
+            deckId: deck.id,
+            overrides,
+            editing: snap,
+            global: $state.snapshot(globalScope()),
+        });
+        if (next.kind === "noop") return;
+        sync = next.state;
+        if (next.kind === "seed") editing = next.editing;
+        else if (next.kind === "moved") Object.assign(editing, next.changes);
+        else deck.overrides = next.overrides;
     });
 </script>
 

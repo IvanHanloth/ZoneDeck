@@ -14,11 +14,12 @@ export const toastState = $state({
 let toastTimer = null;
 
 const DURATION_MS = 2600;
-const ACTION_DURATION_MS = 6000;
+/** 报错与带动作的提示要留出读完与反应的时间。 */
+const LONG_DURATION_MS = 6000;
 
 /**
  * 弹一条提示。第二个参数为 `true` 时按报错样式显示；也可以传
- * `{error, action: {label, run}, focus}`：带动作的提示停留 6 秒。
+ * `{error, action: {label, run}, focus}`。报错与带动作的提示停留 6 秒，其余 2.6 秒。
  */
 export function toast(message, options = false) {
   const { error = false, action = null, focus = false } =
@@ -29,7 +30,7 @@ export function toast(message, options = false) {
   toastState.focus = !!action && focus;
   toastState.visible = true;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, action ? ACTION_DURATION_MS : DURATION_MS);
+  toastTimer = setTimeout(hideToast, action || error ? LONG_DURATION_MS : DURATION_MS);
 }
 
 /** 收起提示，连同它的动作。 */

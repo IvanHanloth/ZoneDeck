@@ -5,10 +5,10 @@ import {
     isOverridden,
     isRowOverridden,
     mergeChanges,
-    needsReseed,
     resolveScope,
     revertFields,
     settleChanges,
+    syncScope,
 } from "./scope.js";
 
 const CORNERS = ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"];
@@ -251,20 +251,155 @@ describe("changedKeys", () => {
     });
 });
 
-describe("needsReseed", () => {
-    const deck = {id: "a", overrides: {}};
+describe("syncScope", () => {
+    const global = {
+        freeze_after_hide: false,
+        mute_after_hide: true,
+        mouse: {middle: {enabled: true, clicks: 2}},
+    };
 
-    it("第一次摊开，以及换了工作区时要摊开", () => {
-        expect(needsReseed(null, deck)).toBe(true);
-        expect(needsReseed({id: "b"}, deck)).toBe(true);
+    /** 按 DeckScope 的 effect 驱动 syncScope，一直同步到没有新动作为止。 */
+    function open(deck) {
+        let state = null;
+        let editing = null;
+        let kinds = [];
+
+        function settle() {
+            kinds = [];
+            for (let i = 0; i < 10; i++) {
+                const next = syncScope(state, {
+                    deckId: deck.id,
+                    overrides: structuredClone(deck.overrides ?? {}),
+                    editing: editing && structuredClone(editing),
+                    global,
+                });
+                state = next.state;
+                kinds.push(next.kind);
+                if (next.kind === "noop") return;
+                if (next.kind === "seed") editing = next.editing;
+                else if (next.kind === "moved") Object.assign(editing, next.changes);
+                else deck.overrides = next.overrides;
+            }
+            throw new Error("同步没有收敛");
+        }
+
+        settle();
+        return {
+            get editing() {
+                return editing;
+            },
+            get overrides() {
+                return deck.overrides;
+            },
+            get effective() {
+                return resolveScope(deck.overrides, global);
+            },
+            get kinds() {
+                return kinds;
+            },
+            /** 控件改了一项。 */
+            set(key, value) {
+                editing[key] = value;
+                settle();
+            },
+            /** 别处改了覆盖项（改回全局、撤销、核心重读）。 */
+            outside(overrides) {
+                deck.overrides = structuredClone(overrides);
+                settle();
+            },
+            /** 整份重读配置：同一个工作区换成了新对象。 */
+            reload(next = structuredClone(deck)) {
+                deck = next;
+                settle();
+            },
+            /** 面包屑换成编辑另一个工作区。 */
+            switchTo(next) {
+                deck = next;
+                settle();
+            },
+        };
+    }
+
+    it("摊开时控件取生效值", () => {
+        const page = open({id: "a", overrides: {freeze_after_hide: true}});
+        expect(page.editing).toEqual({...global, freeze_after_hide: true});
     });
 
-    it("整份重读配置后，同一个工作区也是新对象，要重新摊开", () => {
-        expect(needsReseed(deck, structuredClone(deck))).toBe(true);
+    it("别处改回全局或撤销：控件跟过去，不反过来记成覆盖", () => {
+        const page = open({id: "a", overrides: {freeze_after_hide: true}});
+        page.outside({});
+        expect(page.editing.freeze_after_hide).toBe(false);
+        expect(page.overrides).toEqual({});
+        page.outside({freeze_after_hide: true});
+        expect(page.editing.freeze_after_hide).toBe(true);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
     });
 
-    it("还是同一个对象时不动；没有工作区时不摊", () => {
-        expect(needsReseed(deck, deck)).toBe(false);
-        expect(needsReseed(deck, null)).toBe(false);
+    it("外部撤销后点错又点回：控件值与实际生效值始终一致", () => {
+        // 进入时这一项跟随全局，随后在提示条上撤销，覆盖项写回为开。
+        const page = open({id: "a", overrides: {}});
+        page.outside({freeze_after_hide: true});
+        expect(page.editing.freeze_after_hide).toBe(true);
+
+        // 关掉：回到进入时的值，覆盖项一并撤掉。
+        page.set("freeze_after_hide", false);
+        expect(page.overrides).toEqual({});
+        expect(page.editing.freeze_after_hide).toBe(page.effective.freeze_after_hide);
+
+        // 再打开：重新记为覆盖，控件与实际值仍然一致。
+        page.set("freeze_after_hide", true);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
+        expect(page.editing.freeze_after_hide).toBe(page.effective.freeze_after_hide);
+    });
+
+    it("同一次进入里点错又点回不留覆盖，改成别的值才留", () => {
+        const page = open({id: "a", overrides: {}});
+        page.set("mute_after_hide", false);
+        expect(page.overrides).toEqual({mute_after_hide: false});
+        page.set("mute_after_hide", true);
+        expect(page.overrides).toEqual({});
+        page.set("freeze_after_hide", true);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
+    });
+
+    it("进入时已单独设置的项，改回进入时的值仍是单独设置", () => {
+        const page = open({id: "a", overrides: {freeze_after_hide: true}});
+        page.set("freeze_after_hide", false);
+        page.set("freeze_after_hide", true);
+        expect(page.overrides).toEqual({freeze_after_hide: true});
+    });
+
+    it("整份重读配置后不重新摊开，进入基线也不被重置", () => {
+        const deck = {id: "a", overrides: {}};
+        const page = open(deck);
+        page.set("freeze_after_hide", true);
+        page.reload();
+        expect(page.kinds).toEqual(["noop"]);
+        // 进入时没有这条覆盖，改回原值仍应撤掉它。
+        page.set("freeze_after_hide", false);
+        expect(page.overrides).toEqual({});
+    });
+
+    it("重读时核心改过覆盖项：控件跟过去", () => {
+        const page = open({id: "a", overrides: {}});
+        page.reload({id: "a", overrides: {freeze_after_hide: true}});
+        expect(page.editing.freeze_after_hide).toBe(true);
+    });
+
+    it("换了工作区重新摊开", () => {
+        const page = open({id: "a", overrides: {}});
+        page.switchTo({id: "b", overrides: {mute_after_hide: false}});
+        expect(page.kinds[0]).toBe("seed");
+        expect(page.editing.mute_after_hide).toBe(false);
+    });
+
+    it("嵌套对象与基线各存一份，改回原值同样认得出来", () => {
+        const page = open({id: "a", overrides: {}});
+        const mouse = structuredClone(page.editing.mouse);
+        mouse.middle.clicks = 3;
+        page.set("mouse", mouse);
+        expect(page.overrides.mouse.middle.clicks).toBe(3);
+        page.set("mouse", structuredClone(global.mouse));
+        expect(page.overrides).toEqual({});
     });
 });

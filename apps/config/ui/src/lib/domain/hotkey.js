@@ -7,21 +7,42 @@ const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 /** 热键字符串里的修饰键片段。 */
 export const MODIFIER_NAMES = new Set(["Ctrl", "Alt", "Shift", "Win"]);
 
-const MODIFIER_TOKENS = new Set([...MODIFIER_NAMES].map((m) => m.toUpperCase()));
-
 /** 一条热键最多带几个主键；与核心的 hotkey::MAX_KEYS 对齐。 */
 export const MAX_KEYS = 4;
 
-/** 「热键」页的 8 条热键：配置字段前缀与显示名的文案键，顺序同页面。 */
+/**
+ * 「热键」页的 8 条热键：配置字段前缀、标题与说明的文案键、所属分组，顺序同页面。
+ * 页面按它渲染，查重也按它收集，新增热键只改这一处。
+ */
 export const GLOBAL_HOTKEYS = [
-  { field: "hide", labelKey: "hotkeys.hideShow" },
-  { field: "hide_only", labelKey: "hotkeys.hideOnly" },
-  { field: "show_only", labelKey: "hotkeys.showOnly" },
-  { field: "hide_foreground", labelKey: "hotkeys.hideForeground" },
-  { field: "deck_cycle", labelKey: "hotkeys.deckCycle" },
-  { field: "capture_windows", labelKey: "hotkeys.captureWindows" },
-  { field: "capture_deck", labelKey: "hotkeys.captureDeck" },
-  { field: "close", labelKey: "hotkeys.closeApp" },
+  { field: "hide", labelKey: "hotkeys.hideShow", groupKey: "globalHotkeys.hideCard" },
+  { field: "hide_only", labelKey: "hotkeys.hideOnly", groupKey: "globalHotkeys.hideCard" },
+  { field: "show_only", labelKey: "hotkeys.showOnly", groupKey: "globalHotkeys.hideCard" },
+  {
+    field: "hide_foreground",
+    labelKey: "hotkeys.hideForeground",
+    descKey: "hotkeys.hideForegroundDesc",
+    groupKey: "globalHotkeys.hideCard",
+  },
+  {
+    field: "deck_cycle",
+    labelKey: "hotkeys.deckCycle",
+    descKey: "hotkeys.deckCycleDesc",
+    groupKey: "globalHotkeys.deckCard",
+  },
+  {
+    field: "capture_windows",
+    labelKey: "hotkeys.captureWindows",
+    descKey: "hotkeys.captureWindowsDesc",
+    groupKey: "globalHotkeys.deckCard",
+  },
+  {
+    field: "capture_deck",
+    labelKey: "hotkeys.captureDeck",
+    descKey: "hotkeys.captureDeckDesc",
+    groupKey: "globalHotkeys.deckCard",
+  },
+  { field: "close", labelKey: "hotkeys.closeApp", groupKey: "globalHotkeys.appCard" },
 ];
 
 const KEY_MAP = {
@@ -154,15 +175,49 @@ export function collectHotkeys(config, t) {
   ];
 }
 
-/** 组合的比较键：统一大写，修饰键与主键各自排序。 */
+/** 修饰键的别名，与核心 `modifier_bit` 认的一套一致。 */
+const MODIFIER_ALIASES = {
+  CTRL: "CTRL",
+  CONTROL: "CTRL",
+  ALT: "ALT",
+  SHIFT: "SHIFT",
+  WIN: "WIN",
+  WINDOWS: "WIN",
+  CMD: "WIN",
+  SUPER: "WIN",
+  META: "WIN",
+};
+
+/** 主键的别名，与核心 `key_to_vk` 认的一套一致。 */
+const KEY_ALIASES = {
+  ESCAPE: "ESC",
+  RETURN: "ENTER",
+  BACK: "BACKSPACE",
+  DEL: "DELETE",
+  INS: "INSERT",
+  PRIOR: "PAGEUP",
+  NEXT: "PAGEDOWN",
+  PRTSC: "PRINTSCREEN",
+  SNAPSHOT: "PRINTSCREEN",
+};
+
+/** 组合的比较键：别名归一后统一大写，修饰键与主键各自排序。 */
 function comboKey(combo) {
-  const parts = (combo || "")
-    .split("+")
-    .map((p) => p.trim().toUpperCase())
-    .filter(Boolean);
-  const modifiers = [...new Set(parts.filter((p) => MODIFIER_TOKENS.has(p)))].sort();
-  const keys = [...new Set(parts.filter((p) => !MODIFIER_TOKENS.has(p)))].sort();
-  return [...modifiers, ...keys].join("+");
+  const modifiers = new Set();
+  const keys = new Set();
+  for (const part of (combo || "").split("+")) {
+    const token = part.trim().toUpperCase();
+    if (!token) continue;
+    const modifier = MODIFIER_ALIASES[token];
+    if (modifier) {
+      modifiers.add(modifier);
+      continue;
+    }
+    // 核心解析主键前会去掉空格与下划线，`OEM_1` 与 `Page Up` 因此同名。
+    const key = token.replace(/[\s_]/g, "");
+    keys.add(KEY_ALIASES[key] ?? key);
+  }
+  return [...[...modifiers].sort(), ...[...keys].sort()].join("+");
 }
 
 /** 与 `combo` 重复的那条热键，排除 `owner` 自身；比较时不计大小写与修饰键顺序。没有时返回 null。 */

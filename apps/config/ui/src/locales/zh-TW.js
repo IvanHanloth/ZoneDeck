@@ -20,7 +20,6 @@ export default {
   "nav.expand": "展開導覽",
   "nav.collapse": "摺疊導覽",
 
-    "deck.notActive": "未啟用",
     "deck.activate": "啟用",
     "deck.pickerAria": "要設定的工作區",
     "deckHome.rename": "重新命名",
@@ -31,7 +30,6 @@ export default {
     "deckHome.captureBody": "將以目前 {n} 個視窗取代「{name}」的全部綁定（移除 {w} 條視窗規則、{p} 條處理程序規則）。",
     "deckHome.replace": "取代",
     "deckHome.overrides": "單獨設定的項目",
-    "deckHome.overridesDesc": "這些項目不再跟隨全域設定。",
     "deckHome.noOverrides": "全部跟隨全域設定",
     "deckHome.revertAll": "全部改回全域",
     "deckHome.revertAllBody": "「{name}」的單獨設定將全部改回全域。",
@@ -64,8 +62,6 @@ export default {
   "home.switched": "已切換到「{name}」",
   "home.deckHotkey": "直達快速鍵",
   "home.hotkeyUnset": "未設定直達快速鍵",
-  "home.windowCount": "{n} 個視窗",
-  "home.processCount": "{n} 個處理程序",
   "home.empty": "還沒有綁定視窗",
   "home.goBind": "選擇要一鍵隱藏的視窗",
     "home.overriddenCount": "{n} 項單獨設定",
@@ -79,6 +75,7 @@ export default {
     "override.custom": "單獨設定",
     "override.revertTitle": "改回全域",
     "override.globalValue": "全域：{value}",
+    "override.revertTo": "改回全域：{value}",
     "override.reverted": "已改回全域",
     "override.undo": "復原",
     "override.inside": "含 {n} 項單獨設定",
@@ -479,6 +476,7 @@ export default {
   "options.languageDesc":
     "設定介面與核心的通知區域選單、通知所使用的語言；選擇「跟隨系統」時使用系統顯示語言。",
   "options.languageAuto": "跟隨系統",
+
   "options.appearanceCard": "外觀",
   "options.appearance": "佈景主題",
 

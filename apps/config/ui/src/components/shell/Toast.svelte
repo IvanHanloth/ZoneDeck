@@ -8,16 +8,22 @@
   let actionBtn = $state(null);
   /** 焦点移进提示条之前所在的元素，提示收起时还给它。 */
   let returnTo = null;
+  /** 已经记过焦点的那条提示，每条提示只记一次。 */
+  let noted = null;
 
-  // 要焦点的提示把焦点移到动作按钮上；提示收起或被顶掉时，焦点若还在里面就交还回去。
+  // 带动作的提示一律记下打开前的焦点，鼠标点「撤销」后也还得回去；要焦点的再把焦点移到动作按钮上。
+  // 提示收起或被顶掉时，焦点若还在里面就交还回去。
   $effect.pre(() => {
-    if (toastState.visible && toastState.action && toastState.focus) {
-      returnTo = document.activeElement;
-      tick().then(() => actionBtn?.focus());
-    } else if (el?.contains(document.activeElement)) {
-      if (returnTo?.isConnected) returnTo.focus();
-      returnTo = null;
+    if (toastState.visible && toastState.action) {
+      if (noted === toastState.action) return;
+      noted = toastState.action;
+      if (!el?.contains(document.activeElement)) returnTo = document.activeElement;
+      if (toastState.focus) tick().then(() => actionBtn?.focus());
+      return;
     }
+    noted = null;
+    if (el?.contains(document.activeElement) && returnTo?.isConnected) returnTo.focus();
+    returnTo = null;
   });
 
   function onActionKey(e) {
@@ -98,12 +104,13 @@
   .msg {
     min-width: 0;
   }
+  /* 底色带 accent 染色，文字取更深一档才够 4.5:1 */
   .action {
     flex: none;
     min-height: 28px;
     padding: 3px 10px;
     border-radius: var(--r-control);
-    color: var(--accent);
+    color: var(--accent-hover);
     font-weight: 600;
     white-space: nowrap;
     transition: background var(--dur-fast) var(--ease-standard);

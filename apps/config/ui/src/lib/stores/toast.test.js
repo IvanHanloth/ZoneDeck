@@ -11,10 +11,12 @@ afterEach(() => {
 });
 
 describe("toast", () => {
-  it("旧签名：第二个参数为 true 时按报错样式显示，稍后自动收起", () => {
+  it("旧签名：第二个参数为 true 时按报错样式显示，留够 6 秒再收起", () => {
     toast("保存失败", true);
     expect(toastState).toMatchObject({ message: "保存失败", error: true, visible: true, action: null });
     vi.advanceTimersByTime(2600);
+    expect(toastState.visible).toBe(true);
+    vi.advanceTimersByTime(3400);
     expect(toastState.visible).toBe(false);
   });
 

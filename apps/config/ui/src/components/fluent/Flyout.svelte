@@ -66,7 +66,7 @@
     close();
   }
 
-  // 展开期间登记为一层：Esc 只由最上层处理，与各监听器的注册先后无关。
+  // 展开期间登记为一层，Esc 只由最上层处理。
   let layer = null;
   $effect(() => {
     if (!open) return;
@@ -84,11 +84,19 @@
     if (open) place();
   });
 
-  // 任何祖先容器滚动都会让 fixed 定位失准，直接收起。
+  // 祖先容器滚动会让 fixed 定位失准，直接收起；弹层自己的滚动不算。
   $effect(() => {
     if (!open) return;
-    document.addEventListener("scroll", close, true);
-    return () => document.removeEventListener("scroll", close, true);
+    const onScroll = (e) => {
+      if (!el?.contains(e.target)) close();
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  });
+
+  // 收起时焦点若还在层内，交还给触发它的元素。
+  $effect.pre(() => {
+    if (!open && el?.contains(document.activeElement)) anchor?.focus();
   });
 </script>
 
