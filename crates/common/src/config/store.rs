@@ -4,6 +4,7 @@
 //! 解析失败的文件挪到 `.bad` 留档而不是就地覆盖。
 
 use std::cmp::Ordering;
+use std::fmt;
 use std::path::Path;
 
 use serde::Serialize;
@@ -14,6 +15,7 @@ use super::Config;
 use super::hotkey::Hotkey;
 use super::setting::Setting;
 use crate::APP_CONFIG_VERSION;
+use crate::i18n::{Lang, Msg, tf_in};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -43,15 +45,137 @@ pub enum LoadNote {
     /// 配置来自更高的 schema 版本，已复制留底；配置本身照常生效。
     NewerSchema(String),
     /// 部分字段移出工作区级后，个别工作区原来的取值与现在的全局值不同，逐项列出。
-    ScopeMigrated(String),
+    ScopeMigrated(ScopeMigration),
 }
 
 impl LoadNote {
     /// 供日志与界面展示的说明文本。
-    pub fn message(&self) -> &str {
+    pub fn message(&self) -> String {
         match self {
-            LoadNote::Corrupt(s) | LoadNote::NewerSchema(s) | LoadNote::ScopeMigrated(s) => s,
+            LoadNote::Corrupt(s) | LoadNote::NewerSchema(s) => s.clone(),
+            LoadNote::ScopeMigrated(migration) => migration.to_string(),
         }
+    }
+}
+
+/// 作用域迁移的明细：按波次记下被统一的项，正文在展示时按语言生成。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScopeMigration {
+    /// 隐藏类热键与「隐藏时」选项里被统一的项。
+    fields: Vec<FieldChange>,
+    /// 手势被统一的工作区及其项。
+    gestures: Vec<DeckGestures>,
+    /// 改为关掉通道的工作区及其通道。
+    closed: Vec<DeckGestures>,
+}
+
+/// 某个工作区里一个字段迁移前后的取值。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FieldChange {
+    deck: String,
+    field: String,
+    old: Value,
+    new: Value,
+}
+
+/// 某个工作区在说明里被点名的手势。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeckGestures {
+    deck: String,
+    items: Vec<Gesture>,
+}
+
+/// 迁移说明里点名的手势。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gesture {
+    Mouse,
+    Corners,
+    FastOnly,
+    CornerRestore,
+}
+
+impl Gesture {
+    const fn msg(self) -> Msg {
+        match self {
+            Gesture::Mouse => Msg::GestureNameMouse,
+            Gesture::Corners => Msg::GestureNameCorners,
+            Gesture::FastOnly => Msg::GestureNameFastOnly,
+            Gesture::CornerRestore => Msg::GestureNameCornerRestore,
+        }
+    }
+}
+
+/// 迁移说明的标点：并列项之间、同一工作区内的手势之间、整段之间。
+const fn separators(lang: Lang) -> (&'static str, &'static str, &'static str) {
+    match lang {
+        Lang::En => ("; ", ", ", ". "),
+        _ => ("；", "、", "。"),
+    }
+}
+
+impl ScopeMigration {
+    /// 是否发生了「隐藏类热键与「隐藏时」选项改为全局」这一波。
+    pub fn has_moved_fields(&self) -> bool {
+        !self.fields.is_empty()
+    }
+
+    /// 是否发生了「鼠标与四角的手势改为全局」这一波。
+    pub fn has_moved_gestures(&self) -> bool {
+        !self.gestures.is_empty() || !self.closed.is_empty()
+    }
+
+    /// 指定语言下的逐项明细。
+    pub fn text(&self, lang: Lang) -> String {
+        let (item_sep, name_sep, part_sep) = separators(lang);
+        let deck_items = |entry: &DeckGestures| {
+            let names: Vec<&str> = entry.items.iter().map(|g| g.msg().text(lang)).collect();
+            tf_in(
+                lang,
+                Msg::MigrationDeckItems,
+                &[("deck", &entry.deck), ("items", &names.join(name_sep))],
+            )
+        };
+        let mut parts = Vec::new();
+        if !self.fields.is_empty() {
+            let items: Vec<String> = self
+                .fields
+                .iter()
+                .map(|c| {
+                    tf_in(
+                        lang,
+                        Msg::MigrationDeckField,
+                        &[
+                            ("deck", &c.deck),
+                            ("field", &c.field),
+                            ("old", &show(&c.old, lang)),
+                            ("new", &show(&c.new, lang)),
+                        ],
+                    )
+                })
+                .collect();
+            parts.push(tf_in(
+                lang,
+                Msg::MigrationMovedFields,
+                &[("items", &items.join(item_sep))],
+            ));
+        }
+        for (msg, entries) in [
+            (Msg::MigrationGestures, &self.gestures),
+            (Msg::MigrationChannelsClosed, &self.closed),
+        ] {
+            if !entries.is_empty() {
+                let items: Vec<String> = entries.iter().map(deck_items).collect();
+                parts.push(tf_in(lang, msg, &[("items", &items.join(item_sep))]));
+            }
+        }
+        parts.join(part_sep)
+    }
+}
+
+impl fmt::Display for ScopeMigration {
+    /// 按当前语言写出明细。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text(crate::i18n::lang()))
     }
 }
 
@@ -122,39 +246,22 @@ impl ScopeMigrationScan {
     }
 
     /// 各工作区迁移前的生效值（自身覆盖 → 全局配置 → 默认值）与现在的全局值比较，
-    /// 逐波列出被统一掉的项；都相同时为 `None`。每一波只对早于它那个版本的配置生成。
+    /// 逐波记下被统一掉的项；都相同时为 `None`。每一波只对早于它那个版本的配置生成。
     pub(super) fn note(&self, config: &Config) -> Option<LoadNote> {
-        let mut parts = Vec::new();
+        let mut migration = ScopeMigration::default();
         if older_than(&config.version, SCOPE_MIGRATION_VERSION) {
-            let changes = self.moved_changes(config);
-            if !changes.is_empty() {
-                parts.push(format!(
-                    "隐藏类热键与「隐藏时」选项改为全局设置，以下工作区原来的值已统一：{}",
-                    changes.join("；")
-                ));
-            }
+            migration.fields = self.moved_changes(config);
         }
         if older_than(&config.version, GESTURE_MIGRATION_VERSION) {
-            let changes = self.gesture_changes(config);
-            if !changes.is_empty() {
-                parts.push(format!(
-                    "鼠标与四角的手势改为全局设置，以下工作区原来的设置已统一：{}",
-                    changes.join("；")
-                ));
-            }
-            let closed = self.closed_channels();
-            if !closed.is_empty() {
-                parts.push(format!(
-                    "以下工作区原来没开这类手势，已改为关掉对应的通道开关，行为不变：{}",
-                    closed.join("；")
-                ));
-            }
+            migration.gestures = self.gesture_changes(config);
+            migration.closed = self.closed_channels();
         }
-        (!parts.is_empty()).then(|| LoadNote::ScopeMigrated(parts.join("。")))
+        (migration.has_moved_fields() || migration.has_moved_gestures())
+            .then_some(LoadNote::ScopeMigrated(migration))
     }
 
     /// 隐藏类热键与「隐藏时」选项：逐项列出与新全局值不同的。
-    fn moved_changes(&self, config: &Config) -> Vec<String> {
+    fn moved_changes(&self, config: &Config) -> Vec<FieldChange> {
         let current = moved_values(&config.hotkey, &config.setting);
         let mut changes = Vec::new();
         for (label, overrides) in &self.decks {
@@ -166,7 +273,12 @@ impl ScopeMigrationScan {
                 moved_values(&old_hotkey, &old_setting).iter().zip(&current)
             {
                 if old != new {
-                    changes.push(format!("「{label}」{key}：{} → {}", show(old), show(new)));
+                    changes.push(FieldChange {
+                        deck: label.clone(),
+                        field: key.clone(),
+                        old: old.clone(),
+                        new: new.clone(),
+                    });
                 }
             }
         }
@@ -174,46 +286,52 @@ impl ScopeMigrationScan {
     }
 
     /// 迁移为关闭通道的工作区，逐个列出关掉的是哪个通道。
-    fn closed_channels(&self) -> Vec<String> {
+    fn closed_channels(&self) -> Vec<DeckGestures> {
         let mut items = Vec::new();
         for (label, overrides) in &self.decks {
             let mut channels = Vec::new();
             if mouse_channel_off(overrides) {
-                channels.push("鼠标按键隐藏");
+                channels.push(Gesture::Mouse);
             }
             if corners_channel_off(overrides, &self.global) {
-                channels.push("移动到屏幕四角隐藏");
+                channels.push(Gesture::Corners);
             }
             if !channels.is_empty() {
-                items.push(format!("「{label}」{}", channels.join("、")));
+                items.push(DeckGestures {
+                    deck: label.clone(),
+                    items: channels,
+                });
             }
         }
         items
     }
 
     /// 手势定义：逐个工作区列出被统一掉的那几项；已迁移为关闭通道的不算。
-    fn gesture_changes(&self, config: &Config) -> Vec<String> {
+    fn gesture_changes(&self, config: &Config) -> Vec<DeckGestures> {
         let new = &config.setting;
         let mut changes = Vec::new();
         for (label, overrides) in &self.decks {
             let old: Setting = resolve_layers(&MOVED_GESTURE_KEYS, &[overrides, &self.global]);
             let mut items = Vec::new();
             if !mouse_channel_off(overrides) && old.mouse != new.mouse {
-                items.push("鼠标按键隐藏");
+                items.push(Gesture::Mouse);
             }
             if !corners_channel_off(overrides, &self.global) {
                 if corners_of(&old) != corners_of(new) {
-                    items.push("移动到屏幕四角隐藏");
+                    items.push(Gesture::Corners);
                 }
                 if old.corner_fast_only != new.corner_fast_only {
-                    items.push("仅快速移动触发");
+                    items.push(Gesture::FastOnly);
                 }
                 if old.allow_move_restore != new.allow_move_restore {
-                    items.push("角落恢复");
+                    items.push(Gesture::CornerRestore);
                 }
             }
             if !items.is_empty() {
-                changes.push(format!("「{label}」{}", items.join("、")));
+                changes.push(DeckGestures {
+                    deck: label.clone(),
+                    items,
+                });
             }
         }
         changes
@@ -276,7 +394,9 @@ fn seed_top_gestures(raw: &mut Value, global: &Map<String, Value>) {
         return;
     };
     for key in MOVED_GESTURE_KEYS {
-        let in_scope = overrides.contains_key(key) || global.contains_key(key);
+        let in_scope = [&overrides, global]
+            .iter()
+            .any(|layer| layer.get(key).is_some_and(|v| fits::<Setting>(key, v)));
         if !in_scope && setting.contains_key(key) {
             continue;
         }
@@ -286,8 +406,8 @@ fn seed_top_gestures(raw: &mut Value, global: &Map<String, Value>) {
     }
 }
 
-/// 启用工作区 `overrides` 里的移出字段；`active_deck` 指不到时取 `order` 最小的那个，
-/// 与工作区归一的回落一致。没有工作区时为 `None`。
+/// 启用工作区 `overrides` 里的移出字段；`active_deck` 指不到时取 `order` 最小的那个
+/// （并列取文件里靠前的），与 [`Config::normalize`] 的回落一致。没有工作区时为 `None`。
 fn active_deck_overrides(raw: &Value) -> Option<Map<String, Value>> {
     let decks: Vec<&Value> = raw
         .get("decks")
@@ -295,10 +415,16 @@ fn active_deck_overrides(raw: &Value) -> Option<Map<String, Value>> {
         .iter()
         .filter(|deck| deck.is_object())
         .collect();
-    let active = raw.get("active_deck").and_then(Value::as_str);
-    let deck = decks
-        .iter()
-        .find(|deck| deck.get("id").and_then(Value::as_str) == active)
+    let active = raw
+        .get("active_deck")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty());
+    let deck = active
+        .and_then(|active| {
+            decks
+                .iter()
+                .find(|deck| deck.get("id").and_then(Value::as_str) == Some(active))
+        })
         .or_else(|| {
             decks
                 .iter()
@@ -347,8 +473,8 @@ fn moved_entries(section: Option<&Value>) -> Map<String, Value> {
         .collect()
 }
 
-/// 逐键取第一层里类型相符的值，都没有时回落 `T` 的默认值（即工作区级字段的默认值，
-/// 与缺整节时的回落一致）。
+/// 逐键取第一层里类型相符的值；层里都没有这个键时回落 `T` 的默认值（即工作区级字段的
+/// 默认值，与缺整节时的回落一致），键在而值读不进来时按该字段的 serde 缺省处理。
 fn resolve_layers<T: DeserializeOwned + Serialize + Default>(
     keys: &[&str],
     layers: &[&Map<String, Value>],
@@ -363,8 +489,14 @@ fn resolve_layers<T: DeserializeOwned + Serialize + Default>(
             .iter()
             .filter_map(|layer| layer.get(*key))
             .find(|value| fits::<T>(key, value));
-        if let Some(value) = found {
-            picked.insert(key.to_string(), value.clone());
+        match found {
+            Some(value) => {
+                picked.insert(key.to_string(), value.clone());
+            }
+            None if layers.iter().any(|layer| layer.contains_key(*key)) => {
+                picked.remove(*key);
+            }
+            None => {}
         }
     }
     serde_json::from_value(Value::Object(picked)).unwrap_or_default()
@@ -402,11 +534,12 @@ fn moved_values(hotkey: &Hotkey, setting: &Setting) -> Vec<(String, Value)> {
 }
 
 /// 迁移说明里的取值写法。
-fn show(value: &Value) -> String {
+fn show(value: &Value, lang: Lang) -> String {
+    let text = |msg: Msg| msg.text(lang).to_string();
     match value {
-        Value::Bool(true) => "开".to_string(),
-        Value::Bool(false) => "关".to_string(),
-        Value::String(s) if s.is_empty() => "未设置".to_string(),
+        Value::Bool(true) => text(Msg::MigrationValueOn),
+        Value::Bool(false) => text(Msg::MigrationValueOff),
+        Value::String(s) if s.is_empty() => text(Msg::MigrationValueUnset),
         Value::String(s) => s.clone(),
         other => other.to_string(),
     }

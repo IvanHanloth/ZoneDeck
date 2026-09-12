@@ -48,8 +48,10 @@ const GLOBAL_HOTKEY: &str = "Ctrl+Alt+Shift+F24";
 const MIGRATION_LOG: &str = "[WARN] 启动配置:";
 
 /// v3.3.0.0 的写法：A 启用并覆盖隐藏热键，B 覆盖成另一个并把鼠标按键全关，C 跟随全局。
+/// 界面语言设为英文，迁移明细须跟着走。
 fn legacy_config() -> Value {
     let mut config = quiet_config();
+    config.setting.language = "en".to_string();
     config.decks = ["A", "B", "C"]
         .into_iter()
         .map(|name| Deck {
@@ -95,19 +97,19 @@ fn start_and_quit(config_path: &Path, pipe: &str) {
     agent.join().unwrap();
 }
 
-/// 日志目录里迁移说明出现的次数。
-fn migration_logs(dir: &Path) -> usize {
+/// 日志目录里所有日志的内容。
+fn logs(dir: &Path) -> String {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
-        .map(|entry| {
-            std::fs::read_to_string(entry.path())
-                .unwrap_or_default()
-                .matches(MIGRATION_LOG)
-                .count()
-        })
-        .sum()
+        .map(|entry| std::fs::read_to_string(entry.path()).unwrap_or_default())
+        .collect()
+}
+
+/// 日志目录里迁移说明出现的次数。
+fn migration_logs(dir: &Path) -> usize {
+    logs(dir).matches(MIGRATION_LOG).count()
 }
 
 #[test]
@@ -151,6 +153,12 @@ fn a_migrated_config_is_saved_and_the_note_is_logged_once() {
         "其他工作区不受影响"
     );
     assert_eq!(migration_logs(&log_dir), 1, "首次启动记一条迁移说明");
+    let text = logs(&log_dir);
+    assert!(
+        text.contains("These workspace values were unified")
+            && text.contains("“B”: Hide with mouse buttons"),
+        "迁移明细须按配置里的语言写: {text}"
+    );
     assert!(
         StartupConfig::load(&config_path).note.is_none(),
         "写回之后再读不再有迁移说明"

@@ -209,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 66] = [
+    const ALL_MSGS: [Msg; 80] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -265,6 +265,20 @@ mod tests {
         Msg::CaptureNoneBody,
         Msg::ScopeMigratedTitle,
         Msg::ScopeMigratedBody,
+        Msg::GestureMigratedBody,
+        Msg::ScopeAndGestureMigratedBody,
+        Msg::MigrationMovedFields,
+        Msg::MigrationGestures,
+        Msg::MigrationChannelsClosed,
+        Msg::MigrationDeckField,
+        Msg::MigrationDeckItems,
+        Msg::MigrationValueOn,
+        Msg::MigrationValueOff,
+        Msg::MigrationValueUnset,
+        Msg::GestureNameMouse,
+        Msg::GestureNameCorners,
+        Msg::GestureNameFastOnly,
+        Msg::GestureNameCornerRestore,
         Msg::ErrReloadConfig,
         Msg::ErrCoreExited,
         Msg::ErrNotifyCore,

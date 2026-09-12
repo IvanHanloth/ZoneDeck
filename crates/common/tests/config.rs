@@ -4,6 +4,7 @@
 
 use zonedeck_common::APP_CONFIG_VERSION;
 use zonedeck_common::config::*;
+use zonedeck_common::i18n::Lang;
 use zonedeck_common::model::{ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 
 fn sample_json() -> &'static str {
@@ -1123,9 +1124,14 @@ fn load_reporting_json(json: &str) -> (Config, Option<LoadNote>) {
     Config::load_reporting(&path).unwrap()
 }
 
+/// 迁移说明的简体中文明细。
 fn migration_message(note: Option<LoadNote>) -> String {
+    migration(note).text(Lang::ZhCn)
+}
+
+fn migration(note: Option<LoadNote>) -> ScopeMigration {
     match note {
-        Some(LoadNote::ScopeMigrated(msg)) => msg,
+        Some(LoadNote::ScopeMigrated(migration)) => migration,
         other => panic!("应报告 ScopeMigrated，实际 {other:?}"),
     }
 }
@@ -1321,6 +1327,120 @@ fn a_gesture_migration_note_separates_closed_channels_from_unified_decks() {
     );
     assert!(closed.contains("「B」鼠标按键隐藏"), "{msg}");
     assert!(closed.contains("「C」移动到屏幕四角隐藏"), "{msg}");
+}
+
+/// 迁移明细三语齐全：被统一的工作区与手势名在三种语言下都说得出来。
+#[test]
+fn the_migration_detail_is_written_in_every_language() {
+    let migration = migration(load_reporting_json(pre_gesture_json()).1);
+    for (lang, unified, closed) in [
+        (Lang::ZhCn, "「D」鼠标按键隐藏", "「C」移动到屏幕四角隐藏"),
+        (
+            Lang::En,
+            "“D”: Hide with mouse buttons",
+            "“C”: Hide by moving to a screen corner",
+        ),
+        (Lang::ZhTw, "「D」滑鼠按鍵隱藏", "「C」移動到螢幕四角隱藏"),
+    ] {
+        let text = migration.text(lang);
+        assert!(text.contains(unified), "{lang:?}: {text}");
+        assert!(text.contains(closed), "{lang:?}: {text}");
+    }
+}
+
+/// 读不懂的手势值：顶层原本明确写着的手势不被改写，读不懂的整组覆盖按全关处理。
+#[test]
+fn an_unreadable_gesture_value_keeps_the_top_level_gestures() {
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.1.0",
+            "setting": {"mouse": {"middle": {"enabled": false}}},
+            "decks": [
+                {"id": "a", "name": "A", "overrides": {"mouse": {"middle": "yes"}}},
+                {"id": "b", "name": "B"}
+            ],
+            "active_deck": "a",
+            "global_scope": {}
+        }"#,
+    );
+    assert!(!c.setting.mouse.any_enabled(), "顶层手势保持全关");
+    assert!(
+        !c.effective_scope("a").mouse_enabled,
+        "读不懂的整组覆盖按全关处理，改为关掉通道"
+    );
+    assert!(c.effective_scope("b").mouse_enabled);
+    assert!(
+        migration_message(note).contains("「A」鼠标按键隐藏"),
+        "通道被关掉的工作区须写进说明"
+    );
+
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.1.0",
+            "setting": {"mouse": {"side1": {"enabled": true, "clicks": 1}}},
+            "decks": [{"id": "a", "name": "A"}],
+            "active_deck": "a",
+            "global_scope": {"mouse": "nonsense"}
+        }"#,
+    );
+    assert!(
+        c.setting.mouse.side1.enabled && !c.setting.mouse.middle.enabled,
+        "全局值读不懂时顶层保持原样"
+    );
+    assert!(
+        migration_message(note).contains("「A」鼠标按键隐藏"),
+        "读不懂的手势值不再被静默丢弃"
+    );
+}
+
+/// `active_deck` 指不到时，顶层取值与归一选出的启用工作区必须是同一个。
+#[test]
+fn an_unresolvable_active_deck_falls_back_to_the_same_deck_everywhere() {
+    let json = |ids: bool, active: &str| {
+        let id = |id: &str| {
+            if ids {
+                format!(r#""id": "{id}","#)
+            } else {
+                String::new()
+            }
+        };
+        format!(
+            r#"{{
+                "version": "v3.3.1.0",
+                "setting": {{"mouse": {{"middle": {{"enabled": true, "clicks": 1}}}}}},
+                "decks": [
+                    {{{} "name": "First", "order": 5}},
+                    {{{} "name": "Second", "order": 1, "overrides": {{
+                        "mouse": {{"side2": {{"enabled": true, "clicks": 3}}}}
+                    }}}}
+                ],
+                {}
+                "global_scope": {{"mouse": {{"middle": {{"enabled": true, "clicks": 1}}}}}}
+            }}"#,
+            id("first"),
+            id("second"),
+            active
+        )
+    };
+
+    for (ids, active, expected) in [
+        (true, r#""active_deck": "nope","#, "second"),
+        (true, r#""active_deck": "","#, "second"),
+        (false, "", "deck-1"),
+    ] {
+        let (c, note) = load_reporting_json(&json(ids, active));
+        assert_eq!(c.active_deck, expected, "回落取 order 最小的工作区");
+        assert!(
+            c.setting.mouse.side2.enabled && c.setting.mouse.side2.clicks == 3,
+            "顶层取启用工作区迁移前的生效值"
+        );
+        let msg = migration_message(note);
+        assert!(
+            !msg.contains("「Second」"),
+            "启用工作区自己不该写进说明: {msg}"
+        );
+        assert!(msg.contains("「First」鼠标按键隐藏"), "{msg}");
+    }
 }
 
 /// 只覆盖了一个角、叠加后四角全关：同样关掉通道，并写进说明。

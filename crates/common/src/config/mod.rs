@@ -21,7 +21,7 @@ pub use setting::{
     MAX_AUTO_HIDE_TIME, MIN_AUTO_HIDE_TIME, Notifications, POWER_SCOPE_IMAGE, POWER_SCOPE_SELF,
     POWER_SCOPE_TREE, POWER_SCOPES, Setting, Verhub, normalize_log_level, normalize_power_scope,
 };
-pub use store::{ConfigError, LoadNote};
+pub use store::{ConfigError, LoadNote, ScopeMigration};
 pub use tray::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE, TRAY_ACTIONS,
     TRAY_STATUS_AUTO_HIDE, TRAY_STATUS_ELEVATED, TRAY_STATUS_FREEZE, TRAY_STATUS_HIDDEN,
@@ -248,15 +248,17 @@ impl Config {
                 };
             }
         }
-        if !self.decks.iter().any(|d| d.id == self.active_deck) {
-            self.active_deck = self.decks[0].id.clone();
-        }
 
         // 按 order 排好并重排成 0,1,2…；文件里的空隙与重复到此为止。
         // 排序稳定，order 相同的保持原有先后。
         self.decks.sort_by_key(|d| d.order);
         for (i, deck) in self.decks.iter_mut().enumerate() {
             deck.order = i as i32;
+        }
+
+        // 排序之后再回落，指不到时取 order 最小的那个。
+        if !self.decks.iter().any(|d| d.id == self.active_deck) {
+            self.active_deck = self.decks[0].id.clone();
         }
 
         self.global_scope.normalize();

@@ -54,7 +54,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 use zonedeck_common::ipc::{Command, Response};
-use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote};
+use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote, ScopeMigration};
 
 use std::collections::HashMap;
 use zonedeck_platform::effects::WinEffects;
@@ -232,7 +232,8 @@ struct AgentState {
     ipc_rx: Receiver<(Command, Sender<Response>)>,
     /// 承载两个低级输入钩子的专职线程；起不来时为 None。
     input_hooks: Option<InputHooks>,
-    /// 上一轮算出来的「要不要装鼠标钩子」；只在它变了时记一次日志。
+    /// 上一轮在监控中算出的「要不要装鼠标钩子」；只在它变了时记一次日志。
+    /// 监控停用时清空，恢复监控算一次变化。
     mouse_hook_wanted: Option<bool>,
     float_window: Option<FloatWindow>,
     /// 是否正在监听热键与鼠标（见 `Command::SetHotkeys`）。
@@ -287,7 +288,7 @@ impl AgentState {
         } else if self.monitoring && self.mouse_hook_wanted != Some(false) {
             logging::debug("鼠标按键与四角均未启用，不安装鼠标钩子");
         }
-        self.mouse_hook_wanted = Some(want_mouse);
+        self.mouse_hook_wanted = self.monitoring.then_some(want_mouse);
         let mouse_armed = self
             .input_hooks
             .as_ref()
@@ -583,24 +584,33 @@ fn log_load_note(path: &Path, note: Option<&LoadNote>, when: &str) {
             "{when}时配置解析失败，已按默认配置生效，原有热键与规则不生效: {} — {reason}",
             path.display()
         ),
-        Some(LoadNote::NewerSchema(reason) | LoadNote::ScopeMigrated(reason)) => {
-            log_warn!("{when}配置: {} — {reason}", path.display())
+        Some(note @ (LoadNote::NewerSchema(_) | LoadNote::ScopeMigrated(_))) => {
+            log_warn!("{when}配置: {} — {}", path.display(), note.message())
         }
     }
 }
 
-/// 发生作用域迁移时写回配置，下次启动不再重复提示；返回是否发生了迁移。
-fn persist_scope_migration(path: &Path, loaded: &StartupConfig) -> bool {
-    if !matches!(loaded.note, Some(LoadNote::ScopeMigrated(_))) {
-        return false;
-    }
+/// 发生作用域迁移时写回配置，下次启动不再重复提示；返回通知该用哪条正文。
+fn persist_scope_migration(path: &Path, loaded: &StartupConfig) -> Option<Msg> {
+    let Some(LoadNote::ScopeMigrated(migration)) = &loaded.note else {
+        return None;
+    };
     if let Err(e) = loaded.config.save(path) {
         log_warn!(
             "写回迁移后的配置失败，下次启动会再次提示: {} — {e}",
             path.display()
         );
     }
-    true
+    Some(migration_body(migration))
+}
+
+/// 按这次实际发生的迁移波次选通知正文。
+fn migration_body(migration: &ScopeMigration) -> Msg {
+    match (migration.has_moved_fields(), migration.has_moved_gestures()) {
+        (true, true) => Msg::ScopeAndGestureMigratedBody,
+        (false, true) => Msg::GestureMigratedBody,
+        _ => Msg::ScopeMigratedBody,
+    }
 }
 
 /// 把启动加载的说明写进日志。须在日志系统就绪之后调用。
@@ -625,12 +635,15 @@ pub fn run(mut options: AgentOptions) {
         .preloaded
         .take()
         .unwrap_or_else(|| StartupConfig::load(&options.config_path));
+    // 先定好语言，迁移说明才按用户的语言记进日志。
+    i18n::set_from_pref(&loaded.config.setting.language);
     log_startup_load(&options.config_path, &loaded);
     let config_missing = loaded.missing;
-    let scope_migrated =
-        options.persist_migration && persist_scope_migration(&options.config_path, &loaded);
+    let migrated_body = options
+        .persist_migration
+        .then(|| persist_scope_migration(&options.config_path, &loaded))
+        .flatten();
     let mut config = loaded.config;
-    i18n::set_from_pref(&config.setting.language);
 
     // 品牌改名迁移：把旧名称的自启注册迁到新名称。冒烟测试不碰系统级注册。
     if options.auto_quit_ms.is_none() {
@@ -857,8 +870,8 @@ pub fn run(mut options: AgentOptions) {
         if state.config.notifications.on_start {
             state.notify(Msg::StartTitle, Msg::StartBody);
         }
-        if scope_migrated {
-            state.notify(Msg::ScopeMigratedTitle, Msg::ScopeMigratedBody);
+        if let Some(body) = migrated_body {
+            state.notify(Msg::ScopeMigratedTitle, body);
         }
     }
 
@@ -940,12 +953,57 @@ mod tests {
         .unwrap();
 
         assert!(
-            persist_scope_migration(&path, &StartupConfig::load(&path)),
+            persist_scope_migration(&path, &StartupConfig::load(&path)).is_some(),
             "首次启动应提示迁移"
         );
         assert!(
-            !persist_scope_migration(&path, &StartupConfig::load(&path)),
+            persist_scope_migration(&path, &StartupConfig::load(&path)).is_none(),
             "写回之后再启动不再提示"
         );
+    }
+
+    /// 通知正文按这次实际发生的波次选，两波不共用同一条。
+    #[test]
+    fn the_migration_notice_names_the_wave_that_happened() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = |name: &str, json: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, json).unwrap();
+            persist_scope_migration(&path, &StartupConfig::load(&path))
+        };
+        let moved = r#"{
+            "version": "v3.3.0.0",
+            "hotkey": {"hide_hotkey": "F12"},
+            "decks": [{"id": "a"}, {"id": "b", "overrides": {"hide_hotkey": "Ctrl+W"}}],
+            "active_deck": "a",
+            "global_scope": {"hide_hotkey": "F12"}
+        }"#;
+        let gestures = r#"{
+            "version": "v3.3.1.0",
+            "decks": [
+                {"id": "a"},
+                {"id": "b", "overrides": {"mouse": {"right": {"enabled": true}}}}
+            ],
+            "active_deck": "a"
+        }"#;
+        let both = r#"{
+            "version": "v3.3.0.0",
+            "hotkey": {"hide_hotkey": "F12"},
+            "decks": [
+                {"id": "a"},
+                {"id": "b", "overrides": {
+                    "hide_hotkey": "Ctrl+W", "mouse": {"right": {"enabled": true}}
+                }}
+            ],
+            "active_deck": "a",
+            "global_scope": {"hide_hotkey": "F12"}
+        }"#;
+        for (name, json, expected) in [
+            ("moved.json", moved, Msg::ScopeMigratedBody),
+            ("gestures.json", gestures, Msg::GestureMigratedBody),
+            ("both.json", both, Msg::ScopeAndGestureMigratedBody),
+        ] {
+            assert_eq!(body(name, json), Some(expected), "{name}");
+        }
     }
 }
