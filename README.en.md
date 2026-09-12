@@ -79,7 +79,7 @@ A workspace is a set of one-key hiding targets: its own window bindings, an opti
 
 Create one from the top right of the Workspaces page: a blank workspace, or a new workspace from open windows. To switch, click **Activate** on a workspace card, or use its direct hotkey, the "Cycle workspaces" hotkey, or the tray menu.
 
-Every item under Mouse & idle, Hiding and Power & Memory has a global value: **Global settings** holds the default for all workspaces, and changing an item inside a workspace makes it **Custom** there — it stops following the global value, and can be reset to global at any time. Keyboard hotkeys, the mouse and corner gestures, the whitelist and General are the same for every workspace.
+Every item under Hiding and Power & Memory, plus the channel switches and idle timeout under Mouse & idle, has a global value: **Global settings** holds the default for all workspaces, and changing an item inside a workspace makes it **Custom** there — it stops following the global value, and can be reset to global at any time. Keyboard hotkeys, the mouse and corner gestures, the whitelist and General are the same for every workspace.
 
 For more, see [Workspaces](https://zonedeck.ivan-hanloth.cn/en/guide/workspaces).
 
