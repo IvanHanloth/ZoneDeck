@@ -101,36 +101,36 @@ The 15 fields marked ✓ can be customized per workspace: their top-level values
 
 | Field | Type | Default | Per workspace | Feature |
 | --- | --- | --- | :---: | --- |
-| `mute_after_hide` | bool | `true` | ✓ | [Mute after hiding](/en/guide/hiding) |
-| `send_before_hide` | bool | `false` | ✓ | [Pause playback as well](/en/guide/hiding): tries to pause playing media as the windows are hidden |
-| `resume_media_after_show` | bool | `false` | ✓ | [Resume playback on restore](/en/guide/hiding): depends on `send_before_hide`; the choice is fixed at hide time |
-| `minimize_before_hide` | bool | `false` | ✓ | [Minimise windows before hiding](/en/guide/hiding) |
-| `hide_current` | bool | `true` | ✓ | [Also hide the active window](/en/guide/hiding); does not apply when switching workspaces |
+| `mute_after_hide` | bool | `true` | ✓ | [Mute after hiding](/en/guide/hiding#mute-after-hiding) |
+| `send_before_hide` | bool | `false` | ✓ | [Pause playback as well](/en/guide/hiding#pause-playback-as-well): tries to pause playing media as the windows are hidden |
+| `resume_media_after_show` | bool | `false` | ✓ | [Resume playback on restore](/en/guide/hiding#resume-playback-on-restore): depends on `send_before_hide`; the choice is fixed at hide time |
+| `minimize_before_hide` | bool | `false` | ✓ | [Minimise windows before hiding](/en/guide/hiding#minimise-windows-before-hiding) |
+| `hide_current` | bool | `true` | ✓ | [Also hide the active window](/en/guide/hiding#also-hide-the-active-window); does not apply when switching workspaces |
 | `hide_icon_after_hide` | bool | `false` | | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) |
 | `hide_config_after_hide` | bool | `true` | | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces |
 | `tray_enabled` | bool | `true` | | [Show the tray icon](/en/guide/notifications#show-the-tray-icon); when false the icon never appears and balloons / badges go with it |
 | `tray_clicks` | object | See below | | [Tray icon click actions](/en/guide/notifications#tray-icon-click-actions) |
 | `tray_badges` | object | See below | | [Tray icon status](/en/guide/notifications#tray-icon-status) |
 | `tray_show_tooltip` | bool | `true` | | [Tray icon tooltip](/en/guide/notifications#tray-icon-tooltip) |
-| `freeze_after_hide` | bool | `false` | ✓ | [Freezing master switch](/en/guide/freeze) |
-| `enhanced_freeze` | bool | `false` | ✓ | [Enhanced freezing](/en/guide/freeze) |
-| `power_scope` | string | `"self"` | ✓ | [Freezing & memory scope](/en/guide/freeze): `self` (target process only) ｜ `tree` (and all its children) ｜ `image` (all instances of the same image name); governs freezing and memory trimming, unknown values normalise to `self` |
-| `efficiency_after_hide` | bool | `false` | ✓ | [Efficiency mode](/en/guide/freeze): drop hidden processes to EcoQoS + low priority; independent of freezing |
-| `efficiency_scope` | string | `"self"` | ✓ | [Efficiency mode scope](/en/guide/freeze), same values as `power_scope`, independent of the freezing scope |
-| `trim_memory_after_freeze` | bool | `false` | ✓ | [Reduce memory usage](/en/guide/freeze) (frozen processes only) |
+| `freeze_after_hide` | bool | `false` | ✓ | [Freezing master switch](/en/guide/freeze#freeze-processes-when-hiding) |
+| `enhanced_freeze` | bool | `false` | ✓ | [Enhanced freezing](/en/guide/freeze#use-enhanced-freezing) |
+| `power_scope` | string | `"self"` | ✓ | [Freezing & memory scope](/en/guide/freeze#scope): `self` (target process only) ｜ `tree` (and all its children) ｜ `image` (all instances of the same image name); governs freezing and memory trimming, unknown values normalise to `self` |
+| `efficiency_after_hide` | bool | `false` | ✓ | [Efficiency mode](/en/guide/freeze#efficiency-mode): drop hidden processes to EcoQoS + low priority; independent of freezing |
+| `efficiency_scope` | string | `"self"` | ✓ | [Efficiency mode scope](/en/guide/freeze#scope), same values as `power_scope`, independent of the freezing scope |
+| `trim_memory_after_freeze` | bool | `false` | ✓ | [Reduce memory usage](/en/guide/freeze#reduce-memory-usage) (frozen processes only) |
 | `show_float_window` | bool | `false` | | Floating window (in development) |
-| `mouse` | object | See below | | The gesture for [hiding with mouse buttons](/en/guide/hotkeys): which buttons, how many clicks, which modifiers |
+| `mouse` | object | See below | | The gesture for [hiding with mouse buttons](/en/guide/hotkeys#hiding-with-mouse-buttons): which buttons, how many clicks, which modifiers |
 | `mouse_enabled` | bool | `true` | ✓ | Whether this workspace uses mouse buttons |
-| `auto_hide_enabled` | bool | `false` | ✓ | [Auto-hide when idle](/en/guide/hotkeys) |
+| `auto_hide_enabled` | bool | `false` | ✓ | [Auto-hide when idle](/en/guide/hotkeys#auto-hide-when-idle) |
 | `auto_hide_time` | number | `5` | ✓ | Idle time (minutes, 1–120) |
 | `corners_enabled` | bool | `true` | ✓ | Whether this workspace uses screen corners |
-| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | | Which corners [corner hiding](/en/guide/hotkeys) uses |
+| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | | Which corners [corner hiding](/en/guide/hotkeys#hiding-by-moving-to-a-screen-corner) uses |
 | `corner_fast_only` | bool | `true` | | Only trigger on fast movement |
 | `allow_move_restore` | bool | `false` | | Restore from a corner |
-| `log_retention_days` | number | `7` | | [Log retention](/en/guide/options) (0 = off) |
-| `log_level` | string | `"warn"` | | [Log level](/en/guide/options): `debug` \| `info` \| `warn` \| `error` |
+| `log_retention_days` | number | `7` | | [Log retention](/en/guide/options#log-retention) (0 = off) |
+| `log_level` | string | `"warn"` | | [Log level](/en/guide/options#log-level): `debug` \| `info` \| `warn` \| `error` |
 | `autostart_admin` | bool | `false` | | [Start as administrator](/en/guide/autostart) (scheduled-task method only) |
-| `language` | string | `"auto"` | | [Display language](/en/guide/options): `auto` \| `zh-CN` \| `en` \| `zh-TW` |
+| `language` | string | `"auto"` | | [Display language](/en/guide/options#display-language): `auto` \| `zh-CN` \| `en` \| `zh-TW` |
 
 ::: details Legacy flat mouse switches (deprecated)
 `middle_button_hide` / `side_button1_hide` / `side_button2_hide` exist only for deserialisation and migration; they are cleared afterwards and never written back. Use the `mouse` structure instead.

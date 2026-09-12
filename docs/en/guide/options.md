@@ -20,7 +20,7 @@ Shows the core's current state (stopped / standard user / administrator) and off
 
 The following features require the core to run as administrator:
 
-- [Enhanced freezing](/en/guide/freeze);
+- [Enhanced freezing](/en/guide/freeze#use-enhanced-freezing);
 - [Highest-privilege scheduled-task startup](/en/guide/autostart).
 
 ## Language
@@ -104,4 +104,4 @@ When something goes wrong, the logs in the `logs` folder are the primary source 
 
 ### Window recovery tool
 
-For **recovering windows that were hidden by mistake and cannot be restored with a hotkey**. Click "Open" to list every window, then tick the ones to restore. See [Window recovery & crash self-healing](/en/guide/recovery).
+For **recovering windows that were hidden by mistake and cannot be restored with a hotkey**. Click "Open" to list every window, then tick the ones to restore. See [Window recovery & crash self-healing](/en/guide/recovery#the-window-recovery-tool).

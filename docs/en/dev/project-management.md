@@ -15,7 +15,7 @@ The repository has two **main branches**:
 | **`main`** | Holds the source of **officially released versions** | **No direct commits.** In principle it only receives merges from `dev` once a version's features are complete, a release is decided, and testing has passed |
 | **`dev`** | Holds the source of **everything under development** | **No direct commits.** In principle it should only contain features that are complete and tested |
 
-Other branches (`feat/*`, `fix/*`, `doc/*`, …) are for day-to-day work; see [branch naming](/en/dev/contributing).
+Other branches (`feat/*`, `fix/*`, `doc/*`, …) are for day-to-day work; see [branch naming](/en/dev/contributing#branch-naming).
 
 ### Merge direction
 

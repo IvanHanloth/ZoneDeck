@@ -62,7 +62,7 @@ ZoneDeck 支援顯示來自伺服器的**公告**（如重要更新提示、已�
 - ZoneDeck 版本號；
 - 作業系統版本；
 - 重現步驟；
-- 相關的 [記錄檔](/zh-tw/guide/options)。
+- 相關的 [記錄檔](/zh-tw/guide/options#記錄檔保留天數)。
 :::
 
 ::: warning 請留下聯絡方式

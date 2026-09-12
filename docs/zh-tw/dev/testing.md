@@ -81,4 +81,4 @@ UI 元件（`components/`）保持薄邏輯，主要複雜度都下沉到可測�
 
 - **純邏輯優先單元測試**：任何可抽成純函式的邏輯都應放入 `common` 或前端 `lib/` 並做單元測試。
 - **系統行為整合測試**：涉及視窗／COM／管道等，建立真實資源來回驗證，必要時用 mock（`Effects`／`WindowManager` trait）隔離副作用。
-- 提交前請確保本機測試通過，具體見 [貢獻指南](/zh-tw/dev/contributing)。
+- 提交前請確保本機測試通過，具體見 [貢獻指南](/zh-tw/dev/contributing#提交前檢查清單)。

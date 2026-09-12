@@ -30,7 +30,7 @@ The three switches are **independent**. Whether freezing and muting kick in depe
 
 ## Match on
 
-Like [process rules](/en/guide/binding), each entry matches on either the **file name** or the **path**:
+Like [process rules](/en/guide/binding#process-regex-rules), each entry matches on either the **file name** or the **path**:
 
 - **File name** (default): only `xxx.exe` is compared, so the entry keeps working no matter where the program is installed. Whitelists default to file-name matching — protection that breaks when a program moves is no protection at all.
 - **Path**: only the copy at that exact location is skipped; other copies with the same name are unaffected.

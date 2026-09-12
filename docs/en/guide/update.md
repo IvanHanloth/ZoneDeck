@@ -62,7 +62,7 @@ To help diagnose the problem, please include:
 - The ZoneDeck version;
 - Your operating system version;
 - Steps to reproduce;
-- The relevant [log file](/en/guide/options).
+- The relevant [log file](/en/guide/options#log-retention).
 :::
 
 ::: warning Please leave a contact

@@ -101,36 +101,36 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 | 欄位 | 型別 | 預設 | 隨工作區 | 對應功能 |
 | --- | --- | --- | :---: | --- |
-| `mute_after_hide` | bool | `true` | ✓ | [隱藏後靜音](/zh-tw/guide/hiding) |
-| `send_before_hide` | bool | `false` | ✓ | [同時暫停播放](/zh-tw/guide/hiding)：隱藏同時嘗試暫停正在播放的媒體 |
-| `resume_media_after_show` | bool | `false` | ✓ | [復原時繼續播放](/zh-tw/guide/hiding)：依附於 `send_before_hide`，是否續播在隱藏那一刻定下 |
-| `minimize_before_hide` | bool | `false` | ✓ | [隱藏前先最小化視窗](/zh-tw/guide/hiding) |
-| `hide_current` | bool | `true` | ✓ | [同時隱藏目前使用中的視窗](/zh-tw/guide/hiding)；切換工作區時不生效 |
+| `mute_after_hide` | bool | `true` | ✓ | [隱藏後靜音](/zh-tw/guide/hiding#隱藏視窗後靜音) |
+| `send_before_hide` | bool | `false` | ✓ | [同時暫停播放](/zh-tw/guide/hiding#同時暫停播放)：隱藏同時嘗試暫停正在播放的媒體 |
+| `resume_media_after_show` | bool | `false` | ✓ | [復原時繼續播放](/zh-tw/guide/hiding#復原時繼續播放)：依附於 `send_before_hide`，是否續播在隱藏那一刻定下 |
+| `minimize_before_hide` | bool | `false` | ✓ | [隱藏前先最小化視窗](/zh-tw/guide/hiding#隱藏前先最小化視窗) |
+| `hide_current` | bool | `true` | ✓ | [同時隱藏目前使用中的視窗](/zh-tw/guide/hiding#同時隱藏目前使用中的視窗)；切換工作區時不生效 |
 | `hide_icon_after_hide` | bool | `false` | | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示) |
 | `hide_config_after_hide` | bool | `true` | | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效 |
 | `tray_enabled` | bool | `true` | | [顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；為假時圖示一直不顯示，氣泡與角標一併失效 |
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications#圖示狀態提示) |
 | `tray_show_tooltip` | bool | `true` | | [顯示圖示懸浮名稱](/zh-tw/guide/notifications#顯示圖示懸浮名稱) |
-| `freeze_after_hide` | bool | `false` | ✓ | [處理程序凍結總開關](/zh-tw/guide/freeze) |
-| `enhanced_freeze` | bool | `false` | ✓ | [增強凍結](/zh-tw/guide/freeze) |
-| `power_scope` | string | `"self"` | ✓ | [凍結及記憶體控制範圍](/zh-tw/guide/freeze)：`self`（僅目標處理程序）｜`tree`（及所有子處理程序）｜`image`（同映像名稱的所有實例）；決定凍結與降低記憶體佔用的涵蓋面，未知取值歸一為 `self` |
-| `efficiency_after_hide` | bool | `false` | ✓ | [效率模式](/zh-tw/guide/freeze)：隱藏後把處理程序降為 EcoQoS + 低優先權，與凍結相互獨立 |
-| `efficiency_scope` | string | `"self"` | ✓ | [效率模式範圍](/zh-tw/guide/freeze)，取值同 `power_scope`，與凍結的範圍互不影響 |
-| `trim_memory_after_freeze` | bool | `false` | ✓ | [降低記憶體佔用](/zh-tw/guide/freeze)（僅對被凍結的處理程序生效） |
+| `freeze_after_hide` | bool | `false` | ✓ | [處理程序凍結總開關](/zh-tw/guide/freeze#隱藏視窗時凍結處理程序) |
+| `enhanced_freeze` | bool | `false` | ✓ | [增強凍結](/zh-tw/guide/freeze#使用增強凍結) |
+| `power_scope` | string | `"self"` | ✓ | [凍結及記憶體控制範圍](/zh-tw/guide/freeze#作用範圍)：`self`（僅目標處理程序）｜`tree`（及所有子處理程序）｜`image`（同映像名稱的所有實例）；決定凍結與降低記憶體佔用的涵蓋面，未知取值歸一為 `self` |
+| `efficiency_after_hide` | bool | `false` | ✓ | [效率模式](/zh-tw/guide/freeze#效率模式)：隱藏後把處理程序降為 EcoQoS + 低優先權，與凍結相互獨立 |
+| `efficiency_scope` | string | `"self"` | ✓ | [效率模式範圍](/zh-tw/guide/freeze#作用範圍)，取值同 `power_scope`，與凍結的範圍互不影響 |
+| `trim_memory_after_freeze` | bool | `false` | ✓ | [降低記憶體佔用](/zh-tw/guide/freeze#降低記憶體佔用)（僅對被凍結的處理程序生效） |
 | `show_float_window` | bool | `false` | | 浮動視窗（開發中） |
-| `mouse` | object | 見下 | | [滑鼠按鍵隱藏](/zh-tw/guide/hotkeys)的手勢定義：哪幾顆按鍵、連按幾次、輔助鍵 |
+| `mouse` | object | 見下 | | [滑鼠按鍵隱藏](/zh-tw/guide/hotkeys#滑鼠按鍵隱藏)的手勢定義：哪幾顆按鍵、連按幾次、輔助鍵 |
 | `mouse_enabled` | bool | `true` | ✓ | 本工作區是否啟用滑鼠按鍵觸發 |
-| `auto_hide_enabled` | bool | `false` | ✓ | [閒置自動隱藏](/zh-tw/guide/hotkeys) |
+| `auto_hide_enabled` | bool | `false` | ✓ | [閒置自動隱藏](/zh-tw/guide/hotkeys#閒置自動隱藏) |
 | `auto_hide_time` | number | `5` | ✓ | 閒置時間（分鐘，1–120） |
 | `corners_enabled` | bool | `true` | ✓ | 本工作區是否啟用螢幕四角觸發 |
-| `top_left_hide`／`top_right_hide`／`bottom_left_hide`／`bottom_right_hide` | bool | `false` | | [四角隱藏](/zh-tw/guide/hotkeys)開哪幾個角 |
+| `top_left_hide`／`top_right_hide`／`bottom_left_hide`／`bottom_right_hide` | bool | `false` | | [四角隱藏](/zh-tw/guide/hotkeys#移動到螢幕四角隱藏)開哪幾個角 |
 | `corner_fast_only` | bool | `true` | | 僅快速移動觸發 |
 | `allow_move_restore` | bool | `false` | | 角落復原 |
-| `log_retention_days` | number | `7` | | [記錄檔保留天數](/zh-tw/guide/options)（0 = 關閉） |
-| `log_level` | string | `"warn"` | | [記錄輸出等級](/zh-tw/guide/options)：`debug`｜`info`｜`warn`｜`error` |
+| `log_retention_days` | number | `7` | | [記錄檔保留天數](/zh-tw/guide/options#記錄檔保留天數)（0 = 關閉） |
+| `log_level` | string | `"warn"` | | [記錄輸出等級](/zh-tw/guide/options#記錄輸出等級)：`debug`｜`info`｜`warn`｜`error` |
 | `autostart_admin` | bool | `false` | | [以系統管理員身分自動啟動](/zh-tw/guide/autostart)（僅排程工作方式生效） |
-| `language` | string | `"auto"` | | [介面語言](/zh-tw/guide/options)：`auto`｜`zh-CN`｜`en`｜`zh-TW` |
+| `language` | string | `"auto"` | | [介面語言](/zh-tw/guide/options#介面語言)：`auto`｜`zh-CN`｜`en`｜`zh-TW` |
 
 ::: details 舊版扁平滑鼠開關（已淘汰）
 `middle_button_hide`／`side_button1_hide`／`side_button2_hide` 僅用於還原序列化移轉，移轉後歸零、不再寫回檔案。請使用 `mouse` 結構。

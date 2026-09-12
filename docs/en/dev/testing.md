@@ -81,4 +81,4 @@ The UI components (`components/`) stay thin; the complexity lives in the testabl
 
 - **Prefer unit tests for pure logic**: anything that can be extracted into a pure function belongs in `common` or the frontend `lib/`, with unit tests.
 - **Integration tests for system behaviour**: for windows / COM / pipes, create real resources and verify a round trip, using mocks (the `Effects` / `WindowManager` traits) to isolate side effects where needed.
-- Make sure the tests pass locally before committing; see the [contribution guide](/en/dev/contributing).
+- Make sure the tests pass locally before committing; see the [contribution guide](/en/dev/contributing#pre-submission-checklist).

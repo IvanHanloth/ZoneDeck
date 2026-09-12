@@ -28,7 +28,7 @@ The small text beside the **General → Startup & permissions → Start with Win
 
 ## About highest-privilege startup
 
-If you want the core to start **as administrator** at boot (for example to use [enhanced freezing](/en/guide/freeze)), turn on **Startup & permissions → Start as administrator**. It registers startup as a scheduled task with the highest privileges.
+If you want the core to start **as administrator** at boot (for example to use [enhanced freezing](/en/guide/freeze#use-enhanced-freezing)), turn on **Startup & permissions → Start as administrator**. It registers startup as a scheduled task with the highest privileges.
 
 - The switch is **off by default**, meaning standard-privilege startup, which suits almost every case.
 - It **only applies to the scheduled-task method**; if startup fell back to the registry, the core can only start with standard privileges.
