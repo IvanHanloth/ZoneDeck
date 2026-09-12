@@ -81,7 +81,7 @@
     aria-label={t("windowRules.aria")}
   >
     {#if rules.length === 0}
-      <p class="hint lv-empty">{t("common.empty")}</p>
+      <p class="hint lv-empty">{t("windowRules.empty")}</p>
     {:else}
       {#each rules as rule, i (i)}
         <div

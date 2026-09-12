@@ -6,33 +6,12 @@
   import IconRotateCw from "~icons/lucide/rotate-cw";
   import IconPower from "~icons/lucide/power";
   import IconPlay from "~icons/lucide/play";
-  import IconContrast from "~icons/lucide/contrast";
-  import IconSun from "~icons/lucide/sun";
-  import IconMoon from "~icons/lucide/moon";
   import { invoke } from "../../lib/ipc/index.js";
   import {app} from "../../lib/stores/app.svelte.js";
 import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js";
 import {toast} from "../../lib/stores/toast.svelte.js";
-  import {
-    applyTheme,
-    loadPreference,
-    nextTheme,
-    savePreference,
-    themeIcon,
-    themeLabel,
-  } from "../../lib/ui/theme.js";
 
   const running = $derived(app.status.running);
-  let themePref = $state(loadPreference());
-
-  const THEME_ICONS = { contrast: IconContrast, sun: IconSun, moon: IconMoon };
-  const ThemeIcon = $derived(THEME_ICONS[themeIcon(themePref)] ?? IconContrast);
-
-  function cycleTheme() {
-    themePref = nextTheme(themePref);
-    savePreference(themePref);
-    applyTheme(themePref);
-  }
 
   async function openLog() {
     try {
@@ -129,15 +108,6 @@ import {toast} from "../../lib/stores/toast.svelte.js";
       aria-label={t("status.openLogDir")}
     >
       <IconScrollText width="14" height="14" />
-    </button>
-
-    <button
-      class="act"
-      onclick={cycleTheme}
-      title={themeLabel(themePref)}
-      aria-label={themeLabel(themePref)}
-    >
-      <ThemeIcon width="14" height="14" />
     </button>
 
     {#if running}

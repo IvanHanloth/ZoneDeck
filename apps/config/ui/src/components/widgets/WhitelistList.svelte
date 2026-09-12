@@ -111,7 +111,7 @@
     {/each}
 
     {#if rules.length === 0 && app.whitelistBuiltins.length === 0}
-      <p class="hint lv-empty">{t("common.empty")}</p>
+      <p class="hint lv-empty">{t("whitelist.empty")}</p>
     {/if}
 
     {#each rules as rule, i (i)}

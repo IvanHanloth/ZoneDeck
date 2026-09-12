@@ -75,7 +75,6 @@ title: 快速上手
 ### 右側：工具與儲存狀態
 
 - <ScrollText class="lucide-inline" /> **開啟記錄檔資料夾**：開啟執行記錄所在的 `logs` 資料夾，便於排查問題。
-- <span style="opacity:.7">◐</span> **切換佈景主題**：在**跟隨系統 → 淺色 → 深色**之間循環切換介面佈景主題。
 - <span class="status-dot" style="color:#0e7490"></span> **快速鍵狀態**：顯示核心目前是否在監聽快速鍵和滑鼠。<span class="status-dot" style="color:#0e7490"></span> **快速鍵生效** 表示正常監聽；滑鼠停在「快速鍵」頁或「滑鼠與閒置」的設定區域、或正在錄製快速鍵時，會暫時顯示為 <span class="status-dot" style="color:#e5484d"></span> **快速鍵暫停**，避免誤觸發。
 - <Check class="lucide-inline" style="color:#0e7490" /> **儲存狀態**：顯示 **已儲存**／**儲存中…**，設定變更會自動儲存，不需手動儲存。
 

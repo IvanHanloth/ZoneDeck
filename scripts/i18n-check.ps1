@@ -150,7 +150,7 @@ function Test-CatalogUsage {
         foreach ($m in [regex]::Matches($text, '\bt\(\s*"([^"]+)"')) {
             $called[$m.Groups[1].Value] = $file.Name
         }
-        foreach ($m in [regex]::Matches($text, '"([^"\r\n]+)"')) {
+        foreach ($m in [regex]::Matches($text, '"([^"\r\n]*)"')) {
             [void]$literals.Add($m.Groups[1].Value)
         }
     }

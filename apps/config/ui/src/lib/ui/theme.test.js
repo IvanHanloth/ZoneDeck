@@ -1,18 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { nextTheme, resolveTheme, themeIcon } from "./theme.js";
-
-describe("nextTheme", () => {
-  it("按 auto → light → dark → auto 循环", () => {
-    expect(nextTheme("auto")).toBe("light");
-    expect(nextTheme("light")).toBe("dark");
-    expect(nextTheme("dark")).toBe("auto");
-  });
-
-  it("未知值回到 auto", () => {
-    expect(nextTheme("banana")).toBe("auto");
-    expect(nextTheme(undefined)).toBe("auto");
-  });
-});
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { THEMES, loadPreference, resolveTheme, savePreference, themeOptions } from "./theme.js";
 
 describe("resolveTheme", () => {
   it("显式偏好直接生效", () => {
@@ -26,9 +13,48 @@ describe("resolveTheme", () => {
   });
 });
 
-describe("themeIcon", () => {
-  it("每种偏好有独立图标", () => {
-    const icons = new Set(["auto", "light", "dark"].map(themeIcon));
-    expect(icons.size).toBe(3);
+describe("themeOptions", () => {
+  it("依次为跟随系统、浅色、深色", () => {
+    expect(themeOptions()).toEqual([
+      { value: "auto", label: "跟随系统" },
+      { value: "light", label: "浅色" },
+      { value: "dark", label: "深色" },
+    ]);
+  });
+});
+
+describe("偏好读写", () => {
+  let store;
+
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, String(value)),
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("写入的偏好能原样读回", () => {
+    for (const pref of THEMES) {
+      savePreference(pref);
+      expect(loadPreference()).toBe(pref);
+    }
+  });
+
+  it("没有存过或存了未知值时为 auto", () => {
+    expect(loadPreference()).toBe("auto");
+    store.set("zonedeck-theme", "banana");
+    expect(loadPreference()).toBe("auto");
+  });
+
+  it("存储不可用时读取回落 auto，写入不抛错", () => {
+    const denied = () => {
+      throw new Error("denied");
+    };
+    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied });
+    expect(loadPreference()).toBe("auto");
+    expect(() => savePreference("dark")).not.toThrow();
   });
 });

@@ -110,10 +110,9 @@ export default {
   "titlebar.restore": "還原",
   "titlebar.close": "關閉",
 
-  "theme.auto": "佈景主題：跟隨系統",
-  "theme.light": "佈景主題：淺色",
-  "theme.dark": "佈景主題：深色",
-  "theme.fallback": "佈景主題",
+  "theme.auto": "跟隨系統",
+  "theme.light": "淺色",
+  "theme.dark": "深色",
 
   "status.detecting": "偵測中…",
   "status.coreRunning": "核心執行中",
@@ -147,6 +146,7 @@ export default {
   "windowList.untitledWindows": "無標題視窗",
   "windowList.searchPlaceholder": "搜尋{title}…",
   "windowList.hiddenSection": "背景 / 已隱藏視窗",
+  "windowList.empty": "沒有符合篩選條件的視窗。",
 
   "scope.untitled": "無標題",
   "scope.background": "背景",
@@ -172,6 +172,7 @@ export default {
   "windowRules.statusReacquired": "已重新啟動·已追溯",
   "windowRules.statusMissing": "找不到 / 已關閉",
   "windowRules.live": "執行中",
+  "windowRules.empty": "還沒有視窗規則：在左側勾選視窗後按「新增視窗」，或用「指選」在螢幕上選一個。",
 
   "processRules.title": "程序隱藏",
   "processRules.aria": "程序隱藏規則",
@@ -188,11 +189,12 @@ export default {
   "processRules.byAria": "比對依據",
   "processRules.byPath": "路徑",
   "processRules.byName": "檔名",
+  "processRules.empty": "還沒有處理程序規則：在左側勾選視窗後新增處理程序。",
 
   "whitelist.title": "白名單",
   "whitelist.aria": "白名單項目",
-  "whitelist.intro":
-    "白名單可設定程式在隱藏時需要略過的功能。",
+  "whitelist.intro": "名單內的程式在隱藏時可略過：隱藏 / 凍結 / 靜音。",
+  "whitelist.empty": "還沒有白名單項目。",
   "whitelist.addTitle": "將左側選取視窗所屬的程序加入白名單",
   "whitelist.add": "新增程序",
   "whitelist.addRegexTitle": "新增白名單正規表示式項目",
@@ -477,6 +479,8 @@ export default {
   "options.languageDesc":
     "設定介面與核心的通知區域選單、通知所使用的語言；選擇「跟隨系統」時使用系統顯示語言。",
   "options.languageAuto": "跟隨系統",
+  "options.appearanceCard": "外觀",
+  "options.appearance": "佈景主題",
 
   "options.privacyCard": "隱私",
   "options.analytics": "匿名使用統計",

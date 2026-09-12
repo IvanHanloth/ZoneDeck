@@ -111,10 +111,9 @@ export default {
   "titlebar.restore": "还原",
   "titlebar.close": "关闭",
 
-  "theme.auto": "主题：跟随系统",
-  "theme.light": "主题：浅色",
-  "theme.dark": "主题：深色",
-  "theme.fallback": "主题",
+  "theme.auto": "跟随系统",
+  "theme.light": "浅色",
+  "theme.dark": "深色",
 
   "status.detecting": "检测中…",
   "status.coreRunning": "核心运行中",
@@ -148,6 +147,7 @@ export default {
   "windowList.untitledWindows": "无标题窗口",
   "windowList.searchPlaceholder": "搜索{title}…",
   "windowList.hiddenSection": "后台 / 已隐藏窗口",
+  "windowList.empty": "没有符合筛选条件的窗口。",
 
   "scope.untitled": "无标题",
   "scope.background": "后台",
@@ -173,6 +173,7 @@ export default {
   "windowRules.statusReacquired": "已重启·已追溯",
   "windowRules.statusMissing": "未找到 / 已关闭",
   "windowRules.live": "运行中",
+  "windowRules.empty": "还没有窗口规则：在左侧勾选窗口后点「添加窗口」，或用「指选」在屏幕上选一个。",
 
   "processRules.title": "进程隐藏",
   "processRules.aria": "进程隐藏规则",
@@ -189,11 +190,12 @@ export default {
   "processRules.byAria": "匹配依据",
   "processRules.byPath": "路径",
   "processRules.byName": "文件名",
+  "processRules.empty": "还没有进程规则：在左侧勾选窗口后添加进程。",
 
   "whitelist.title": "白名单",
   "whitelist.aria": "白名单条目",
-  "whitelist.intro":
-    "白名单可设置程序在隐藏时需要跳过的功能。",
+  "whitelist.intro": "名单内的程序在隐藏时可跳过：隐藏 / 冻结 / 静音。",
+  "whitelist.empty": "还没有白名单条目。",
   "whitelist.addTitle": "把左侧选中窗口所属进程加入白名单",
   "whitelist.add": "添加进程",
   "whitelist.addRegexTitle": "添加白名单正则条目",
@@ -478,6 +480,8 @@ export default {
   "options.language": "界面语言",
   "options.languageDesc": "配置界面与核心的托盘菜单、通知所用的语言；「跟随系统」时使用系统显示语言。",
   "options.languageAuto": "跟随系统",
+  "options.appearanceCard": "外观",
+  "options.appearance": "主题",
 
   "options.privacyCard": "隐私",
   "options.analytics": "匿名使用统计",

@@ -4,7 +4,7 @@ title: General settings
 
 # General settings
 
-The **General** page at the bottom of the settings window's navigation pane gathers startup privileges, the display language, tray & notifications, When hiding, logs and tools; these settings apply to every workspace. For tray & notifications see [Alerts](/en/guide/notifications); for the rest of what happens when hiding see [Hiding options](/en/guide/hiding); for the window recovery tool see [Window recovery & crash self-healing](/en/guide/recovery).
+The **General** page at the bottom of the settings window's navigation pane gathers startup privileges, the display language, appearance, tray & notifications, When hiding, logs and tools; these settings apply to every workspace. For tray & notifications see [Alerts](/en/guide/notifications); for the rest of what happens when hiding see [Hiding options](/en/guide/hiding); for the window recovery tool see [Window recovery & crash self-healing](/en/guide/recovery).
 
 ![ZoneDeck general settings page](/static/screenshot-4.png)
 
@@ -34,6 +34,15 @@ Options: **Follow system / 简体中文 / English / 繁體中文**. Default **Fo
 - With "Follow system", the Windows display language decides: Chinese (Taiwan / Hong Kong / Macau) shows Traditional Chinese, other Chinese variants show Simplified Chinese, English shows English, and any other language falls back to Simplified Chinese.
 - Changes take effect immediately in both the settings window and the core; no restart is needed.
 - Runtime logs are unaffected by this setting and are always written in Simplified Chinese.
+
+## Appearance
+
+### Theme
+
+Sets the colors of the settings window. Options: **Follow system / Light / Dark**. Default **Follow system**.
+
+- With "Follow system", the window switches along with the Windows light / dark mode.
+- Changes take effect immediately. The preference is stored on this computer only and is not written to the config file.
 
 ## When hiding
 

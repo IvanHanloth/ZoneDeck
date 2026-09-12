@@ -75,7 +75,6 @@ title: 快速上手
 ### 右侧：工具与保存状态
 
 - <ScrollText class="lucide-inline" /> **打开日志目录**：打开运行日志所在的 `logs` 目录，便于排查问题。
-- <span style="opacity:.7">◐</span> **切换主题** ：在**跟随系统 → 浅色 → 深色**之间循环切换界面主题。
 - <span class="status-dot" style="color:#0e7490"></span> **热键状态**：显示核心当前是否在监听热键和鼠标。<span class="status-dot" style="color:#0e7490"></span> **热键生效** 表示正常监听；鼠标停在「热键」页或「鼠标与空闲」的设置区域、或正在录制热键时，会临时显示为 <span class="status-dot" style="color:#e5484d"></span> **热键暂停**，避免误触发。
 - <Check class="lucide-inline" style="color:#0e7490" /> **保存状态**：显示 **已保存** / **保存中…**，配置改动会自动保存，无需手动保存。
 

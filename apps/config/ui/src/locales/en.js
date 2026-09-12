@@ -110,10 +110,9 @@ export default {
   "titlebar.restore": "Restore",
   "titlebar.close": "Close",
 
-  "theme.auto": "Theme: follow system",
-  "theme.light": "Theme: light",
-  "theme.dark": "Theme: dark",
-  "theme.fallback": "Theme",
+  "theme.auto": "Follow system",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
 
   "status.detecting": "Checking…",
   "status.coreRunning": "Core running",
@@ -148,6 +147,7 @@ export default {
   "windowList.untitledWindows": "Untitled windows",
   "windowList.searchPlaceholder": "Search {title}…",
   "windowList.hiddenSection": "Background / hidden windows",
+  "windowList.empty": "No windows match the filters.",
 
   "scope.untitled": "untitled",
   "scope.background": "background",
@@ -173,6 +173,8 @@ export default {
   "windowRules.statusReacquired": "Restarted · re-acquired",
   "windowRules.statusMissing": "Not found / closed",
   "windowRules.live": "Running",
+  "windowRules.empty":
+    "No window rules yet: select windows on the left and click “Add window”, or use “Pick” to choose one on screen.",
 
   "processRules.title": "Hidden processes",
   "processRules.aria": "Process hiding rules",
@@ -190,11 +192,12 @@ export default {
   "processRules.byAria": "Match on",
   "processRules.byPath": "Path",
   "processRules.byName": "File name",
+  "processRules.empty": "No process rules yet: select windows on the left, then add their processes.",
 
   "whitelist.title": "Whitelist",
   "whitelist.aria": "Whitelist entries",
-  "whitelist.intro":
-    "The whitelist controls which steps a program skips when hiding.",
+  "whitelist.intro": "Programs on this list can skip hiding, freezing or muting.",
+  "whitelist.empty": "No whitelist entries yet.",
   "whitelist.addTitle": "Add the processes owning the windows selected on the left",
   "whitelist.add": "Add process",
   "whitelist.addRegexTitle": "Add a whitelist regex entry",
@@ -495,6 +498,8 @@ export default {
   "options.languageDesc":
     "Language used by the settings window and by the core’s tray menu and notifications. “Follow system” uses the Windows display language.",
   "options.languageAuto": "Follow system",
+  "options.appearanceCard": "Appearance",
+  "options.appearance": "Theme",
 
   "options.privacyCard": "Privacy",
   "options.analytics": "Anonymous usage statistics",

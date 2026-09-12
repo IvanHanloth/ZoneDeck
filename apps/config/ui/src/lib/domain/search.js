@@ -44,6 +44,7 @@ const KEY_TAB = {
     "hotkeys.captureDeck": "globalHotkeys",
     "hotkeys.closeApp": "globalHotkeys",
     "home.deckHotkey": "deckHome",
+    "options.appearance": "options",
 };
 
 /** power.stats* 属于能效统计页，其余按前缀归属。 */

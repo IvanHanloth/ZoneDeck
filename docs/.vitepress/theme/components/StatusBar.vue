@@ -1,5 +1,5 @@
 <script setup>
-// 忠实复刻配置界面底部状态栏（apps/config/ui/src/components/StatusBar.svelte）。
+// 忠实复刻配置界面底部状态栏（apps/config/ui/src/components/shell/StatusBar.svelte）。
 // 图标直接取自 Lucide（与应用同源），因此显示效果与实际界面完全一致。
 // 文案跟随文档站语言，与应用内 locales/ 下的同名文案保持一致。
 import { computed } from 'vue'
@@ -17,7 +17,7 @@ const TEXT = {
   'zh-CN': {
     coreRunning: '核心运行中', coreStopped: '核心未运行', startCore: '启动核心',
     startAdmin: '管理员启动', restartAdmin: '管理员身份重启', restartCore: '重启核心',
-    quitCore: '退出核心', openLogDir: '打开日志目录', theme: '主题：跟随系统',
+    quitCore: '退出核心', openLogDir: '打开日志目录',
     monitorOnTitle: '核心正在监听热键与鼠标触发', monitorOn: '热键生效', saved: '已保存',
     example: '状态栏示例',
   },
@@ -25,7 +25,6 @@ const TEXT = {
     coreRunning: 'Core running', coreStopped: 'Core stopped', startCore: 'Start core',
     startAdmin: 'Start as administrator', restartAdmin: 'Restart as administrator',
     restartCore: 'Restart core', quitCore: 'Stop core', openLogDir: 'Open log folder',
-    theme: 'Theme: follow system',
     monitorOnTitle: 'The core is listening for hotkey and mouse triggers',
     monitorOn: 'Hotkeys active', saved: 'Saved', example: 'Status bar example',
   },
@@ -33,7 +32,7 @@ const TEXT = {
     coreRunning: '核心執行中', coreStopped: '核心未執行', startCore: '啟動核心',
     startAdmin: '以系統管理員啟動', restartAdmin: '以系統管理員身分重新啟動',
     restartCore: '重新啟動核心', quitCore: '結束核心', openLogDir: '開啟記錄檔資料夾',
-    theme: '佈景主題：跟隨系統', monitorOnTitle: '核心正在監聽快速鍵與滑鼠觸發',
+    monitorOnTitle: '核心正在監聽快速鍵與滑鼠觸發',
     monitorOn: '快速鍵生效', saved: '已儲存', example: '狀態列範例',
   },
 }
@@ -81,7 +80,6 @@ const statusClass = computed(() => (running.value ? 'online' : 'offline'))
       <button class="sb-act sb-icon" :title="t.openLogDir" type="button">
         <ScrollText :size="14" :stroke-width="2" />
       </button>
-      <button class="sb-act sb-icon" :title="t.theme" type="button">◐</button>
 
       <span v-if="running" class="sb-monitor" :title="t.monitorOnTitle">
         <i class="sb-dot sb-dot-ok"></i>

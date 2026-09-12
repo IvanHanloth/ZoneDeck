@@ -18,12 +18,14 @@
   import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
   import IconCircleHelp from "~icons/lucide/circle-help";
   import IconPanelBottom from "~icons/lucide/panel-bottom";
+  import IconSunMoon from "~icons/lucide/sun-moon";
   import {app, openRestoreTool} from "../../lib/stores/app.svelte.js";
 import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte.js";
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
   import { openExternalOrToast } from "../../lib/services/verhub.js";
   import { LANGS, LANG_AUTO, LANG_NAMES, t } from "../../lib/stores/i18n.svelte.js";
+  import { applyTheme, loadPreference, savePreference, themeOptions } from "../../lib/ui/theme.js";
 
   let elevating = $state(false);
 
@@ -60,6 +62,16 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
     { value: LANG_AUTO, label: t("options.languageAuto") },
     ...LANGS.map((tag) => ({ value: tag, label: LANG_NAMES[tag] })),
   ]);
+
+  // 外观存本机 localStorage，不写入配置。
+  let theme = $state(loadPreference());
+  const themeChoices = $derived(themeOptions());
+
+  function setTheme(preference) {
+    theme = preference;
+    savePreference(preference);
+    applyTheme(preference);
+  }
 
   // 自启注册方式的标注；仅在已开启自启时显示。
   const autostartMethodText = $derived(
@@ -157,6 +169,14 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   <SettingsCard icon={IconLanguages} label={t("options.language")} description={t("options.languageDesc")}>
     {#snippet control()}
       <ComboBox bind:value={s.language} options={langOptions} ariaLabel={t("options.language")} />
+    {/snippet}
+  </SettingsCard>
+</SettingsGroup>
+
+<SettingsGroup title={t("options.appearanceCard")}>
+  <SettingsCard icon={IconSunMoon} label={t("options.appearance")}>
+    {#snippet control()}
+      <ComboBox bind:value={() => theme, setTheme} options={themeChoices} ariaLabel={t("options.appearance")} />
     {/snippet}
   </SettingsCard>
 </SettingsGroup>

@@ -1,30 +1,22 @@
-// 三态主题：auto（跟随系统）→ light → dark 循环。
+// 三态主题：auto（跟随系统）/ light / dark，偏好存本机 localStorage。
 
 import { t } from "../stores/i18n.svelte.js";
 
 export const THEMES = ["auto", "light", "dark"];
 const STORAGE_KEY = "zonedeck-theme";
 
-/** 循环切换主题偏好。未知值回到 auto。 */
-export function nextTheme(current) {
-  const i = THEMES.indexOf(current);
-  return THEMES[(i + 1) % THEMES.length] ?? "auto";
+// 文案键须为字面量，供 scripts/i18n-check.ps1 静态检查。
+const LABELS = { auto: "theme.auto", light: "theme.light", dark: "theme.dark" };
+
+/** 外观下拉的选项，文案取当前语言。 */
+export function themeOptions() {
+  return THEMES.map((value) => ({ value, label: t(LABELS[value]) }));
 }
 
 /** 把偏好解析为实际配色；auto 时跟随系统。 */
 export function resolveTheme(preference, systemDark) {
   if (preference === "light" || preference === "dark") return preference;
   return systemDark ? "dark" : "light";
-}
-
-/** 主题图标名（lucide），由界面映射到具体组件。 */
-export function themeIcon(preference) {
-  return { auto: "contrast", light: "sun", dark: "moon" }[preference] ?? "contrast";
-}
-
-export function themeLabel(preference) {
-  const key = { auto: "theme.auto", light: "theme.light", dark: "theme.dark" }[preference];
-  return key ? t(key) : t("theme.fallback");
 }
 
 export function loadPreference() {
@@ -54,11 +46,7 @@ export function applyTheme(preference) {
   syncWindowTheme(theme);
 }
 
-/**
- * 把主题同步给 DWM。Mica 的底色由系统主题决定，不跟应用内的偏好走，
- * 不同步的话「系统亮 + 应用暗」会出现亮底 Mica 配暗色卡片。
- * 走动态 import：非 Tauri 环境（浏览器预览、单测）不加载 Tauri API。
- */
+/** 把主题同步给 DWM，否则 Mica 底色跟随系统而与应用配色不符；非 Tauri 环境跳过。 */
 function syncWindowTheme(theme) {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   import("@tauri-apps/api/window")

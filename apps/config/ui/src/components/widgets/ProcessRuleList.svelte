@@ -82,7 +82,7 @@
     aria-label={t("processRules.aria")}
   >
     {#if rules.length === 0}
-      <p class="hint lv-empty">{t("common.empty")}</p>
+      <p class="hint lv-empty">{t("processRules.empty")}</p>
     {:else}
       {#each rules as rule, i (i)}
         <div

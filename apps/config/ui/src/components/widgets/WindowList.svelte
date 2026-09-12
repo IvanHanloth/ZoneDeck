@@ -93,7 +93,7 @@
 
   <div class="lv-body" role="listbox" aria-label={title}>
     {#if windows.length === 0}
-      <p class="hint lv-empty">{t("common.empty")}</p>
+      <p class="hint lv-empty">{t("windowList.empty")}</p>
     {:else}
       {@render section(parts.visible, null)}
       {#if parts.hidden.length}

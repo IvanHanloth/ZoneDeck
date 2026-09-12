@@ -75,7 +75,6 @@ The left side shows whether the core is running and offers matching shortcuts.
 ### Right: tools and save status
 
 - <ScrollText class="lucide-inline" /> **Open log folder**: open the `logs` folder containing the runtime logs, for troubleshooting.
-- <span style="opacity:.7">◐</span> **Switch theme**: cycle the interface theme between **follow system → light → dark**.
 - <span class="status-dot" style="color:#0e7490"></span> **Hotkey status**: shows whether the core is currently listening for hotkeys and mouse input. <span class="status-dot" style="color:#0e7490"></span> **Hotkeys active** means normal listening; while the pointer is over the Hotkeys page or the Mouse & idle settings, or while a hotkey is being recorded, it temporarily shows <span class="status-dot" style="color:#e5484d"></span> **Hotkeys paused** to avoid accidental triggers.
 - <Check class="lucide-inline" style="color:#0e7490" /> **Save status**: shows **Saved** / **Saving…**. Changes save automatically; there is no save button.
 

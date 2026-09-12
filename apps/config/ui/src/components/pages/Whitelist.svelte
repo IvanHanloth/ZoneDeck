@@ -49,6 +49,7 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
 </script>
 
 <div class="whitelist">
+  <p class="intro">{t("whitelist.intro")}</p>
   <div class="grid">
     <div class="avail">
       <WindowList
@@ -70,7 +71,6 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
       />
     </div>
   </div>
-  <p class="intro">{t("whitelist.intro")}</p>
 </div>
 
 <style>
