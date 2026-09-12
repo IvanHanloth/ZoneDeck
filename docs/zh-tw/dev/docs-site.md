@@ -73,7 +73,7 @@ pnpm docs:preview
 `docs/.vitepress/dist` 與 `docs/.vitepress/cache` 已在 `.gitignore` 中忽略，不要提交。
 :::
 
-## 圖片與螢幕擷取畫面
+## 圖片與螢幕截圖
 
 - 將圖片放入 `docs/public/`，在 Markdown 中以**根路徑**引用，例如 `![說明](/screenshot-1.png)`。
 - 站台部署在自訂網域下，`base` 為 `/`。若改為 GitHub Pages 專案站台（`/ZoneDeck/`），VitePress 會自動為 `public` 資源補上前綴，Markdown 裡始終不需手寫 `base`。

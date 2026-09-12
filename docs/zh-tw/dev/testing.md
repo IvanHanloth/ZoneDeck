@@ -57,7 +57,7 @@ cargo test -p zonedeck-platform -- --test-threads=1
 | 開機自動啟動 | 一般登錄檔機碼邏輯 + 真實 `schtasks` 接受工作 XML |
 | 當機記錄 | 寫入／輪換／panic 掛鉤 |
 | 當機復原 | 快照寫入磁碟來回 + mock 復原編排 |
-| 圖示編碼 | CRC32／Adler-32／base64 已知向量 + PNG 結構解析 + 真實 explorer.exe 擷取 |
+| 圖示編碼 | CRC32／Adler-32／base64 已知向量 + PNG 結構解析 + 真實 explorer.exe 提取 |
 | 端對端 IPC | 經 `PipeClient` 驅動真實 agent 的 IPC／當機復原測試 |
 | 文案 catalog | 三種語言逐條非空、英文與中文不重複、佔位符跨語言一致 |
 
