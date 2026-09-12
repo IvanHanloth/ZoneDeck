@@ -38,7 +38,7 @@
 <div align="center">
     <strong>Switch between work and life, seamlessly — The Ultimate Workspace Manager</strong><br>
 
-Hide multiple windows and processes, customise hotkeys, hide the active window, mute windows, pause video playback, freeze processes, and more.
+Switch between workspaces, hide multiple windows and processes, customise hotkeys, hide the foreground window, mute windows, pause video playback, freeze processes, and more.
 
 Highly configurable to fit how you work, and very light: about 1 MB of memory while resident in the background.
 
@@ -46,13 +46,13 @@ Highly configurable to fit how you work, and very light: about 1 MB of memory wh
 
 ## Screenshots
 
-![ZoneDeck settings – window binding page](/docs/public/static/screenshot-1.png)
+![ZoneDeck Bindings page](/docs/public/static/screenshot-1.png)
 
-![ZoneDeck settings – hotkeys and mouse page 1](/docs/public/static/screenshot-2.png)
+![ZoneDeck Hotkeys page](/docs/public/static/screenshot-2.png)
 
-![ZoneDeck settings – hotkeys and mouse page 2](/docs/public/static/screenshot-3.png)
+![ZoneDeck mouse button and corner settings](/docs/public/static/screenshot-3.png)
 
-![ZoneDeck settings – other options page](/docs/public/static/screenshot-4.png)
+![ZoneDeck General page](/docs/public/static/screenshot-4.png)
 
 ## Getting started
 
@@ -67,37 +67,45 @@ For the complete illustrated documentation, see the ZoneDeck [guide](https://zon
 
 ### Basics
 
-The first time you open ZoneDeck after installing or updating, the settings window appears automatically, where you can change hotkeys and bind processes and windows.
+The first time you open ZoneDeck after installing or updating, the settings window appears automatically, where you can bind windows and change hotkeys.
 
-Day to day, right-click the tray icon to open the menu, and choose "Settings" to open the settings window.
+Day to day, right-click the tray icon to open the menu, and choose "Settings" to open the settings window. The menu also hides / shows windows, opens the Window Recovery Tool, toggles auto-hide and startup with Windows, and exits the core; with more than one workspace it lists them all, and clicking one switches to it.
 
-The tray menu also offers exiting the program, checking for updates, and toggling startup with Windows.
+Two hotkeys come preset: `Ctrl + Q` hides / shows the bound windows, `Win + Esc` closes the core. Changes are saved and take effect as you make them.
 
-Press the hide / show hotkey to hide the bound windows at once. Press the close hotkey to close ZoneDeck.
+### Workspaces
+
+A workspace is a set of one-key hiding targets: its own window bindings, an optional direct hotkey, and hiding, power and trigger behaviour it can customise. Put work, games and meetings into workspaces of their own; when you switch, ZoneDeck puts the previous set of windows away and brings the other set back. There is a single "Default workspace" to begin with.
+
+Create one from the top right of the Workspaces page: a blank workspace, or a new workspace from open windows. To switch, click **Activate** on a workspace card, or use its direct hotkey, the "Cycle workspaces" hotkey, or the tray menu.
+
+Every item under Mouse & idle, Hiding and Power & Memory has a global value: **Global settings** holds the default for all workspaces, and changing an item inside a workspace makes it **Custom** there — it stops following the global value, and can be reset to global at any time. Keyboard hotkeys, the mouse and corner gestures, the whitelist and General are the same for every workspace.
+
+For more, see [Workspaces](https://zonedeck.ivan-hanloth.cn/en/guide/workspaces).
 
 ### Binding windows
 
 Binding several windows lets you hide them all at once, leaving nothing behind when you switch context.
 
-In the upper part of the settings window, the left list holds the windows currently open and the right list holds the ones already bound.
+The Bindings page lists the open windows on the left, and that workspace's hidden-window and hidden-process rules on the right. Select a window on the left and click "Add window" to bind the window itself, or "Add process" to bind the process it belongs to; "Pick" lets you point at a window on screen instead. Select a rule on the right and click "Remove" to delete it.
 
-Select a window to hide on the left and add it to the right; likewise, select a rule you no longer need on the right and remove it.
-
-If a newly opened window is missing from the list, refresh the left-hand list.
+If a newly opened window is missing on the left, refresh the window list. Rules can also be written as regular expressions over the title, process name or path.
 
 ### Changing hotkeys
 
-Click the record button and press the combination you want; it is recognised and filled in automatically. Clearing a hotkey disables it.
+Every keyboard hotkey lives on the Hotkeys page, grouped into "Hide & show", "Workspaces" and "Application", and applies to every workspace.
 
-### Mouse triggers
+Click the edit button next to a hotkey to open the recorder, press the combination you want, then click "Save"; "Clear" puts it back to "Not set". A combination already used by another ZoneDeck hotkey is flagged and cannot be saved; if another program holds it, turn on the low-level keyboard hook for that hotkey to work around it.
 
-ZoneDeck supports hiding via the middle mouse button and side buttons 1 and 2, optionally with a click count and modifier keys.
+### Mouse & idle
 
-You can also enable hiding by moving the pointer quickly into a screen corner (turn on corner restore to allow restoring the same way).
+The left, middle and right mouse buttons and side buttons 1 and 2 can all trigger hiding, optionally with a click count and modifier keys; moving the pointer quickly into a screen corner works too. Double-clicking the middle button is on by default.
+
+The gestures themselves are set under Global settings › Mouse & idle and are the same for every workspace; each workspace only decides whether the mouse-button and corner channels are on, and how long it must stay idle before hiding automatically.
 
 ### Display language
 
-The settings window and the core's tray menu and notifications are available in **Simplified Chinese, English and Traditional Chinese**. The language follows the system display language by default, and can be set explicitly under Options → Language.
+The settings window and the core's tray menu and notifications are available in **Simplified Chinese, English and Traditional Chinese**. The language follows the system display language by default, and can be set explicitly under General › Language.
 
 ### More
 
