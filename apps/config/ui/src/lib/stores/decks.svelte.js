@@ -24,7 +24,7 @@ export function activeDeckId() {
 
 /** 按 id 取工作区；找不到时返回 null。 */
 export function deckById(id) {
-    return decks().find((d) => d.id === id) ?? null;
+  return decks().find((d) => d.id === id) ?? null;
 }
 
 /** 显示名：名称留空时按当前语言回退。 */
@@ -34,44 +34,44 @@ export function deckName(deck) {
 
 /** 全局配置：所有工作区的基准。 */
 export function globalScope() {
-    return app.config?.global_scope ?? {};
+  return app.config?.global_scope ?? {};
 }
 
 /** 某个工作区实际生效的配置：全局叠上它自己的覆盖项。 */
 export function effectiveScope(deck) {
-    return resolveScope(deck?.overrides, globalScope());
+  return resolveScope(deck?.overrides, globalScope());
 }
 
 /** 工作区自己的规则。启用与否都读它自己那份，顶层只是当前启用者的映像。 */
 export function deckRules(deck) {
-    return {
-        windows: deck?.window_rules ?? [],
-        processes: deck?.process_rules ?? [],
-    };
+  return {
+    windows: deck?.window_rules ?? [],
+    processes: deck?.process_rules ?? [],
+  };
 }
 
 /** 兜底：预览 mock 或异常配置缺 decks 时就地播种。真实环境由后端归一。 */
 export function ensureDecks() {
   const cfg = app.config;
   if (!cfg) return;
-    cfg.global_scope ??= {};
+  cfg.global_scope ??= {};
   if (!Array.isArray(cfg.decks)) cfg.decks = [];
   if (cfg.decks.length === 0) {
     cfg.decks.push({
-      id: pure.DEFAULT_DECK_ID,
-      name: "",
-      hotkey: "",
+        id: pure.DEFAULT_DECK_ID,
+        name: "",
+        hotkey: "",
         order: 0,
-      window_rules: structuredClone($state.snapshot(cfg.window_rules ?? [])),
-      process_rules: structuredClone($state.snapshot(cfg.process_rules ?? [])),
+        window_rules: structuredClone($state.snapshot(cfg.window_rules ?? [])),
+        process_rules: structuredClone($state.snapshot(cfg.process_rules ?? [])),
         overrides: {},
     });
     cfg.active_deck = pure.DEFAULT_DECK_ID;
   }
-    for (const [i, deck] of cfg.decks.entries()) {
-        deck.overrides ??= {};
-        if (typeof deck.order !== "number") deck.order = i;
-    }
+  for (const [i, deck] of cfg.decks.entries()) {
+    deck.overrides ??= {};
+    if (typeof deck.order !== "number") deck.order = i;
+  }
   if (!cfg.decks.some((d) => d.id === cfg.active_deck)) {
     cfg.active_deck = cfg.decks[0].id;
   }
@@ -85,8 +85,8 @@ export function switchDeck(id) {
   if (!target) return false;
   cfg.window_rules = structuredClone($state.snapshot(target.window_rules ?? []));
   cfg.process_rules = structuredClone($state.snapshot(target.process_rules ?? []));
-    // 工作区级字段都在 config.setting 下。
-    Object.assign(cfg.setting, structuredClone($state.snapshot(effectiveScope(target))));
+  // 工作区级字段都在 config.setting 下。
+  Object.assign(cfg.setting, structuredClone($state.snapshot(effectiveScope(target))));
   cfg.active_deck = id;
   // 立即落盘，核心据此重载并交换窗口。
   scheduleSave(0);
@@ -99,38 +99,38 @@ export function addDeck(name = "", hotkey = "") {
   const cfg = app.config;
   if (!cfg) return null;
   const id = pure.newDeckId();
-    cfg.decks.push({
-        id,
-        name: name || pure.nextDeckName(cfg.decks, t),
-        hotkey,
-        order: cfg.decks.length,
-        window_rules: [],
-        process_rules: [],
-        overrides: {},
-    });
-    return id;
+  cfg.decks.push({
+      id,
+      name: name || pure.nextDeckName(cfg.decks, t),
+      hotkey,
+      order: cfg.decks.length,
+      window_rules: [],
+      process_rules: [],
+      overrides: {},
+  });
+  return id;
 }
 
 /** 用一组窗口替换某个工作区的全部绑定。 */
 export function setDeckWindows(deck, windows) {
-    if (!deck) return;
-    deck.window_rules = windows.map(windowRuleFromWindow);
-    deck.process_rules = [];
+  if (!deck) return;
+  deck.window_rules = windows.map(windowRuleFromWindow);
+  deck.process_rules = [];
 }
 
 /** 按一组窗口新建工作区，返回其 id。 */
 export function addDeckFromWindows(windows) {
-    const cfg = app.config;
-    if (!cfg || windows.length === 0) return null;
-    const id = addDeck();
-    if (!id) return null;
-    setDeckWindows(deckById(id), windows);
+  const cfg = app.config;
+  if (!cfg || windows.length === 0) return null;
+  const id = addDeck();
+  if (!id) return null;
+  setDeckWindows(deckById(id), windows);
   return id;
 }
 
 /** 改工作区自身的字段，如名称与直达热键。 */
 export function updateDeck(deck, fields) {
-    if (deck) Object.assign(deck, fields);
+  if (deck) Object.assign(deck, fields);
 }
 
 /** 删除工作区；最后一个不可删。删的是启用中的则先切到相邻一个。 */
@@ -144,24 +144,24 @@ export function removeDeck(id) {
     switchDeck(cfg.decks[(index + 1) % cfg.decks.length].id);
   }
   cfg.decks.splice(index, 1);
-    renumber();
+  renumber();
   return true;
 }
 
 /** 把某个工作区挪到指定位置（0 起）；越界就不动。返回是否真的挪了。 */
 export function moveDeckTo(id, to) {
-    const list = app.config?.decks ?? [];
-    const from = list.findIndex((d) => d.id === id);
-    if (from < 0 || to < 0 || to >= list.length || to === from) return false;
-    const [deck] = list.splice(from, 1);
-    list.splice(to, 0, deck);
-    renumber();
-    return true;
+  const list = app.config?.decks ?? [];
+  const from = list.findIndex((d) => d.id === id);
+  if (from < 0 || to < 0 || to >= list.length || to === from) return false;
+  const [deck] = list.splice(from, 1);
+  list.splice(to, 0, deck);
+  renumber();
+  return true;
 }
 
 /** order 重排成 0,1,2…，与后端归一的做法一致。 */
 function renumber() {
-    for (const [i, deck] of (app.config?.decks ?? []).entries()) {
-        deck.order = i;
-    }
+  for (const [i, deck] of (app.config?.decks ?? []).entries()) {
+    deck.order = i;
+  }
 }

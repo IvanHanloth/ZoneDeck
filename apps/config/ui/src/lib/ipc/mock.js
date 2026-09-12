@@ -27,12 +27,12 @@ const mockConfig = {
     deck_cycle_hotkey: "",
     deck_cycle_hook: false,
     deck_cycle_intercept: false,
-      capture_windows_hotkey: "",
-      capture_windows_hook: false,
-      capture_windows_intercept: false,
-      capture_deck_hotkey: "",
-      capture_deck_hook: false,
-      capture_deck_intercept: false,
+    capture_windows_hotkey: "",
+    capture_windows_hook: false,
+    capture_windows_intercept: false,
+    capture_deck_hotkey: "",
+    capture_deck_hook: false,
+    capture_deck_intercept: false,
   },
   setting: {
     mute_after_hide: true,
@@ -148,9 +148,9 @@ const mockConfig = {
           include_background: false,
         },
       ],
-        order: 0,
-        // 一项都不覆盖：这个工作区完全用全局配置。
-        overrides: {},
+      order: 0,
+      // 一项都不覆盖：这个工作区完全用全局配置。
+      overrides: {},
     },
     {
       id: "deck-work",
@@ -186,9 +186,9 @@ const mockConfig = {
         },
       ],
       process_rules: [],
-        order: 1,
-        // 只改了这几项，其余仍跟着全局走。
-        overrides: {
+      order: 1,
+      // 只改了这几项，其余仍跟着全局走。
+      overrides: {
         minimize_before_hide: true,
         freeze_after_hide: true,
         auto_hide_enabled: true,
@@ -201,32 +201,32 @@ const mockConfig = {
       hotkey: "",
       window_rules: [],
       process_rules: [],
-        order: 2,
-        overrides: {
+      order: 2,
+      overrides: {
         mute_after_hide: false,
         mouse_enabled: false,
-        },
+      },
     },
   ],
-    active_deck: "default",
-    // 全局配置：所有工作区的基准。真实环境由后端写全。
-    global_scope: {
-        mute_after_hide: true,
-        send_before_hide: false,
-        resume_media_after_show: false,
-        minimize_before_hide: false,
-        hide_current: true,
-        freeze_after_hide: false,
-        enhanced_freeze: false,
-        power_scope: "self",
-        efficiency_after_hide: false,
-        efficiency_scope: "self",
-        trim_memory_after_freeze: false,
-        mouse_enabled: true,
-        corners_enabled: true,
-        auto_hide_enabled: false,
-        auto_hide_time: 5,
-    },
+  active_deck: "default",
+  // 全局配置：所有工作区的基准。真实环境由后端写全。
+  global_scope: {
+    mute_after_hide: true,
+    send_before_hide: false,
+    resume_media_after_show: false,
+    minimize_before_hide: false,
+    hide_current: true,
+    freeze_after_hide: false,
+    enhanced_freeze: false,
+    power_scope: "self",
+    efficiency_after_hide: false,
+    efficiency_scope: "self",
+    trim_memory_after_freeze: false,
+    mouse_enabled: true,
+    corners_enabled: true,
+    auto_hide_enabled: false,
+    auto_hide_time: 5,
+  },
 };
 
 const mockWindows = [
@@ -266,59 +266,59 @@ let mockPowerStats = {
 export function mockInvoke(cmd, args) {
   switch (cmd) {
     case "load_config":
-      return { config: structuredClone(savedConfig), fallback: null, schema_note: null };
+    return { config: structuredClone(savedConfig), fallback: null, schema_note: null };
     case "list_windows":
-      return structuredClone(mockWindows);
+    return structuredClone(mockWindows);
     case "window_icons":
-      return {};
+    return {};
     case "autostart_status":
-      return { enabled: mockAutostart, method: mockAutostart ? "task" : null };
+    return { enabled: mockAutostart, method: mockAutostart ? "task" : null };
     case "core_status":
-      return {
-        running: true,
-        hidden: false,
-        elevated: false,
-        monitoring: mockMonitoring,
-        auto_hide_enabled: activeAutoHide(savedConfig),
-        active_deck: savedConfig.active_deck,
-        config_rev: 0,
-      };
+    return {
+      running: true,
+      hidden: false,
+      elevated: false,
+      monitoring: mockMonitoring,
+      auto_hide_enabled: activeAutoHide(savedConfig),
+      active_deck: savedConfig.active_deck,
+      config_rev: 0,
+    };
     case "save_config":
-      if (args?.config) savedConfig = structuredClone(args.config);
-      return null;
+    if (args?.config) savedConfig = structuredClone(args.config);
+    return null;
     case "set_hotkeys_enabled":
-      mockMonitoring = !!args?.enabled;
-      return true;
+    mockMonitoring = !!args?.enabled;
+    return true;
     case "start_core":
     case "restart_core":
-      return true;
+    return true;
     case "pssuspend_available":
-      return false;
+    return false;
     case "power_stats":
-      return structuredClone(mockPowerStats);
+    return structuredClone(mockPowerStats);
     case "reset_power_stats":
-      mockPowerStats = {
-        schema: 1,
-        since: Math.floor(Date.now() / 1000),
-        updated_at: Math.floor(Date.now() / 1000),
-        freeze_count: 0,
-        efficiency_count: 0,
-        freeze_seconds: 0,
-        efficiency_seconds: 0,
-        memory_freed_bytes: 0,
-      };
-      return null;
+    mockPowerStats = {
+      schema: 1,
+      since: Math.floor(Date.now() / 1000),
+      updated_at: Math.floor(Date.now() / 1000),
+      freeze_count: 0,
+      efficiency_count: 0,
+      freeze_seconds: 0,
+      efficiency_seconds: 0,
+      memory_freed_bytes: 0,
+    };
+    return null;
     // 预览环境拿不到键盘布局，界面回落显示位置名。
     case "key_labels":
-      return {};
+    return {};
     // 预览环境注册不了全局热键，一律报空闲。
     case "hotkey_taken":
-      return false;
+    return false;
     case "whitelist_builtins":
-      return [{ key: "core", names: ["ZoneDeck.exe", "core.exe"] }];
+    return [{ key: "core", names: ["ZoneDeck.exe", "core.exe"] }];
     // 预览环境没有 regex crate，用 JS 近似；真实判定在后端。
     case "regex_breadth":
-      return (args?.patterns ?? []).map((p) => {
+    return (args?.patterns ?? []).map((p) => {
         try {
           const re = new RegExp(p);
           return ["", "文档 A", "C:\\Program Files\\a.exe", "窗口", "abc123"].filter((s) =>
@@ -327,57 +327,57 @@ export function mockInvoke(cmd, args) {
         } catch {
           return null;
         }
-      });
+    });
     // 浏览器预览没法真的去屏幕上指窗口，回一个固定的假窗口演示流程。
     case "pick_window":
-      return structuredClone(mockWindows[3]);
+    return structuredClone(mockWindows[3]);
     // 检查器是纯 Win32 交互，预览环境里空转。
     case "inspect_window":
-      return null;
+    return null;
     case "startup_action":
-      return null;
+    return null;
     // 浏览器预览没有 DWM，一律走不透明底色。
     case "backdrop_kind":
-      return "solid";
+    return "solid";
     case "set_autostart":
-      mockAutostart = !!args?.enabled;
-      return null;
+    mockAutostart = !!args?.enabled;
+    return null;
     case "quit_core":
     case "show_windows":
     case "show_all_windows":
     case "open_log_dir":
     case "open_program_dir":
-      return null;
+    return null;
     case "app_info":
-      return {
-        name: "ZoneDeck",
-        version: "3.0.0",
-        website: "https://github.com/IvanHanloth/ZoneDeck",
-        author: "Ivan Hanloth",
-        email: "ivan@hanloth.com",
-        blog: "https://blog.ivan-hanloth.cn/",
-        license: "MIT",
-      };
+    return {
+      name: "ZoneDeck",
+      version: "3.0.0",
+      website: "https://github.com/IvanHanloth/ZoneDeck",
+      author: "Ivan Hanloth",
+      email: "ivan@hanloth.com",
+      blog: "https://blog.ivan-hanloth.cn/",
+      license: "MIT",
+    };
     case "verhub_project_links":
-      return {
-        name: "ZoneDeck",
-        website_url: "https://zonedeck.ivan-hanloth.cn/",
-        repo_url: "https://github.com/IvanHanloth/ZoneDeck",
-        docs_url: "https://zonedeck.ivan-hanloth.cn/guide/",
-        author: "Ivan Hanloth",
-        author_homepage_url: "https://www.ivan-hanloth.cn/",
-        locale: args?.locale ?? null,
-        fetched_at: Math.floor(Date.now() / 1000),
-      };
+    return {
+      name: "ZoneDeck",
+      website_url: "https://zonedeck.ivan-hanloth.cn/",
+      repo_url: "https://github.com/IvanHanloth/ZoneDeck",
+      docs_url: "https://zonedeck.ivan-hanloth.cn/guide/",
+      author: "Ivan Hanloth",
+      author_homepage_url: "https://www.ivan-hanloth.cn/",
+      locale: args?.locale ?? null,
+      fetched_at: Math.floor(Date.now() / 1000),
+    };
     case "verhub_check_update":
-      return {
-        should_update: false,
-        required: false,
-        reason_codes: [],
-        current_version: "3.0.0",
-        latest_version: null,
-        target_version: null,
-      };
+    return {
+      should_update: false,
+      required: false,
+      reason_codes: [],
+      current_version: "3.0.0",
+      latest_version: null,
+      target_version: null,
+    };
     case "verhub_announcements": {
       // 按 locale 取译文、缺译文回落默认内容，与服务端一致。
       const texts = {
@@ -406,7 +406,7 @@ export function mockInvoke(cmd, args) {
       ];
     }
     case "verhub_feedback_options":
-      return { github_forward_available: true, contact_required_for_forward: true };
+    return { github_forward_available: true, contact_required_for_forward: true };
     // 预览环境不联网，埋点一律空转。
     case "analytics_track":
     case "analytics_set_consent":
@@ -414,13 +414,13 @@ export function mockInvoke(cmd, args) {
     case "verhub_submit_feedback":
     case "verhub_upload_log":
     case "open_external":
-      return null;
+    return null;
     case "current_session_log":
-      return [
-        "[mock] 2026-07-14 12:00:00 [START] 核心启动 3.1.0（配置 schema v3.0.0.0，日志等级 warn）",
-        "[mock] 2026-07-14 12:00:05 [WARN] 这是预览环境的假日志",
-      ].join("\n");
+    return [
+      "[mock] 2026-07-14 12:00:00 [START] 核心启动 3.1.0（配置 schema v3.0.0.0，日志等级 warn）",
+      "[mock] 2026-07-14 12:00:05 [WARN] 这是预览环境的假日志",
+    ].join("\n");
     default:
-      return null;
+    return null;
   }
 }
