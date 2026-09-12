@@ -2,6 +2,7 @@
 //!
 //! 只用公开 API，故放集成测试目录；文件 IO 的边角另见 `config_file_io.rs`。
 
+use zonedeck_common::APP_CONFIG_VERSION;
 use zonedeck_common::config::*;
 use zonedeck_common::model::{ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 
@@ -1098,7 +1099,7 @@ fn pre_migration_json() -> &'static str {
     r#"{
         "version": "v3.3.0.0",
         "hotkey": {"hide_hotkey": "F12"},
-        "setting": {"hide_config_after_hide": true},
+        "setting": {"hide_config_after_hide": true, "mouse": {"middle": {"enabled": true, "clicks": 2}}},
         "decks": [
             {"id": "a", "name": "A", "overrides": {"hide_hotkey": "F12", "freeze_after_hide": true}},
             {"id": "b", "name": "B", "overrides": {"hide_hotkey": "Ctrl+W", "hide_config_after_hide": false}},
@@ -1214,7 +1215,106 @@ fn scope_migration_note_is_not_repeated_after_save() {
 
     let raw: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(raw["version"], "v3.3.1.0");
+    assert_eq!(raw["version"], APP_CONFIG_VERSION);
+}
+
+/// 手势改为全局的字段。
+const MOVED_GESTURE_KEYS: [&str; 7] = [
+    "mouse",
+    "top_left_hide",
+    "top_right_hide",
+    "bottom_left_hide",
+    "bottom_right_hide",
+    "corner_fast_only",
+    "allow_move_restore",
+];
+
+/// v3.3.1.0 格式：启用工作区 A 用中键双击 + 左上角；B 把鼠标按键全关，C 把四个角全关，
+/// D 换了另一颗按键（无法用开关表达）。
+fn pre_gesture_json() -> &'static str {
+    r#"{
+        "version": "v3.3.1.0",
+        "setting": {
+            "mouse": {"middle": {"enabled": true, "clicks": 2}},
+            "top_left_hide": true
+        },
+        "decks": [
+            {"id": "a", "name": "A"},
+            {"id": "b", "name": "B", "overrides": {"mouse": {"middle": {"enabled": false}}}},
+            {"id": "c", "name": "C", "overrides": {
+                "top_left_hide": false, "top_right_hide": false,
+                "bottom_left_hide": false, "bottom_right_hide": false
+            }},
+            {"id": "d", "name": "D", "overrides": {"mouse": {"right": {"enabled": true}}}}
+        ],
+        "active_deck": "a",
+        "global_scope": {
+            "mouse": {"middle": {"enabled": true, "clicks": 2}},
+            "top_left_hide": true
+        }
+    }"#
+}
+
+#[test]
+fn a_deck_with_every_mouse_button_off_becomes_a_closed_mouse_channel() {
+    let c = Config::from_json(pre_gesture_json()).unwrap();
+    assert!(
+        c.setting.mouse.middle.enabled && c.setting.top_left_hide,
+        "手势定义取迁移前启用工作区的生效值"
+    );
+    for (deck, mouse, corners) in [
+        ("a", true, true),
+        ("b", false, true),
+        ("c", true, false),
+        ("d", true, true),
+    ] {
+        let scope = c.effective_scope(deck);
+        assert_eq!(
+            (scope.mouse_enabled, scope.corners_enabled),
+            (mouse, corners),
+            "工作区 {deck}"
+        );
+    }
+
+    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    let decks = saved["decks"].as_array().unwrap();
+    let scopes =
+        std::iter::once(&saved["global_scope"]).chain(decks.iter().map(|d| &d["overrides"]));
+    for scope in scopes {
+        for key in MOVED_GESTURE_KEYS {
+            assert!(scope.get(key).is_none(), "{key} 不应再写出: {scope}");
+        }
+    }
+}
+
+#[test]
+fn the_gesture_migration_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, pre_gesture_json()).unwrap();
+
+    let (config, note) = Config::load_reporting(&path).unwrap();
+    assert!(
+        migration_message(note).contains("「D」鼠标按键隐藏"),
+        "换了按键的工作区无法用开关表达，须说明"
+    );
+    config.save(&path).unwrap();
+
+    let (again, note) = Config::load_reporting(&path).unwrap();
+    assert_eq!(note, None, "迁移说明只出现一次");
+    assert_eq!(again.decks, config.decks);
+    assert_eq!(again.setting, config.setting);
+}
+
+#[test]
+fn a_gesture_migration_note_skips_decks_whose_channel_was_closed() {
+    let msg = migration_message(load_reporting_json(pre_gesture_json()).1);
+    assert!(
+        !msg.contains("「A」"),
+        "启用工作区的值就是新的全局值: {msg}"
+    );
+    assert!(!msg.contains("「B」"), "鼠标通道已关，行为不变: {msg}");
+    assert!(!msg.contains("「C」"), "四角通道已关，行为不变: {msg}");
 }
 
 /// main 分支格式（v3.0.0.0，没有工作区）。
@@ -1224,7 +1324,10 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
         r#"{
             "version": "v3.0.0.0",
             "hotkey": {"hide_hotkey": "Ctrl+Alt+Z", "hide_intercept": true},
-            "setting": {"hide_icon_after_hide": true, "hide_config_after_hide": false}
+            "setting": {
+                "hide_icon_after_hide": true, "hide_config_after_hide": false,
+                "mouse": {"side1": {"enabled": true}}, "bottom_right_hide": true
+            }
         }"#,
     );
     assert_eq!(note, None);
@@ -1232,6 +1335,15 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
     assert!(c.hotkey.hide_intercept && c.hotkey.hide_hook);
     assert!(c.setting.hide_icon_after_hide);
     assert!(!c.setting.hide_config_after_hide);
+    assert!(
+        c.setting.mouse.side1.enabled && c.setting.bottom_right_hide,
+        "手势原样留在全局"
+    );
+    let scope = c.effective_scope(DEFAULT_DECK_ID);
+    assert!(
+        scope.mouse_enabled && scope.corners_enabled,
+        "两个通道都开着"
+    );
 }
 
 #[test]
@@ -1239,7 +1351,7 @@ fn deck_scope_only_holds_setting_fields() {
     let scope = serde_json::to_value(DeckScope::default()).unwrap();
     let setting = serde_json::to_value(Setting::default()).unwrap();
     let keys: Vec<&String> = scope.as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 20, "{keys:?}");
+    assert_eq!(keys.len(), 15, "{keys:?}");
     for key in keys {
         assert!(setting.get(key).is_some(), "{key} 不是 Setting 的字段");
     }
@@ -1358,7 +1470,7 @@ fn deck_switch_notification_normalizes_idempotently() {
 fn a_current_schema_config_gets_no_migration_note() {
     let (c, note) = load_reporting_json(
         r#"{
-            "version": "v3.3.1.0",
+            "version": "v3.3.2.0",
             "hotkey": {"hide_hotkey": "F12"},
             "decks": [{"id": "a"}, {"id": "b", "overrides": {"hide_hotkey": "Ctrl+W"}}],
             "active_deck": "b"

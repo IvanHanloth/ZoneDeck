@@ -39,7 +39,7 @@
             {:else if app.globalSection === "power"}
                 <PowerPanel setting={scope}/>
             {:else}
-                <HotkeysPanel setting={scope}/>
+                <HotkeysPanel setting={scope} gestures={app.config.setting} level="global"/>
             {/if}
         </div>
     {/if}

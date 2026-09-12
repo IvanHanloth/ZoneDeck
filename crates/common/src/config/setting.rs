@@ -143,9 +143,13 @@ pub struct Setting {
     pub trim_memory_after_freeze: bool,
     #[serde(default)]
     pub show_float_window: bool,
-    /// 鼠标触发条件；缺这一节时全关。
+    /// 鼠标触发条件；缺这一节时全关。手势定义是全局的，各工作区只用
+    /// [`Setting::mouse_enabled`] 决定开不开这个通道。
     #[serde(default = "MouseSetting::all_off")]
     pub mouse: MouseSetting,
+    /// 本工作区是否启用鼠标按键触发。
+    #[serde(default = "default_true")]
+    pub mouse_enabled: bool,
     /// 仅用于反序列化迁移，迁移后清零、不再写回文件。
     #[serde(default, skip_serializing)]
     pub middle_button_hide: bool,
@@ -157,6 +161,9 @@ pub struct Setting {
     pub auto_hide_enabled: bool,
     #[serde(default = "default_auto_hide_time")]
     pub auto_hide_time: u32,
+    /// 本工作区是否启用屏幕四角触发；哪几个角是全局设置。
+    #[serde(default = "default_true")]
+    pub corners_enabled: bool,
     #[serde(default)]
     pub top_left_hide: bool,
     #[serde(default)]
@@ -208,11 +215,13 @@ impl Default for Setting {
             trim_memory_after_freeze: false,
             show_float_window: false,
             mouse: MouseSetting::default(),
+            mouse_enabled: true,
             middle_button_hide: false,
             side_button1_hide: false,
             side_button2_hide: false,
             auto_hide_enabled: false,
             auto_hide_time: DEFAULT_AUTO_HIDE_TIME,
+            corners_enabled: true,
             top_left_hide: false,
             top_right_hide: false,
             bottom_left_hide: false,

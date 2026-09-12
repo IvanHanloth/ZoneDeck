@@ -204,13 +204,13 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 
 ## 工作区与配置分层
 
-每个工作区是一组窗口 / 进程规则、一个直达热键，以及它对全局配置的单独设置。可单独设置的字段（`DeckScope`，共 20 个，清单见[配置文件字段](/dev/config-reference#可单独设置的字段)）分三层存放：
+每个工作区是一组窗口 / 进程规则、一个直达热键，以及它对全局配置的单独设置。可单独设置的字段（`DeckScope`，共 15 个，清单见[配置文件字段](/dev/config-reference#可单独设置的字段)）分三层存放：
 
 | 层 | 位置 | 说明 |
 | --- | --- | --- |
 | 全局配置 | `global_scope` | 各工作区的默认值 |
 | 单独设置 | `decks[].overrides` | 稀疏存放，只记单独设置的项；没记的项跟随全局，全局改了它也跟着变 |
-| 生效副本 | 顶层 `setting` 中的这 20 个字段，以及顶层 `window_rules` / `process_rules` | 全局配置叠上启用工作区的单独设置（`DeckOverrides::resolve`），规则取自启用工作区 |
+| 生效副本 | 顶层 `setting` 中的这 15 个字段，以及顶层 `window_rules` / `process_rules` | 全局配置叠上启用工作区的单独设置（`DeckOverrides::resolve`），规则取自启用工作区 |
 
 核心运行时只读生效副本。`Config::normalize` 每次读入都会重算它，所以手改顶层的这些字段无效。热键与其余设置不在 `DeckScope` 里，直接读写顶层，对所有工作区生效。配置界面的工作区页把「全局 + 覆盖」摊开给控件绑定，只把改动过的项记回 `overrides`（`pages/DeckScope.svelte`、`lib/domain/scope.js`）。
 

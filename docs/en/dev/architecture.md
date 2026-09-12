@@ -211,13 +211,13 @@ The data folder actually in use, and how it was chosen, are written to the log's
 
 ## Workspaces and configuration layers
 
-Each workspace is a set of window / process rules, a direct hotkey, and its Custom items over Global settings. The fields a workspace can customize (`DeckScope`, 20 of them; see [Configuration fields](/en/dev/config-reference#per-workspace-fields)) are stored in three layers:
+Each workspace is a set of window / process rules, a direct hotkey, and its Custom items over Global settings. The fields a workspace can customize (`DeckScope`, 15 of them; see [Configuration fields](/en/dev/config-reference#per-workspace-fields)) are stored in three layers:
 
 | Layer | Location | Description |
 | --- | --- | --- |
 | Global settings | `global_scope` | The defaults for every workspace |
 | Custom | `decks[].overrides` | Sparse: only Custom items are stored; anything else follows Global settings, including later changes to them |
-| Effective copy | These 20 fields in the top-level `setting`, plus the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied (`DeckOverrides::resolve`), plus the active workspace's rules |
+| Effective copy | These 15 fields in the top-level `setting`, plus the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied (`DeckOverrides::resolve`), plus the active workspace's rules |
 
 At run time the core reads only the effective copy. `Config::normalize` recomputes it on every load, which is why editing these top-level fields by hand has no effect. Hotkeys and the remaining settings are not part of `DeckScope`: they are read and written at the top level and apply to every workspace. The settings window's workspace pages spread "global + overrides" out for the controls to bind to, and write back only the items that changed (`pages/DeckScope.svelte`, `lib/domain/scope.js`).
 

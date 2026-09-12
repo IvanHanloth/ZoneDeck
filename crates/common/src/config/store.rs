@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 use std::path::Path;
 
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -72,6 +73,23 @@ const MOVED_SETTING_KEYS: [&str; 3] = [
     "hide_config_after_hide",
     "show_float_window",
 ];
+/// 手势定义改为全局的设置字段，工作区只留两个通道开关。
+const MOVED_GESTURE_KEYS: [&str; 7] = [
+    "mouse",
+    "top_left_hide",
+    "top_right_hide",
+    "bottom_left_hide",
+    "bottom_right_hide",
+    "corner_fast_only",
+    "allow_move_restore",
+];
+/// 四角字段：通道开关按整组判定。
+const CORNER_KEYS: [&str; 4] = [
+    "top_left_hide",
+    "top_right_hide",
+    "bottom_left_hide",
+    "bottom_right_hide",
+];
 
 /// 反序列化前从原始 JSON 摘出的、移出字段在各工作区迁移前的取值来源。
 pub(super) struct ScopeMigrationScan {
@@ -103,12 +121,33 @@ impl ScopeMigrationScan {
         }
     }
 
-    /// 仅对早于 [`SCOPE_MIGRATION_VERSION`] 的配置：各工作区迁移前的生效值（自身覆盖 →
-    /// 全局配置 → 默认值）与现在的全局值比较，逐项列出不同的；都相同时为 `None`。
+    /// 各工作区迁移前的生效值（自身覆盖 → 全局配置 → 默认值）与现在的全局值比较，
+    /// 逐波列出被统一掉的项；都相同时为 `None`。每一波只对早于它那个版本的配置生成。
     pub(super) fn note(&self, config: &Config) -> Option<LoadNote> {
-        if compare_schema(&config.version, SCOPE_MIGRATION_VERSION) != Some(Ordering::Less) {
-            return None;
+        let mut parts = Vec::new();
+        if older_than(&config.version, SCOPE_MIGRATION_VERSION) {
+            let changes = self.moved_changes(config);
+            if !changes.is_empty() {
+                parts.push(format!(
+                    "隐藏类热键与「隐藏时」选项改为全局设置，以下工作区原来的值已统一：{}",
+                    changes.join("；")
+                ));
+            }
         }
+        if older_than(&config.version, GESTURE_MIGRATION_VERSION) {
+            let changes = self.gesture_changes(config);
+            if !changes.is_empty() {
+                parts.push(format!(
+                    "鼠标与四角的手势改为全局设置，以下工作区原来的设置已统一：{}",
+                    changes.join("；")
+                ));
+            }
+        }
+        (!parts.is_empty()).then(|| LoadNote::ScopeMigrated(parts.join("。")))
+    }
+
+    /// 隐藏类热键与「隐藏时」选项：逐项列出与新全局值不同的。
+    fn moved_changes(&self, config: &Config) -> Vec<String> {
         let current = moved_values(&config.hotkey, &config.setting);
         let mut changes = Vec::new();
         for (label, overrides) in &self.decks {
@@ -124,13 +163,94 @@ impl ScopeMigrationScan {
                 }
             }
         }
-        (!changes.is_empty()).then(|| {
-            LoadNote::ScopeMigrated(format!(
-                "隐藏类热键与「隐藏时」选项改为全局设置，以下工作区原来的值已统一：{}",
-                changes.join("；")
-            ))
-        })
+        changes
     }
+
+    /// 手势定义：逐个工作区列出被统一掉的那几项；已迁移为关闭通道的不算。
+    fn gesture_changes(&self, config: &Config) -> Vec<String> {
+        let new = &config.setting;
+        let mut changes = Vec::new();
+        for (label, overrides) in &self.decks {
+            let old: Setting = resolve_layers(&MOVED_GESTURE_KEYS, &[overrides, &self.global]);
+            let mut items = Vec::new();
+            if !mouse_channel_off(overrides) && old.mouse != new.mouse {
+                items.push("鼠标按键隐藏");
+            }
+            if !corners_channel_off(overrides, &self.global) {
+                if corners_of(&old) != corners_of(new) {
+                    items.push("移动到屏幕四角隐藏");
+                }
+                if old.corner_fast_only != new.corner_fast_only {
+                    items.push("仅快速移动触发");
+                }
+                if old.allow_move_restore != new.allow_move_restore {
+                    items.push("角落恢复");
+                }
+            }
+            if !items.is_empty() {
+                changes.push(format!("「{label}」{}", items.join("、")));
+            }
+        }
+        changes
+    }
+}
+
+/// 手势改为全局时的通道开关迁移：原先把鼠标按键全关、或四角全关的工作区，
+/// 改为关掉对应通道，行为不变。就地改原始 JSON，幂等。
+pub(super) fn migrate_gesture_channels(raw: &mut Value) {
+    // 没有 version 的配置按当前版本处理，不迁移。
+    let stale = raw
+        .get("version")
+        .and_then(Value::as_str)
+        .is_some_and(|v| older_than(v, GESTURE_MIGRATION_VERSION));
+    if !stale {
+        return;
+    }
+    let global = moved_entries(raw.get("global_scope"));
+    for deck in raw
+        .get_mut("decks")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        let overrides = moved_entries(deck.get("overrides"));
+        let channels = [
+            ("mouse_enabled", mouse_channel_off(&overrides)),
+            ("corners_enabled", corners_channel_off(&overrides, &global)),
+        ];
+        let Some(target) = deck.get_mut("overrides").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for (key, closed) in channels {
+            if closed {
+                target.insert(key.to_string(), Value::Bool(false));
+            }
+        }
+    }
+}
+
+/// 这个工作区原先是不是把鼠标按键全关了：整块覆盖过 `mouse`，且其中没有启用的键。
+fn mouse_channel_off(overrides: &Map<String, Value>) -> bool {
+    overrides.get("mouse").is_some_and(Value::is_object)
+        && !resolve_layers::<Setting>(&["mouse"], &[overrides])
+            .mouse
+            .any_enabled()
+}
+
+/// 这个工作区原先是不是把四角全关了：覆盖过任一个角，且生效值里一个角都没开。
+fn corners_channel_off(overrides: &Map<String, Value>, global: &Map<String, Value>) -> bool {
+    CORNER_KEYS.iter().any(|key| overrides.contains_key(*key))
+        && corners_of(&resolve_layers(&CORNER_KEYS, &[overrides, global])) == [false; 4]
+}
+
+/// 四个角的开关，顺序同 [`CORNER_KEYS`]。
+fn corners_of(setting: &Setting) -> [bool; 4] {
+    [
+        setting.top_left_hide,
+        setting.top_right_hide,
+        setting.bottom_left_hide,
+        setting.bottom_right_hide,
+    ]
 }
 
 /// 取出对象里的移出字段，`null` 视为缺失；不是对象时为空。
@@ -141,6 +261,7 @@ fn moved_entries(section: Option<&Value>) -> Map<String, Value> {
     MOVED_HOTKEY_KEYS
         .iter()
         .chain(&MOVED_SETTING_KEYS)
+        .chain(&MOVED_GESTURE_KEYS)
         .filter_map(|key| {
             let value = section.get(*key).filter(|v| !v.is_null())?;
             Some((key.to_string(), value.clone()))
@@ -148,12 +269,17 @@ fn moved_entries(section: Option<&Value>) -> Map<String, Value> {
         .collect()
 }
 
-/// 逐键取第一层里类型相符的值，都没有时回落默认值。
-fn resolve_layers<T: DeserializeOwned + Default>(
+/// 逐键取第一层里类型相符的值，都没有时回落 `T` 的默认值（即工作区级字段的默认值，
+/// 与缺整节时的回落一致）。
+fn resolve_layers<T: DeserializeOwned + Serialize + Default>(
     keys: &[&str],
     layers: &[&Map<String, Value>],
 ) -> T {
-    let mut picked = Map::new();
+    let fallback = serde_json::to_value(T::default()).unwrap_or_default();
+    let mut picked: Map<String, Value> = keys
+        .iter()
+        .filter_map(|key| Some((key.to_string(), fallback.get(*key)?.clone())))
+        .collect();
     for key in keys {
         let found = layers
             .iter()
@@ -232,6 +358,13 @@ pub(super) fn parse_schema_version(value: &str) -> Option<Vec<u64>> {
 
 /// 隐藏类热键与「隐藏时」选项移出工作区级时的 schema 版本；更早的配置才需要迁移说明。
 const SCOPE_MIGRATION_VERSION: &str = "v3.3.1.0";
+/// 鼠标与四角的手势移出工作区级时的 schema 版本。
+const GESTURE_MIGRATION_VERSION: &str = "v3.3.2.0";
+
+/// 文件的 schema 版本是否早于某一次迁移；任一方解析失败时为 false。
+fn older_than(file_version: &str, migration: &str) -> bool {
+    compare_schema(file_version, migration) == Some(Ordering::Less)
+}
 
 /// 两个 schema 版本的先后；任一方解析失败时为 `None`。比较时短的一方按 0 补齐。
 fn compare_schema(a: &str, b: &str) -> Option<Ordering> {

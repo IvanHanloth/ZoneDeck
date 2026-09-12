@@ -6,19 +6,14 @@
 import {deckName} from "./decks.js";
 import {isRowOverridden, resolveScope} from "./scope.js";
 
-/** 屏幕四角：页面上是一个选择器，合为一行。 */
-export const CORNER_FIELDS = ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"];
-
 /** 各页的行，顺序与页面一致；`tab` 为页面 id。 */
 const PAGES = [
     {
         tab: "hotkeys",
         titleKey: "tab.hotkeys",
         rows: [
-            {fields: ["mouse"], labelKey: "hotkeys.mouseCard", kind: "mouse"},
-            {fields: CORNER_FIELDS, labelKey: "hotkeys.cornerCard", kind: "corners"},
-            {fields: ["corner_fast_only"], labelKey: "hotkeys.fastOnly"},
-            {fields: ["allow_move_restore"], labelKey: "hotkeys.cornerRestore"},
+            {fields: ["mouse_enabled"], labelKey: "hotkeys.mouseEnabled"},
+            {fields: ["corners_enabled"], labelKey: "hotkeys.cornersEnabled"},
             {fields: ["auto_hide_enabled"], labelKey: "hotkeys.autoHide"},
             {fields: ["auto_hide_time"], labelKey: "hotkeys.idleTime", kind: "minutes"},
         ],
@@ -60,16 +55,6 @@ const SCOPE_LABELS = {
     image: "power.scopeImage",
 };
 
-const MOUSE_BUTTONS = ["left", "middle", "right", "side1", "side2"];
-const CLICK_LABELS = ["mouse.singleClick", "mouse.doubleClick", "mouse.tripleClick"];
-
-const CORNER_LABELS = {
-    top_left_hide: "corner.topLeft",
-    top_right_hide: "corner.topRight",
-    bottom_left_hide: "corner.bottomLeft",
-    bottom_right_hide: "corner.bottomRight",
-};
-
 /** 一行的值文案；`t` 为取文案的函数。 */
 function formatValue(row, scope, t) {
     const v = scope?.[row.fields[0]];
@@ -78,31 +63,10 @@ function formatValue(row, scope, t) {
             return SCOPE_LABELS[v] ? t(SCOPE_LABELS[v]) : String(v ?? "");
         case "minutes":
             return `${v ?? 0} ${t("hotkeys.minutes")}`;
-        case "mouse":
-            return formatMouse(v, t);
-        case "corners":
-            return formatCorners(scope, t);
         default:
             if (typeof v === "boolean") return t(v ? "common.on" : "common.off");
             return v == null || v === "" ? t("common.empty") : String(v);
     }
-}
-
-/** 鼠标：逐个列出启用了的按键与它的连击次数，都没启用就是「未启用」。 */
-function formatMouse(mouse, t) {
-    const on = MOUSE_BUTTONS.filter((k) => mouse?.[k]?.enabled).map((k) => {
-        const btn = mouse[k];
-        const clicks = t(CLICK_LABELS[Math.min(btn.clicks ?? 1, CLICK_LABELS.length) - 1]);
-        const mods = btn.modifiers ? `${btn.modifiers}+` : "";
-        return `${mods}${t(`mouse.${k}`)} ${clicks}`;
-    });
-    return on.length ? on.join("、") : t("mouse.notEnabled");
-}
-
-/** 四角：列出已启用的角，都没启用就是「未启用」。 */
-function formatCorners(scope, t) {
-    const on = CORNER_FIELDS.filter((f) => scope?.[f]).map((f) => t(CORNER_LABELS[f]));
-    return on.length ? on.join("、") : t("mouse.notEnabled");
 }
 
 /** `field` 所在那一行的值文案；`field` 可以是行内任一字段，没登记的字段按原始值显示。 */

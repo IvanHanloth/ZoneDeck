@@ -7,7 +7,7 @@ title: Hotkeys, mouse & idle
 ZoneDeck offers several ways to trigger hiding and restoring: keyboard hotkeys, mouse button clicks, fast movement into a screen corner, and auto-hide on idle. They live in two places in the settings window:
 
 - **Hotkeys** (in the navigation pane): every keyboard hotkey, applying to all workspaces.
-- **Mouse & idle**: mouse buttons, screen corners and auto-hide on idle. **Global settings › Mouse & idle** holds the defaults for every workspace, and each workspace can customize them on its own Mouse & idle page; see [Workspaces](/en/guide/workspaces).
+- **Mouse & idle**: mouse buttons, screen corners and auto-hide on idle. How the gestures work is set once in **Global settings › Mouse & idle**; each workspace only decides whether those two channels are on; see [Workspaces](/en/guide/workspaces).
 
 ![ZoneDeck Hotkeys page](/static/screenshot-2.png)
 
@@ -82,11 +82,19 @@ The numeric keypad, the punctuation keys (semicolon, equals, comma, minus, perio
 
 ## Mouse & idle
 
-Mouse buttons, screen corners and auto-hide on idle are on the Mouse & idle page. **Global settings › Mouse & idle** holds the defaults for every workspace; when a workspace needs something different, change it on that workspace's Mouse & idle page — the row then becomes one of its Custom items, shows a "Custom" badge, and can be reset to global at any time.
+Mouse buttons, screen corners and auto-hide on idle are on the Mouse & idle page.
+
+**There is only one gesture definition, set in Global settings › Mouse & idle**: which mouse buttons, how many clicks, which corners — the same for every workspace, so a gesture never stops working after you switch. Each workspace only decides **whether** those two channels are on, which together with auto-hide makes three switches:
+
+- **Hide with mouse buttons**: off means this workspace ignores mouse buttons — handy for a gaming workspace.
+- **Hide by moving to a screen corner**: off means this workspace ignores the corners — handy while presenting, when the pointer often rests in a corner.
+- **Enable auto-hide** (with its idle time).
+
+Changing any of the three on a workspace's Mouse & idle page makes it one of that workspace's Custom items: the row shows a "Custom" badge and can be reset to global at any time. The same three items in **Global settings › Mouse & idle** are the defaults for every workspace.
 
 ### Hiding with mouse buttons
 
-Besides the keyboard, mouse buttons can trigger hiding. Five buttons are supported: **left, middle, right, side 1 (forward), side 2 (back)**.
+Besides the keyboard, mouse buttons can trigger hiding. Five buttons are supported: **left, middle, right, side 1 (forward), side 2 (back)**. Pick them in **Global settings › Mouse & idle** by expanding "Hide with mouse buttons".
 
 **Hide on middle button double click** is enabled by default, together with "restore with the same button".
 
@@ -108,7 +116,7 @@ When assigning the **left or right button**, always combine it with a multi-clic
 
 ![ZoneDeck mouse button and corner settings](/static/screenshot-3.png)
 
-Once enabled, moving the pointer **into a corner of the screen** triggers hiding / restoring. Each of the four corners (top-left, top-right, bottom-left, bottom-right) can be enabled separately.
+Once enabled, moving the pointer **into a corner of the screen** triggers hiding / restoring. Expand "Hide by moving to a screen corner" in **Global settings › Mouse & idle** to enable each of the four corners (top-left, top-right, bottom-left, bottom-right) separately.
 
 Related options:
 
@@ -116,7 +124,7 @@ Related options:
 - **Restore from a corner**: allows moving the pointer to a corner to **restore** hidden windows (by default corners only hide).
 
 ::: info
-Corner hiding relies on a low-level mouse hook (`WH_MOUSE_LL`), installed only when you enable mouse buttons or corners. If you use no mouse triggers at all, the core does not install the hook.
+Corner hiding relies on a low-level mouse hook (`WH_MOUSE_LL`), installed only when you enable mouse buttons or corners. When the active workspace has both channels off, the core does not install the hook either.
 :::
 
 ### Auto-hide when idle

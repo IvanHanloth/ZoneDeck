@@ -3,14 +3,7 @@ import {fileURLToPath} from "node:url";
 import {describe, expect, it} from "vitest";
 import zhCN from "../../locales/zh-CN.js";
 import DECK_SCOPE_FIELDS from "./deckScopeFields.json";
-import {
-    CORNER_FIELDS,
-    formatField,
-    overriddenBy,
-    overriddenCount,
-    rowFields,
-    scopeSections,
-} from "./scopeView.js";
+import {formatField, overriddenBy, overriddenCount, rowFields, scopeSections} from "./scopeView.js";
 
 /** 缺键时不静默回落，测试才能发现拼错的文案键。 */
 const MISSING = "<<missing>>";
@@ -45,23 +38,10 @@ function fullScope(over = {}) {
         efficiency_after_hide: false,
         efficiency_scope: "self",
         trim_memory_after_freeze: false,
-        mouse: {
-            left: {enabled: false, clicks: 1, modifiers: ""},
-            middle: {enabled: true, clicks: 2, modifiers: ""},
-            right: {enabled: false, clicks: 1, modifiers: ""},
-            side1: {enabled: false, clicks: 1, modifiers: ""},
-            side2: {enabled: false, clicks: 1, modifiers: ""},
-            multi_click_ms: 400,
-            allow_click_restore: true,
-        },
+        mouse_enabled: true,
+        corners_enabled: true,
         auto_hide_enabled: false,
         auto_hide_time: 10,
-        top_left_hide: false,
-        top_right_hide: false,
-        bottom_left_hide: false,
-        bottom_right_hide: false,
-        allow_move_restore: true,
-        corner_fast_only: false,
         ...over,
     };
 }
@@ -88,11 +68,16 @@ describe("字段清单对账", () => {
 });
 
 describe("rowFields", () => {
-    it("四个角合为一行", () => {
-        const rows = rowFields.filter((r) => r.some((f) => CORNER_FIELDS.includes(f)));
-        expect(rows).toEqual([
-            ["top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"],
+    it("鼠标与四角只剩两个通道开关，没有手势定义", () => {
+        const hotkeys = rowFields.flat().slice(0, 4);
+        expect(hotkeys).toEqual([
+            "mouse_enabled",
+            "corners_enabled",
+            "auto_hide_enabled",
+            "auto_hide_time",
         ]);
+        const gestures = ["mouse", "top_left_hide", "bottom_right_hide", "corner_fast_only", "allow_move_restore"];
+        expect(rowFields.flat().filter((f) => gestures.includes(f))).toEqual([]);
     });
 
     it("不再有热键行", () => {
@@ -130,29 +115,12 @@ describe("scopeSections", () => {
         expect(rows.auto_hide_time.value).toBe(`10 ${zhCN["hotkeys.minutes"]}`);
     });
 
-    it("鼠标只列启用了的按键，都没启用时显示未启用", () => {
-        const rows = rowsByField(scopeSections(fullScope(), {}, t));
-        expect(rows.mouse.value).toBe(`${zhCN["mouse.middle"]} ${zhCN["mouse.doubleClick"]}`);
-
-        const none = fullScope({mouse: {middle: {enabled: false, clicks: 2}}});
-        expect(rowsByField(scopeSections(none, {}, t)).mouse.value).toBe(zhCN["mouse.notEnabled"]);
-    });
-
-    it("四角列出已启用的角，都没启用时显示未启用", () => {
-        const on = fullScope({top_left_hide: true, bottom_right_hide: true});
-        expect(rowsByField(scopeSections(on, {}, t)).top_left_hide.value).toBe(
-            `${zhCN["corner.topLeft"]}、${zhCN["corner.bottomRight"]}`,
-        );
-        expect(rowsByField(scopeSections(fullScope(), {}, t)).top_left_hide.value).toBe(
-            zhCN["mouse.notEnabled"],
-        );
-    });
-
-    it("覆盖了四角里任意一个，整行都算单独设置", () => {
-        const rows = rowsByField(scopeSections(fullScope(), {bottom_left_hide: true}, t));
-        expect(rows.top_left_hide.overridden).toBe(true);
-        expect(rows.top_left_hide.fields).toEqual(CORNER_FIELDS);
-        expect(rows.corner_fast_only.overridden).toBe(false);
+    it("通道开关显示开 / 关，只有被覆盖的那个算单独设置", () => {
+        const overrides = {mouse_enabled: false};
+        const rows = rowsByField(scopeSections(fullScope(overrides), overrides, t));
+        expect(rows.mouse_enabled.value).toBe(zhCN["common.off"]);
+        expect(rows.mouse_enabled.overridden).toBe(true);
+        expect(rows.corners_enabled.overridden).toBe(false);
     });
 
     it("没有任何覆盖时每行都跟随全局", () => {
@@ -181,13 +149,7 @@ describe("formatField", () => {
         expect(formatField("mute_after_hide", scope, t)).toBe(zhCN["common.on"]);
         expect(formatField("power_scope", scope, t)).toBe(zhCN["power.scopeImage"]);
         expect(formatField("auto_hide_time", scope, t)).toBe(`10 ${zhCN["hotkeys.minutes"]}`);
-        expect(formatField("mouse", scope, t)).toBe(`${zhCN["mouse.middle"]} ${zhCN["mouse.doubleClick"]}`);
-    });
-
-    it("四角行里的任一字段都给出整行的值", () => {
-        const scope = fullScope({bottom_right_hide: true});
-        expect(formatField("bottom_right_hide", scope, t)).toBe(zhCN["corner.bottomRight"]);
-        expect(formatField("top_left_hide", scope, t)).toBe(zhCN["corner.bottomRight"]);
+        expect(formatField("corners_enabled", scope, t)).toBe(zhCN["common.on"]);
     });
 
     it("没登记的字段按原始值显示", () => {
@@ -200,7 +162,7 @@ describe("overriddenBy", () => {
     const decks = [
         {id: "default", name: "", overrides: {}},
         {id: "deck-empty", name: "会议模式", overrides: {mute_after_hide: false}},
-        {id: "deck-work", name: "摸鱼专用", overrides: {bottom_left_hide: true, mute_after_hide: null}},
+        {id: "deck-work", name: "摸鱼专用", overrides: {corners_enabled: false, mute_after_hide: null}},
     ];
 
     it("列出单独设置了这一行的工作区及各自的值", () => {
@@ -210,8 +172,8 @@ describe("overriddenBy", () => {
     });
 
     it("多字段的行按整行判定，值取整行的文案", () => {
-        const got = overriddenBy(decks, global, CORNER_FIELDS, t);
-        expect(got.map((r) => [r.name, r.value])).toEqual([["摸鱼专用", zhCN["corner.bottomLeft"]]]);
+        const got = overriddenBy(decks, global, ["corners_enabled", "auto_hide_time"], t);
+        expect(got.map((r) => [r.name, r.value])).toEqual([["摸鱼专用", zhCN["common.off"]]]);
     });
 
     it("没有工作区单独设置时为空", () => {
@@ -220,9 +182,9 @@ describe("overriddenBy", () => {
 });
 
 describe("overriddenCount", () => {
-    it("数的是行不是字段：四个角算一行", () => {
-        const overrides = {top_left_hide: true, bottom_right_hide: true};
-        expect(overriddenCount(fullScope(overrides), overrides, t)).toBe(1);
+    it("数的是行不是字段", () => {
+        const overrides = {mouse_enabled: false, auto_hide_enabled: true, auto_hide_time: 30};
+        expect(overriddenCount(fullScope(overrides), overrides, t)).toBe(3);
     });
 
     it("没有覆盖时为零", () => {

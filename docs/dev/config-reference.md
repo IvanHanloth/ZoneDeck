@@ -14,15 +14,15 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `version` | string | 配置 schema 版本，结构变动时才动；当前为 `v3.3.1.0` |
+| `version` | string | 配置 schema 版本，结构变动时才动；当前为 `v3.3.2.0` |
 | `app_version` | string | 上次运行过的**程序**版本；与当前程序版本不符即「更新后首次启动」，核心据此自动弹出配置界面。缺省置空 |
 | `hotkey` | object | 键盘热键，全部为全局配置，见下 |
-| `setting` | object | 主要设置，见下；其中 20 个字段是启用工作区的生效值 |
+| `setting` | object | 主要设置，见下；其中 15 个字段是启用工作区的生效值 |
 | `notifications` | object | 通知开关，见下 |
 | `verhub` | object | 更新 / 公告相关，见下 |
 | `decks` | object[] | 工作区列表，至少有一个，见[工作区](#工作区) |
 | `active_deck` | string | 当前启用的工作区 id |
-| `global_scope` | object | 全局配置：可单独设置的 20 个字段的默认值 |
+| `global_scope` | object | 全局配置：可单独设置的 15 个字段的默认值 |
 | `window_rules` | object[] | 窗口规则（细粒度）；启用工作区规则的镜像，手改无效 |
 | `process_rules` | object[] | 进程规则（粗粒度）；同上 |
 | `whitelist` | object[] | 白名单：逐进程声明忽略隐藏 / 冻结 / 静音 |
@@ -36,12 +36,12 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 
 | 层 | 字段 | 说明 |
 | --- | --- | --- |
-| 全局配置 | `global_scope` | 可单独设置的 20 个字段的默认值 |
+| 全局配置 | `global_scope` | 可单独设置的 15 个字段的默认值 |
 | 单独设置 | `decks[].overrides` | 某个工作区对全局配置的覆盖，只写出单独设置的项 |
-| 生效值 | 顶层 `setting` 中的这 20 个字段；顶层 `window_rules` / `process_rules` | 全局配置叠上启用工作区的单独设置，规则取自启用工作区；核心运行时只读这一层 |
+| 生效值 | 顶层 `setting` 中的这 15 个字段；顶层 `window_rules` / `process_rules` | 全局配置叠上启用工作区的单独设置，规则取自启用工作区；核心运行时只读这一层 |
 
 ::: warning 顶层的生效值手改无效
-每次读入配置都会按 `global_scope` 与启用工作区的 `overrides` 重算顶层的这 20 个字段，并用启用工作区的规则覆盖顶层规则。要手改，请改 `global_scope`、`decks[].overrides` 或 `decks[].window_rules` / `process_rules`。
+每次读入配置都会按 `global_scope` 与启用工作区的 `overrides` 重算顶层的这 15 个字段，并用启用工作区的规则覆盖顶层规则。要手改，请改 `global_scope`、`decks[].overrides` 或 `decks[].window_rules` / `process_rules`。
 :::
 
 热键（`hotkey`）与 `setting` 的其余字段是全局的，直接读写顶层，对所有工作区生效。用户视角的说明见[工作区](/guide/workspaces)，核心如何切换见[系统架构](/dev/architecture#工作区与配置分层)。
@@ -62,17 +62,17 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 
 ### `decks[].overrides`
 
-稀疏存放：只写出单独设置的项，键缺失或为 `null` 即跟随全局配置，全局配置改了它也跟着变。可用的键就是下面 20 个字段，取值与 `setting` 中的同名字段相同。新值恰好等于全局配置时仍记为单独设置；要让某项重新跟随全局，删掉这个键即可。
+稀疏存放：只写出单独设置的项，键缺失或为 `null` 即跟随全局配置，全局配置改了它也跟着变。可用的键就是下面 15 个字段，取值与 `setting` 中的同名字段相同。新值恰好等于全局配置时仍记为单独设置；要让某项重新跟随全局，删掉这个键即可。
 
 ### 可单独设置的字段
 
-共 20 个，全部取自 `setting`，与 `crates/common/src/config/deck.rs` 的 `deck_scope!` 及 `apps/config/ui/src/lib/domain/deckScopeFields.json` 一致：
+共 15 个，全部取自 `setting`，与 `crates/common/src/config/deck.rs` 的 `deck_scope!` 及 `apps/config/ui/src/lib/domain/deckScopeFields.json` 一致：
 
 | 界面页面 | 字段 |
 | --- | --- |
 | 隐藏设置 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current` |
 | 能效控制 | `freeze_after_hide`、`enhanced_freeze`、`power_scope`、`efficiency_after_hide`、`efficiency_scope`、`trim_memory_after_freeze` |
-| 鼠标与空闲 | `mouse`、`auto_hide_enabled`、`auto_hide_time`、`top_left_hide`、`top_right_hide`、`bottom_left_hide`、`bottom_right_hide`、`allow_move_restore`、`corner_fast_only` |
+| 鼠标与空闲 | `mouse_enabled`、`corners_enabled`、`auto_hide_enabled`、`auto_hide_time` |
 
 ## `hotkey`
 
@@ -97,7 +97,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 
 ## `setting`
 
-标 ✓ 的 20 个字段可按工作区单独设置：顶层的这些值是启用工作区的生效值，手改无效，见[工作区](#工作区)。其余字段是全局配置，直接读写顶层。
+标 ✓ 的 15 个字段可按工作区单独设置：顶层的这些值是启用工作区的生效值，手改无效，见[工作区](#工作区)。其余字段是全局配置，直接读写顶层。
 
 | 字段 | 类型 | 默认 | 随工作区 | 对应功能 |
 | --- | --- | --- | :---: | --- |
@@ -119,12 +119,14 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `efficiency_scope` | string | `"self"` | ✓ | [效率模式范围](/guide/freeze#作用范围)，取值同 `power_scope`，与冻结的范围互不影响 |
 | `trim_memory_after_freeze` | bool | `false` | ✓ | [降低内存占用](/guide/freeze#降低内存占用)（仅对被冻结的进程生效） |
 | `show_float_window` | bool | `false` | | 悬浮窗（开发中） |
-| `mouse` | object | 见下 | ✓ | [鼠标按键隐藏](/guide/hotkeys#鼠标按键隐藏) |
+| `mouse` | object | 见下 | | [鼠标按键隐藏](/guide/hotkeys#鼠标按键隐藏)的手势定义：哪几颗键、连击几次、修饰键 |
+| `mouse_enabled` | bool | `true` | ✓ | 本工作区是否启用鼠标按键触发 |
 | `auto_hide_enabled` | bool | `false` | ✓ | [空闲自动隐藏](/guide/hotkeys#空闲自动隐藏) |
 | `auto_hide_time` | number | `5` | ✓ | 空闲时长（分钟，1–120） |
-| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | ✓ | [四角隐藏](/guide/hotkeys#移动到屏幕四角隐藏) |
-| `corner_fast_only` | bool | `true` | ✓ | 仅快速移动触发 |
-| `allow_move_restore` | bool | `false` | ✓ | 角落恢复 |
+| `corners_enabled` | bool | `true` | ✓ | 本工作区是否启用屏幕四角触发 |
+| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | | [四角隐藏](/guide/hotkeys#移动到屏幕四角隐藏)开哪几个角 |
+| `corner_fast_only` | bool | `true` | | 仅快速移动触发 |
+| `allow_move_restore` | bool | `false` | | 角落恢复 |
 | `log_retention_days` | number | `7` | | [日志保留天数](/guide/options#日志保留天数)（0 = 关闭） |
 | `log_level` | string | `"warn"` | | [日志输出等级](/guide/options#日志输出等级)：`debug`｜`info`｜`warn`｜`error` |
 | `autostart_admin` | bool | `false` | | [以管理员身份自启](/guide/autostart)（仅计划任务方式生效） |
@@ -256,7 +258,7 @@ ZoneDeck 自身的核心与配置程序（`ZoneDeck.exe` / `core.exe` / `config.
 - **来自更高版本**：文件的 `version` 高于本程序支持的版本时照常读入，但先复制一份 `config.json.<版本>.bak` 留底；本程序不认识的字段会在下次保存时丢失。
 - **写出当前版本**：保存时 `version` 一律写为当前 schema 版本。
 - **旧绑定自动迁移**：`hide_binding` → `window_rules`；旧鼠标开关 → `mouse` 连击触发。迁移是**幂等**的。
-- **旧配置迁移出默认工作区**：没有 `decks` 的配置读入时，顶层 `setting` 中可单独设置的 20 个字段成为 `global_scope`，顶层规则收进 id 为 `default` 的默认工作区（不带单独设置），并设为启用。
+- **旧配置迁移出默认工作区**：没有 `decks` 的配置读入时，顶层 `setting` 中可单独设置的 15 个字段成为 `global_scope`，顶层规则收进 id 为 `default` 的默认工作区（不带单独设置），并设为启用。
 - **切换通知**：缺 `notifications.on_deck_switch` 时取 `on_show` 的值，升级前后切换工作区是否弹通知不变。
 - **`PID` 大写**：序列化输出使用大写 `PID`，与旧 Python 版本兼容。
 
@@ -271,7 +273,15 @@ schema 早于 `v3.3.1.0` 的配置读入时，以下 12 个字段不再随工作
 2. 其他工作区原先的生效值（自身的单独设置 → 全局配置 → 默认值）与新的全局值不同时，逐项写进警告日志。
 3. 核心启动时弹一次「设置已迁移」通知（不受通知开关控制），并立即写回配置，`version` 随之变为 `v3.3.1.0`，下次启动不再提示；冒烟测试模式不写回。若配置程序先读到这份文件，只写日志。
 
+### v3.3.2.0：鼠标与四角的手势改为全局
+
+schema 早于 `v3.3.2.0` 的配置读入时，鼠标按键与四角的**手势定义**改为全局：`mouse`、四个 `*_hide`、`corner_fast_only`、`allow_move_restore` 移出可单独设置的字段，新增 `mouse_enabled`、`corners_enabled` 两个可单独设置的通道开关（默认 `true`）。工作区级字段因此从 20 个减到 15 个。
+
+1. 全局值同样取迁移前启用工作区的生效值（文件顶层的值）。
+2. 某个工作区原先把鼠标按键全关（有 `overrides.mouse` 且其中没有启用的键），迁移为它的 `mouse_enabled: false`；把四个角全关的，迁移为 `corners_enabled: false`。这两种情况下它的行为不变。
+3. 其余与新全局值不同的工作区，逐个写进同一条「设置已迁移」通知与警告日志，`version` 随之变为 `v3.3.2.0`。
+
 ::: warning 手改过的配置
 - 读入时数值会被夹到合法范围：`auto_hide_time` 为 1–120，`mouse.multi_click_ms` 为 150–1000，连击次数为 1–3。手改的超范围值会被静默修正，不写日志。
-- v3.3.1.0 之前，隐藏类热键与「隐藏时」两项也随工作区变化，手改顶层 `hotkey` / `setting` 里随工作区变化的字段不会生效，读入时会被启用工作区的生效值覆盖。升级到 v3.3.1.0 后，顶层的隐藏类热键（上面 9 个 `hotkey` 字段）和「隐藏时」两项（`hide_icon_after_hide`、`hide_config_after_hide`）直接成为全局值：当初手改的值从此生效，启用工作区的行为也会随之改变。其余 20 个字段手改仍然无效。
+- v3.3.1.0 之前，隐藏类热键与「隐藏时」两项也随工作区变化，手改顶层 `hotkey` / `setting` 里随工作区变化的字段不会生效，读入时会被启用工作区的生效值覆盖。升级到 v3.3.1.0 后，顶层的隐藏类热键（上面 9 个 `hotkey` 字段）和「隐藏时」两项（`hide_icon_after_hide`、`hide_config_after_hide`）直接成为全局值；升级到 v3.3.2.0 后，鼠标与四角的手势定义同样如此。其余 15 个字段手改仍然无效。
 :::

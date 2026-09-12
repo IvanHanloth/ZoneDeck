@@ -277,11 +277,13 @@ impl AgentState {
     }
 
     fn refresh_runtime(&mut self, hwnd: HWND) {
-        // 监控停用期间不装鼠标钩子。
-        let want_mouse =
-            self.monitoring && zonedeck_platform::input::mouse::wants_hook(&self.config.setting);
+        // 启用工作区关掉的通道当作没配；监控停用期间不装鼠标钩子。
+        let mouse = zonedeck_platform::input::mouse::effective_mouse(&self.config.setting);
+        let want_mouse = self.monitoring && zonedeck_platform::input::mouse::wants_hook(&mouse);
         if want_mouse {
-            zonedeck_platform::input::mouse::set_flags(&self.config.setting);
+            zonedeck_platform::input::mouse::set_flags(&mouse);
+        } else if self.monitoring {
+            logging::debug("鼠标按键与四角均未启用，不安装鼠标钩子");
         }
         let mouse_armed = self
             .input_hooks

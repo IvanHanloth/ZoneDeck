@@ -69,8 +69,10 @@ export const WATCHED = [
   ...MOUSE_WATCHED,
   ["setting.middle_button_hide", "mouse", "middle_shortcut"],
   ["setting.mouse.allow_click_restore", "mouse", "click_restore"],
+  ["setting.mouse_enabled", "mouse", "enabled"],
 
   ...CORNERS.map((c) => [`setting.${c}_hide`, "corner", c]),
+  ["setting.corners_enabled", "corner", "enabled"],
   ["setting.corner_fast_only", "corner", "fast_only"],
   ["setting.allow_move_restore", "corner", "move_restore"],
 

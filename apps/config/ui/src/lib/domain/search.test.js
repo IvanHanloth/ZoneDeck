@@ -41,6 +41,15 @@ describe("INDEX", () => {
         expect(tabOfKey("hotkeys.cornerRestore")).toBe("hotkeys");
     });
 
+    it("两个通道开关没有说明也收录为设置项", () => {
+        for (const key of ["hotkeys.mouseEnabled", "hotkeys.cornersEnabled"]) {
+            expect(INDEX.find((e) => e.labelKey === key), key).toMatchObject({
+                kind: "setting",
+                tab: "hotkeys",
+            });
+        }
+    });
+
     it("直达热键指向概览", () => {
         expect(tabOfKey("home.deckHotkey")).toBe("deckHome");
     });
@@ -84,6 +93,28 @@ describe("routeHit", () => {
     it("工作区层落到正在编辑的工作区的对应页", () => {
         for (const tab of GLOBAL_SECTIONS) {
             expect(routeHit({tab}, "deck")).toEqual({tab});
+        }
+    });
+
+    it("手势定义在两层都落到「全局配置 › 鼠标与空闲」", () => {
+        for (const labelKey of [
+            "hotkeys.clickRestore",
+            "hotkeys.multiClickWindow",
+            "hotkeys.fastOnly",
+            "hotkeys.cornerRestore",
+        ]) {
+            for (const level of ["root", "deck"]) {
+                expect(routeHit({labelKey, tab: "hotkeys"}, level), `${level} / ${labelKey}`)
+                    .toEqual({tab: "globalScope", section: "hotkeys"});
+            }
+        }
+    });
+
+    it("通道开关在两层各自落位", () => {
+        for (const labelKey of ["hotkeys.mouseEnabled", "hotkeys.cornersEnabled"]) {
+            const hit = {labelKey, tab: "hotkeys"};
+            expect(routeHit(hit, "root")).toEqual({tab: "globalScope", section: "hotkeys"});
+            expect(routeHit(hit, "deck")).toEqual({tab: "hotkeys"});
         }
     });
 

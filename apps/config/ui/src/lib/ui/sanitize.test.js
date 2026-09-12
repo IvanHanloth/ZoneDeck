@@ -102,31 +102,22 @@ describe("sanitizeConfig：全局配置与覆盖项", () => {
     expect(high.global_scope.auto_hide_time).toBe(120);
   });
 
-  it("全局配置里的鼠标数字同样修正", () => {
-    const c = { global_scope: { auto_hide_time: 5, mouse: { multi_click_ms: null, left: { clicks: 0 } } } };
-    sanitizeConfig(c);
-    expect(c.global_scope.mouse.multi_click_ms).toBe(DEFAULT_MULTI_CLICK_MS);
-    expect(c.global_scope.mouse.left.clicks).toBe(1);
-  });
-
   it("覆盖项里为 null 的键被删掉，即跟随全局", () => {
     const c = { decks: [{ id: "a", overrides: { auto_hide_time: null, mute_after_hide: null, hide_current: false } }] };
     sanitizeConfig(c);
     expect(c.decks[0].overrides).toEqual({ hide_current: false });
   });
 
-  it("覆盖项里设了的空闲时长与鼠标数字被修正，没设的不补", () => {
+  it("覆盖项里设了的空闲时长被修正，没设的不补", () => {
     const c = {
       decks: [
-        { id: "a", overrides: { auto_hide_time: 0, mouse: { multi_click_ms: 20, middle: { clicks: 9 } } } },
+        { id: "a", overrides: { auto_hide_time: 0, mouse_enabled: false } },
         { id: "b", overrides: { mute_after_hide: false } },
         { id: "c" },
       ],
     };
     sanitizeConfig(c);
-    expect(c.decks[0].overrides.auto_hide_time).toBe(1);
-    expect(c.decks[0].overrides.mouse.multi_click_ms).toBe(150);
-    expect(c.decks[0].overrides.mouse.middle.clicks).toBe(3);
+    expect(c.decks[0].overrides).toEqual({ auto_hide_time: 1, mouse_enabled: false });
     expect(c.decks[1].overrides).toEqual({ mute_after_hide: false });
     expect(c.decks[2]).toEqual({ id: "c" });
   });

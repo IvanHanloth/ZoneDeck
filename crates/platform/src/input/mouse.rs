@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_XBUTTONDOWN,
 };
 use windows::core::PCWSTR;
-use zonedeck_common::{MouseButton as MouseButtonCfg, Setting};
+use zonedeck_common::{MouseButton as MouseButtonCfg, MouseSetting, Setting};
 
 use crate::input::modifiers::current_modifiers;
 use crate::ui::monitor::ScreenRect;
@@ -177,6 +177,22 @@ fn corner_flags_from(s: &Setting) -> u32 {
         f |= F_BR;
     }
     f
+}
+
+/// 按工作区的通道开关过滤后的触发配置：关掉的通道当作没有配置。
+/// 手势定义是全局的，`mouse_enabled` / `corners_enabled` 决定这个工作区开不开它们。
+pub fn effective_mouse(s: &Setting) -> Setting {
+    let mut s = s.clone();
+    if !s.mouse_enabled {
+        s.mouse = MouseSetting::all_off();
+    }
+    if !s.corners_enabled {
+        s.top_left_hide = false;
+        s.top_right_hide = false;
+        s.bottom_left_hide = false;
+        s.bottom_right_hide = false;
+    }
+    s
 }
 
 pub fn wants_hook(s: &Setting) -> bool {
@@ -386,6 +402,45 @@ mod tests {
             !wants_hook(&setting_with(|s| s.allow_move_restore = true)),
             "仅开启移动恢复不应安装钩子"
         );
+    }
+
+    #[test]
+    fn a_closed_channel_is_filtered_out_before_the_hook_sees_it() {
+        let both_on = setting_with(|s| {
+            s.mouse.middle.enabled = true;
+            s.top_left_hide = true;
+        });
+        assert_eq!(
+            effective_mouse(&both_on),
+            both_on,
+            "两个通道都开着时原样下发"
+        );
+
+        let mouse_off = effective_mouse(&Setting {
+            mouse_enabled: false,
+            ..both_on.clone()
+        });
+        assert!(!mouse_off.mouse.any_enabled(), "关掉的鼠标按键不该下发");
+        assert!(mouse_off.top_left_hide, "四角通道不受影响");
+
+        let corners_off = effective_mouse(&Setting {
+            corners_enabled: false,
+            ..both_on.clone()
+        });
+        assert_eq!(corner_flags_from(&corners_off) & CORNER_MASK, 0);
+        assert!(corners_off.mouse.middle.enabled, "鼠标通道不受影响");
+    }
+
+    #[test]
+    fn no_hook_when_both_channels_are_closed() {
+        let s = setting_with(|s| {
+            s.mouse.middle.enabled = true;
+            s.bottom_right_hide = true;
+            s.mouse_enabled = false;
+            s.corners_enabled = false;
+        });
+        assert!(wants_hook(&s), "未经过滤时仍以为需要钩子");
+        assert!(!wants_hook(&effective_mouse(&s)), "两个通道都关就不装钩子");
     }
 
     #[test]

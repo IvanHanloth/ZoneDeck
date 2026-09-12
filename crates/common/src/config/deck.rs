@@ -5,7 +5,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::hotkey::MouseSetting;
 use super::setting::Setting;
 
 /// 声明工作区级字段（均取自 [`Setting`]），一并生成 [`DeckScope`] 与 [`DeckOverrides`]。
@@ -80,15 +79,10 @@ deck_scope! {
     efficiency_after_hide: bool,
     efficiency_scope: String,
     trim_memory_after_freeze: bool,
-    mouse: MouseSetting,
+    mouse_enabled: bool,
+    corners_enabled: bool,
     auto_hide_enabled: bool,
     auto_hide_time: u32,
-    top_left_hide: bool,
-    top_right_hide: bool,
-    bottom_left_hide: bool,
-    bottom_right_hide: bool,
-    allow_move_restore: bool,
-    corner_fast_only: bool,
 }
 
 impl Default for DeckScope {

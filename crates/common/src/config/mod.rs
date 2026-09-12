@@ -35,8 +35,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Deck, ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 use store::{
-    ScopeMigrationScan, backup_newer_schema, is_newer_schema, quarantine_corrupt, strip_nulls,
-    tmp_path,
+    ScopeMigrationScan, backup_newer_schema, is_newer_schema, migrate_gesture_channels,
+    quarantine_corrupt, strip_nulls, tmp_path,
 };
 
 /// `serde(default)` 用：布尔字段缺省为真。
@@ -144,6 +144,7 @@ impl Config {
     /// 按「字段缺失」回落默认值。
     pub fn from_value(mut value: serde_json::Value) -> Result<Self, ConfigError> {
         strip_nulls(&mut value);
+        migrate_gesture_channels(&mut value);
         let mut config: Config = serde_json::from_value(value)?;
         config.normalize();
         Ok(config)

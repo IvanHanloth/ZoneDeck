@@ -10,13 +10,8 @@
   "efficiency_after_hide",
   "efficiency_scope",
   "trim_memory_after_freeze",
-  "mouse",
+  "mouse_enabled",
+  "corners_enabled",
   "auto_hide_enabled",
-  "auto_hide_time",
-  "top_left_hide",
-  "top_right_hide",
-  "bottom_left_hide",
-  "bottom_right_hide",
-  "allow_move_restore",
-  "corner_fast_only"
+  "auto_hide_time"
 ]

@@ -12,7 +12,7 @@ title: Introduction
 
 ## Key features
 
-- **Workspaces**: sort the windows for different situations into workspaces and switch between them with a direct hotkey, the cycle hotkey or the tray menu; each workspace can customize the items on its Hiding, Power & Memory and Mouse & idle pages. See [Workspaces](/en/guide/workspaces).
+- **Workspaces**: sort the windows for different situations into workspaces and switch between them with a direct hotkey, the cycle hotkey or the tray menu; each workspace can customize the items on its Hiding and Power & Memory pages, plus the three switches on Mouse & idle. See [Workspaces](/en/guide/workspaces).
 - **Multi-window / multi-process hiding**: hide any number of windows at once, or hide every window of a program by process.
 - **Multiple triggers**: keyboard hotkeys, middle / side mouse button clicks (optionally with modifier keys), fast movement into a screen corner, and auto-hide on idle.
 - **Hiding enhancements**: mute automatically after hiding, send the media pause key, freeze processes to cut CPU and memory usage, and hide ZoneDeck's own tray icon along with the windows.

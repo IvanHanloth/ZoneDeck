@@ -204,13 +204,13 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 
 ## 工作區與設定分層
 
-每個工作區是一組視窗／程序規則、一個直達快速鍵，以及它對全域設定的單獨設定。可單獨設定的欄位（`DeckScope`，共 20 個，清單見[設定檔欄位](/zh-tw/dev/config-reference#可單獨設定的欄位)）分三層存放：
+每個工作區是一組視窗／程序規則、一個直達快速鍵，以及它對全域設定的單獨設定。可單獨設定的欄位（`DeckScope`，共 15 個，清單見[設定檔欄位](/zh-tw/dev/config-reference#可單獨設定的欄位)）分三層存放：
 
 | 層 | 位置 | 說明 |
 | --- | --- | --- |
 | 全域設定 | `global_scope` | 各工作區的預設值 |
 | 單獨設定 | `decks[].overrides` | 稀疏存放，只記單獨設定的項目；沒記的項目跟隨全域，全域改了它也跟著變 |
-| 生效副本 | 頂層 `setting` 中的這 20 個欄位，以及頂層 `window_rules`／`process_rules` | 全域設定疊上啟用工作區的單獨設定（`DeckOverrides::resolve`），規則取自啟用工作區 |
+| 生效副本 | 頂層 `setting` 中的這 15 個欄位，以及頂層 `window_rules`／`process_rules` | 全域設定疊上啟用工作區的單獨設定（`DeckOverrides::resolve`），規則取自啟用工作區 |
 
 核心執行時只讀生效副本。`Config::normalize` 每次讀入都會重算它，所以手動修改頂層的這些欄位無效。快速鍵與其餘設定不在 `DeckScope` 裡，直接讀寫頂層，對所有工作區生效。設定介面的工作區頁把「全域 + 覆寫」攤開給控制項綁定，只把改動過的項目記回 `overrides`（`pages/DeckScope.svelte`、`lib/domain/scope.js`）。
 

@@ -4,7 +4,7 @@ title: Workspaces
 
 # Workspaces
 
-A **workspace** is a set of one-key hiding targets: its own window bindings, an optional direct hotkey, and hiding, power and mouse behaviour it can customize. Put work, games, meetings and so on into workspaces of their own; when you switch, ZoneDeck puts the previous set of windows away and brings the other set back.
+A **workspace** is a set of one-key hiding targets: its own window bindings, an optional direct hotkey, and hiding, power and trigger behaviour it can customize. Put work, games, meetings and so on into workspaces of their own; when you switch, ZoneDeck puts the previous set of windows away and brings the other set back.
 
 At first there is a single "Default workspace"; after an upgrade from an older version, your existing bindings are in it.
 
@@ -31,7 +31,7 @@ Once a workspace is open, the page header becomes "Workspaces › {workspace nam
 | --- | --- |
 | **Overview** | Preview and rename (click the name to edit it), direct hotkey, replace bindings with open windows, Custom settings, delete the workspace |
 | **Bindings** | Which windows and processes this workspace hides — see [Binding windows & processes](/en/guide/binding) |
-| **Mouse & idle** | Mouse buttons, screen corners and auto-hide on idle — see [Hotkeys, mouse & idle](/en/guide/hotkeys#mouse-idle) |
+| **Mouse & idle** | Whether this workspace uses mouse buttons and screen corners, plus auto-hide on idle; the gestures themselves live in Global settings — see [Hotkeys, mouse & idle](/en/guide/hotkeys#mouse-idle) |
 | **Hiding** | Muting, pausing playback, minimising and so on — see [Hiding options](/en/guide/hiding) |
 | **Power & Memory** | Freezing, efficiency mode and memory usage — see [Process freezing](/en/guide/freeze) |
 
@@ -54,9 +54,9 @@ Changing an item and then changing it back during the same visit to a workspace 
 | Each workspace has its own | Shared by all workspaces |
 | --- | --- |
 | Bindings and the direct hotkey | Every keyboard hotkey on the Hotkeys page |
-| Mouse & idle: mouse buttons, corners, auto-hide on idle | The whitelist |
-| Hiding: muting, pausing playback, also hiding the active window, minimising | General: startup, language, tray & notifications, When hiding, logs… |
-| Power & Memory: freezing, efficiency mode, scope, reducing memory usage | |
+| Mouse & idle: the mouse-button and corner switches, auto-hide on idle | The mouse and corner gestures: which buttons, which corners |
+| Hiding: muting, pausing playback, also hiding the active window, minimising | The whitelist |
+| Power & Memory: freezing, efficiency mode, scope, reducing memory usage | General: startup, language, tray & notifications, When hiding, logs… |
 
 ## Switching workspaces
 
@@ -71,7 +71,7 @@ Switching by hotkey or from the tray menu can show a notification naming the wor
 
 1. If the windows bound to the active workspace are still showing, they are hidden using that workspace's own settings, with muting, freezing and so on applied as usual. Only bound windows are put away: an unbound foreground window and the ZoneDeck settings window stay where they are.
 2. The windows the target workspace put away the last time you switched from it are restored.
-3. Mouse & idle, Hiding and Power & Memory take on the target workspace's values, and "Auto Hide (workspace name)" in the tray menu follows it; hotkeys, the whitelist and General stay the same.
+3. Mouse & idle, Hiding and Power & Memory take on the target workspace's values, and "Auto Hide (workspace name)" in the tray menu follows it; hotkeys, the mouse and corner gestures, the whitelist and General stay the same.
 
 From then on, the hide hotkey hides the windows bound to the new workspace.
 

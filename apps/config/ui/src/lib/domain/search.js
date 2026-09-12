@@ -33,7 +33,7 @@ const PREFIX_TAB = {
   about: "about",
 };
 
-/** 所在页与前缀不符的文案键，逐条指定所在页。 */
+/** 所在页与前缀不符、或没有说明仍要收录的文案键，逐条指定所在页。 */
 const KEY_TAB = {
     "hotkeys.hideShow": "globalHotkeys",
     "hotkeys.hideOnly": "globalHotkeys",
@@ -45,7 +45,17 @@ const KEY_TAB = {
     "hotkeys.closeApp": "globalHotkeys",
     "home.deckHotkey": "deckHome",
     "options.appearance": "options",
+    "hotkeys.mouseEnabled": "hotkeys",
+    "hotkeys.cornersEnabled": "hotkeys",
 };
+
+/** 手势定义只在「全局配置」里设置，两层的搜索结果都落到那里。 */
+const GESTURE_KEYS = new Set([
+    "hotkeys.clickRestore",
+    "hotkeys.multiClickWindow",
+    "hotkeys.fastOnly",
+    "hotkeys.cornerRestore",
+]);
 
 /** power.stats* 属于能效统计页，其余按前缀归属。 */
 function tabOf(prefix, name) {
@@ -103,9 +113,13 @@ export function entryText(entry) {
 
 /**
  * 条目的落点 `{tab, section}`：工作区级设置在根层落到「全局配置」的同名分段，
- * 在工作区层落到正在编辑的工作区的对应页；其余条目原样落位。
+ * 在工作区层落到正在编辑的工作区的对应页；手势定义两层都落到「全局配置」；
+ * 其余条目原样落位。
  */
 export function routeHit(hit, level) {
+    if (GESTURE_KEYS.has(hit.labelKey)) {
+        return {tab: "globalScope", section: "hotkeys"};
+    }
     if (level === "root" && GLOBAL_SECTIONS.includes(hit.tab)) {
         return {tab: "globalScope", section: hit.tab};
     }

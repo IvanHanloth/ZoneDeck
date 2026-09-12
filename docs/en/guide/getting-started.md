@@ -32,7 +32,7 @@ The navigation pane on the left has two levels.
 | --- | --- | --- |
 | **Overview** | Preview and rename, direct hotkey, replace bindings with open windows, Custom settings, delete the workspace | [Inside a workspace](/en/guide/workspaces#inside-a-workspace) |
 | **Bindings** | Which windows / processes this workspace hides | [Binding windows & processes](/en/guide/binding) |
-| **Mouse & idle** | Mouse buttons, corner gestures, auto-hide on idle | [Hotkeys, mouse & idle](/en/guide/hotkeys#mouse-idle) |
+| **Mouse & idle** | Whether mouse buttons and screen corners are on, plus auto-hide on idle | [Hotkeys, mouse & idle](/en/guide/hotkeys#mouse-idle) |
 | **Hiding** | Muting, pausing playback, minimising — the extra behaviours applied when hiding | [Hiding options](/en/guide/hiding) |
 | **Power & Memory** | Process freezing, efficiency mode and memory usage | [Process freezing](/en/guide/freeze) |
 

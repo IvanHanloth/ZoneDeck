@@ -46,7 +46,7 @@
 
 {#if editing}
     {#if which === "hotkeys"}
-        <HotkeysPanel setting={editing}/>
+        <HotkeysPanel setting={editing} level="deck"/>
     {:else if which === "hide"}
         <HidePanel setting={editing}/>
     {:else}

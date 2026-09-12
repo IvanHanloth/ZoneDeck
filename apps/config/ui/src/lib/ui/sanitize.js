@@ -50,7 +50,6 @@ function fixOverrides(o) {
     if (value === null) delete o[key];
   }
   if ("auto_hide_time" in o) fixAutoHideTime(o);
-  fixMouse(o.mouse);
 }
 
 /** 就地修正 config 中的数字字段（顶层设置、全局配置与各工作区的覆盖项），返回同一对象。 */
@@ -66,11 +65,7 @@ export function sanitizeConfig(config) {
     );
     fixMouse(s.mouse);
   }
-  const g = config?.global_scope;
-  if (g) {
-    fixAutoHideTime(g);
-    fixMouse(g.mouse);
-  }
+  if (config?.global_scope) fixAutoHideTime(config.global_scope);
   for (const deck of config?.decks ?? []) fixOverrides(deck?.overrides);
   return config;
 }
