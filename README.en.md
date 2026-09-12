@@ -50,7 +50,7 @@ Highly configurable to fit how you work, and very light: about 1 MB of memory wh
 
 ![ZoneDeck Hotkeys page](/docs/public/static/screenshot-2.png)
 
-![ZoneDeck mouse button and corner settings](/docs/public/static/screenshot-3.png)
+![ZoneDeck Mouse & idle page](/docs/public/static/screenshot-3.png)
 
 ![ZoneDeck General page](/docs/public/static/screenshot-4.png)
 

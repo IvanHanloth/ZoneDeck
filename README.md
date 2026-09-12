@@ -50,7 +50,7 @@
 
 ![ZoneDeck 热键页](/docs/public/static/screenshot-2.png)
 
-![ZoneDeck 鼠标按键与四角设置](/docs/public/static/screenshot-3.png)
+![ZoneDeck 鼠标与空闲页](/docs/public/static/screenshot-3.png)
 
 ![ZoneDeck 通用设置页](/docs/public/static/screenshot-4.png)
 

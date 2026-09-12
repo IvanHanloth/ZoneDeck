@@ -114,7 +114,7 @@ When assigning the **left or right button**, always combine it with a multi-clic
 
 ### Hiding by moving to a screen corner
 
-![ZoneDeck mouse button and corner settings](/static/screenshot-3.png)
+![ZoneDeck Mouse & idle page](/static/screenshot-3.png)
 
 Once enabled, moving the pointer **into a corner of the screen** triggers hiding / restoring. Expand "Hide by moving to a screen corner" in **Global settings › Mouse & idle** to enable each of the four corners (top-left, top-right, bottom-left, bottom-right) separately.
 

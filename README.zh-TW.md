@@ -50,7 +50,7 @@
 
 ![ZoneDeck 快速鍵頁](/docs/public/static/screenshot-2.png)
 
-![ZoneDeck 滑鼠按鍵與四角設定](/docs/public/static/screenshot-3.png)
+![ZoneDeck 滑鼠與閒置頁](/docs/public/static/screenshot-3.png)
 
 ![ZoneDeck 通用設定頁](/docs/public/static/screenshot-4.png)
 
