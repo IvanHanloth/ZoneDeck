@@ -84,7 +84,7 @@ All keyboard hotkeys are global and do not change with the workspace; each works
 | `hide_only_hotkey` | `hide_only_hook` | `hide_only_intercept` | `""` | [Hide windows only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
 | `show_only_hotkey` | `show_only_hook` | `show_only_intercept` | `""` | [Show windows only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
 | `hide_foreground_hotkey` | `hide_foreground_hook` | `hide_foreground_intercept` | `""` | [Hide foreground window](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
-| `deck_cycle_hotkey` | `deck_cycle_hook` | `deck_cycle_intercept` | `""` | Cycle through workspaces (Workspaces) |
+| `deck_cycle_hotkey` | `deck_cycle_hook` | `deck_cycle_intercept` | `""` | Cycle workspaces (Workspaces) |
 | `capture_windows_hotkey` | `capture_windows_hook` | `capture_windows_intercept` | `""` | Add open windows (Workspaces) |
 | `capture_deck_hotkey` | `capture_deck_hook` | `capture_deck_intercept` | `""` | New workspace from open windows (Workspaces) |
 | `close_hotkey` | `close_hook` | `close_intercept` | `"Win+Esc"` | Close the core (Application) |

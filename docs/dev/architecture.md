@@ -216,7 +216,7 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 
 ### 切换工作区
 
-托盘菜单、直达热键与「循环切换工作区」都走 `switch_deck`（`agent/runtime/decks.rs`）。启用工作区的隐藏记录由 `HideController` 持有，其余工作区的寄存在 `deck_stash` 里，切换就是一次交接：
+托盘菜单、直达热键与「循环切换工作区」都走 `switch_deck`（`crates/agent/src/runtime/decks.rs`）。启用工作区的隐藏记录由 `HideController` 持有，其余工作区的寄存在 `deck_stash` 里，切换就是一次交接：
 
 1. **收起启用中的工作区**：它绑定的窗口还没隐藏时，按它自己的设置隐藏一次（`Trigger::DeckSwitch`）。这次只取规则命中的窗口（`TargetMode::RulesOnly`）：不捎带前台窗口，规则命中的配置窗口也会被剔除。随后把整份隐藏记录寄存到它名下。
 2. **换配置**：把目标工作区的规则与生效值装到顶层，并与读入时一样归一。
@@ -229,7 +229,7 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 
 ## 核心内部：Agent 消息循环
 
-`agent/runtime/` 是核心的中枢：`AgentState` 创建一个**隐藏的消息窗口**并运行 Windows 消息循环，聚合以下事件源：
+`crates/agent/src/runtime/` 是核心的中枢：`AgentState` 创建一个**隐藏的消息窗口**并运行 Windows 消息循环，聚合以下事件源：
 
 - 热键（`WM_HOTKEY`）；
 - 鼠标钩子（中键 / 侧键 / 四角）；

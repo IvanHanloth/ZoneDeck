@@ -216,7 +216,7 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 
 ### 切換工作區
 
-通知區域選單、直達快速鍵與「循環切換工作區」都走 `switch_deck`（`agent/runtime/decks.rs`）。啟用工作區的隱藏紀錄由 `HideController` 持有，其餘工作區的寄存在 `deck_stash` 裡，切換就是一次交接：
+通知區域選單、直達快速鍵與「循環切換工作區」都走 `switch_deck`（`crates/agent/src/runtime/decks.rs`）。啟用工作區的隱藏紀錄由 `HideController` 持有，其餘工作區的寄存在 `deck_stash` 裡，切換就是一次交接：
 
 1. **收起啟用中的工作區**：它綁定的視窗還沒隱藏時，依它自己的設定隱藏一次（`Trigger::DeckSwitch`）。這次只取規則命中的視窗（`TargetMode::RulesOnly`）：不捎帶前景視窗，規則命中的設定視窗也會被剔除。隨後把整份隱藏紀錄寄存到它名下。
 2. **換設定**：把目標工作區的規則與生效值裝到頂層，並與讀入時一樣正規化。
@@ -229,7 +229,7 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 
 ## 核心內部：Agent 訊息迴圈
 
-`agent/runtime/` 是核心的中樞：它建立一個**隱藏的訊息視窗**並執行 Windows 訊息迴圈，彙整以下事件來源：
+`crates/agent/src/runtime/` 是核心的中樞：它建立一個**隱藏的訊息視窗**並執行 Windows 訊息迴圈，彙整以下事件來源：
 
 - 快速鍵（`WM_HOTKEY`）；
 - 滑鼠掛鉤（中鍵／側鍵／四角）；

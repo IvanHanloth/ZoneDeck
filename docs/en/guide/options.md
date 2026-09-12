@@ -77,7 +77,7 @@ ZoneDeck can only hide its own tray icon. Other programs' icons are managed by W
 
 ### Log retention
 
-Core runtime logs are stored per day in the **`logs` folder inside the program directory**, and older logs are cleaned up automatically when the core starts.
+Core runtime logs are stored per day in the **`logs` folder inside the data folder**, and older logs are cleaned up automatically when the core starts.
 
 Options: **Off / 3 days / 7 days / 14 days / 30 days**. Default **7 days**. Choosing "Off" disables logging entirely.
 

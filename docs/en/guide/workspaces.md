@@ -63,7 +63,7 @@ Changing an item and then changing it back during the same visit to a workspace 
 - Click **Activate** in the bar of the Workspaces page, or in a workspace's page header.
 - The tray menu: with two or more workspaces, the menu lists them all, with a check mark on the active one; click another to switch.
 - **Direct hotkeys**: each workspace can have one that switches straight to it. Record it on the Overview, or while creating the workspace; a combination already used by another ZoneDeck hotkey is flagged and cannot be saved.
-- **Cycle through workspaces**: set on the Hotkeys page, it switches to the next workspace in the order of the list (reorder it under **Manage**).
+- **Cycle workspaces**: set on the Hotkeys page, it switches to the next workspace in the order of the list (reorder it under **Manage**).
 
 Switching by hotkey or from the tray menu can show a notification naming the workspace you switched to; turn it on under General › Tray & notifications — see [Alerts](/en/guide/notifications#controllable-events).
 

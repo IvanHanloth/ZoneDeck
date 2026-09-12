@@ -391,7 +391,7 @@ export function mockInvoke(cmd, args) {
         },
         "zh-TW": {
           title: "ZoneDeck 3.0 發布",
-          content: "全新介面與核心，**滑鼠按鍵觸發**、當機還原、行程凍結。詳見 [更新日誌](https://zonedeck.ivan-hanloth.cn/changelog/)。",
+          content: "全新介面與核心，**滑鼠按鍵觸發**、當機還原、處理程序凍結。詳見 [更新日誌](https://zonedeck.ivan-hanloth.cn/changelog/)。",
         },
       };
       return [

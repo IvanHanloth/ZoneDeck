@@ -463,7 +463,7 @@ export default {
   "options.logCard": "日志",
   "options.logRetention": "日志保留天数",
   "options.logRetentionDesc":
-    "核心日志按天保存在程序目录的 logs 文件夹内，启动时自动清理更早的日志；选择「关闭」则不记录日志。",
+    "核心日志按天保存在数据目录的 logs 文件夹内，启动时自动清理更早的日志；选择「关闭」则不记录日志。",
   "options.logOff": "关闭",
   "options.logDays": "{n} 天",
   "options.logLevel": "日志输出等级",
@@ -484,7 +484,7 @@ export default {
 
   "options.privacyCard": "隐私",
   "options.analytics": "匿名使用统计",
-  "options.analyticsDesc": "参与匿名用户体验计划，在使用中让 ZoneDeck 变得更好。所有数据均为匿名非隐私采集，您可随时退出此统计",
+  "options.analyticsDesc": "匿名统计功能的使用情况，帮助改进 ZoneDeck，可随时关闭。",
 
   "options.toolsCard": "工具",
   "options.inspector": "窗口检查器",
@@ -574,7 +574,7 @@ export default {
 
   "consent.title": "ZoneDeck 匿名使用统计",
   "consent.heading": "在使用过程中帮助 ZoneDeck 变得更好！",
-  "consent.intro": "是否愿意分享匿名的功能使用情况？他帮助我们更好的了解产品的实际使用情况。选「不参与」不影响任何功能，您可随时在设置页面中退出",
+  "consent.intro": "是否愿意分享匿名的功能使用情况？它帮助我们更好地了解产品的实际使用情况。选「不参与」不影响任何功能。",
   "consent.collectTitle": "会上报",
   "consent.collectFeatures": "各项功能开关的开启与关闭情况；",
   "consent.collectScale": "规则与白名单数量、正则规则数量、常用热键统计情况；",

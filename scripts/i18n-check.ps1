@@ -10,6 +10,7 @@
 #   4. 前端 catalog 无死键（删功能时漏删的残留文案）
 #   5. 核心 Msg 枚举变体全部登记进测试的 ALL_MSGS（漏登记会让该条文案跳过跨语言校验）
 #   6. 三份 catalog 的键集 / 空值 / 占位符 —— 交给既有的 vitest 用例，不重复实现
+#   7. 术语守卫：界面、核心文案与用户指南都不出现 PRD 1.3 术语表的禁用写法
 #
 # 用法：
 #   pwsh -File scripts/i18n-check.ps1              # 全量检查
@@ -199,6 +200,168 @@ function Test-CatalogWithVitest {
     }
 }
 
+# ---- 7. 术语守卫 --------------------------------------------------------------
+# 扫描三份 locale 的值、catalog.rs 按语言分段的字符串、三语 guide 正文，
+# 命中 PRD 1.3 术语表的禁用写法即失败。
+#
+# 规则按「被禁的那个意思」写，不是整词黑名单：同一个字面在别处是另一个意思，
+# 必须照样通过。逐条豁免判据见各规则的 Why，靠三种方式收紧：
+#   - 上下文短语：如 capture 只在宾语是 window / workspace 时算违规；
+#   - 否定环视：如「热键与鼠标」后接「触发 / 监听 / 监控」是通道名，不是页名；
+#   - 键名限定：SkipKey 排除某个键，OnlyKey 把规则限制在某组键上（仅对 locale 生效）。
+$termRules = @(
+    # 工作区
+    @{ Lang = "zh-CN"; Pattern = "未命名工作区"; Want = "工作区 {n}" }
+    @{ Lang = "en"; Pattern = "Unnamed workspace"; Want = "Workspace {n}" }
+    @{ Lang = "zh-TW"; Pattern = "未命名工作區"; Want = "工作區 {n}" }
+    @{ Lang = "*"; Pattern = "\bDeck\b"; Want = "工作区 / Workspace / 工作區"
+        Why = "ZoneDeck 里的 Deck 不成词，不会命中" }
+
+    # 根层页面：全局配置 / 热键
+    @{ Lang = "zh-CN"; Pattern = "默认配置"; Want = "全局配置"; SkipKey = "^state\.configFallback$"
+        Why = "state.configFallback 指解析失败后回到的出厂默认值，不是「全局配置」这个页面" }
+    @{ Lang = "zh-TW"; Pattern = "預設設定"; Want = "全域設定"; SkipKey = "^state\.configFallback$"
+        Why = "同上" }
+    @{ Lang = "zh-CN"; Pattern = "(全局|应用)热键"; Want = "热键" }
+    @{ Lang = "en"; Pattern = "\b(Global|App) hotkeys\b"; Want = "Hotkeys" }
+    @{ Lang = "zh-TW"; Pattern = "(全域|應用程式)快速鍵"; Want = "快速鍵" }
+
+    # 单独设置 / 改回全局
+    @{ Lang = "zh-CN"; Pattern = "工作区级|单独改过|不再跟随全局|特有项|特有的(设置|配置)"; Want = "单独设置" }
+    @{ Lang = "en"; Pattern = "workspace-level"; Want = "Custom" }
+    @{ Lang = "zh-TW"; Pattern = "工作區級|單獨改過|不再跟隨全域|特有項|特有的(設定|配置)"; Want = "單獨設定" }
+    @{ Lang = "zh-CN"; Pattern = "还原[^，。；！？]{0,6}全局|全局[^，。；！？]{0,6}还原|使用全局配置"; Want = "改回全局"
+        Why = "「还原」只在指「重新跟随全局」时禁用；窗口还原按钮、窗口大小还原与全局无关，不会命中" }
+    @{ Lang = "zh-TW"; Pattern = "還原[^，。；！？]{0,6}全域|全域[^，。；！？]{0,6}還原|使用全域設定"; Want = "改回全域"
+        Why = "同上" }
+    @{ Lang = "en"; Pattern = "(?i)use the global setting again|(?i)hand every item back"; Want = "Reset to global / Reset all to global" }
+
+    # 启用 / 打开 / 概览
+    @{ Lang = "zh-CN"; Pattern = "启用此工作区|改动下次启用时(才)?生效"; Want = "启用 / 未启用" }
+    @{ Lang = "en"; Pattern = "Activate this workspace"; Want = "Activate" }
+    @{ Lang = "zh-TW"; Pattern = "啟用此工作區|改動下次啟用時(才)?生效"; Want = "啟用 / 未啟用" }
+    @{ Lang = "zh-CN"; Pattern = "修改其他配置|编辑配置"; Want = "打开" }
+    @{ Lang = "en"; Pattern = "Edit other settings"; Want = "Open" }
+    @{ Lang = "zh-TW"; Pattern = "修改其他設定|編輯設定"; Want = "開啟" }
+    @{ Lang = "zh-CN"; Pattern = "工作区首页"; Want = "概览" }
+    @{ Lang = "en"; Pattern = "(?i)workspace home"; Want = "Overview" }
+    @{ Lang = "zh-TW"; Pattern = "工作區首頁"; Want = "概覽" }
+
+    # 绑定 / 进程 / 托盘：繁中用词
+    @{ Lang = "zh-TW"; Pattern = "繫結"; Want = "綁定" }
+    @{ Lang = "zh-TW"; Pattern = "行程"; Want = "處理程序" }
+    @{ Lang = "zh-TW"; Pattern = "系統匣"; Want = "通知區域圖示" }
+
+    # 指选 / 收录当前窗口
+    @{ Lang = "zh-CN"; Pattern = "捕获"; Want = "指选 / 收录当前窗口" }
+    @{ Lang = "zh-TW"; Pattern = "擷取"; Want = "指選 / 收錄目前視窗" }
+    @{ Lang = "en"; Pattern = "(?i)captur\w*\s+(the\s+)?(open\s+)?(window|workspace)|(?i)(window|workspace)s?\s+(are\s+|were\s+)?captured"; Want = "Pick / Add open windows"
+        Why = "只禁「选中 / 收录窗口」这层意思；capture the keyboard（录制时独占键盘）与 captured combination（录到的组合）宾语不是窗口，不会命中" }
+
+    # 替换绑定 / 从当前窗口新建
+    @{ Lang = "zh-CN"; Pattern = "窗口布局|按当前布局|覆盖当前工作区"; Want = "用当前窗口替换绑定 / 从当前窗口新建工作区" }
+    @{ Lang = "en"; Pattern = "(?i)(save|overwrite)[^.]{0,20}window layout|(?i)workspace from current layout|(?i)overwrite the current workspace"; Want = "Replace bindings with open windows / New workspace from open windows" }
+    @{ Lang = "zh-TW"; Pattern = "視窗版面|依目前配置新增|覆蓋目前工作區"; Want = "以目前視窗取代綁定 / 從目前視窗新增工作區" }
+
+    # 其余功能名
+    @{ Lang = "en"; Pattern = "Cycle through workspaces"; Want = "Cycle workspaces" }
+    @{ Lang = "*"; Pattern = "效能模式"; Want = "效率模式" }
+    @{ Lang = "zh-CN"; Pattern = "热键与鼠标(?!触发|监听|监控)"; Want = "鼠标与空闲"
+        Why = "「热键与鼠标触发 / 监听 / 监控」说的是核心在听哪些通道，不是那个页面的名字" }
+    @{ Lang = "zh-TW"; Pattern = "快速鍵與滑鼠(?!觸發|監聽|監控)"; Want = "滑鼠與閒置"; Why = "同上" }
+    @{ Lang = "en"; Pattern = "(?i)hotkeys? and mouse(?! trigger| input| monitor)"; Want = "Mouse & idle"; Why = "同上" }
+    @{ Lang = "zh-CN"; Pattern = "已关闭"; Want = "未设置"; OnlyKey = "^recorder\."
+        Why = "热键状态的文案只在 recorder.* 下；开机自启、托盘图标处的「已关闭」是另一回事" }
+    @{ Lang = "en"; Pattern = "(?i)\bdisabled\b"; Want = "Not set"; OnlyKey = "^recorder\."; Why = "同上" }
+    @{ Lang = "zh-TW"; Pattern = "已關閉"; Want = "未設定"; OnlyKey = "^recorder\."; Why = "同上" }
+)
+
+# 一条文案过一遍术语表。$Key 为空表示不是 locale 条目（文档正文 / 核心文案）。
+function Test-TermsIn([string]$Lang, [string]$Text, [string]$Where, [string]$Key) {
+    foreach ($rule in $termRules) {
+        if ($rule.Lang -ne "*" -and $rule.Lang -ne $Lang) { continue }
+        if ($rule.OnlyKey -and ($null -eq $Key -or $Key -notmatch $rule.OnlyKey)) { continue }
+        if ($rule.SkipKey -and $Key -and $Key -match $rule.SkipKey) { continue }
+        if ($rule.SkipFile -and $Where -match $rule.SkipFile) { continue }
+        foreach ($m in [regex]::Matches($Text, $rule.Pattern)) {
+            Add-Problem "$Where 用了禁用写法 `"$($m.Value)`"，术语表写作「$($rule.Want)」"
+        }
+    }
+}
+
+# 三份 locale 的键与值。值里有多行字符串，只能交给 node 读，正则解析不可靠。
+function Get-LocaleEntries {
+    $script = @"
+const langs = [["zh-CN", "zh-CN.js"], ["en", "en.js"], ["zh-TW", "zh-TW.js"]];
+for (const [lang, file] of langs) {
+  const catalog = (await import("./apps/config/ui/src/locales/" + file)).default;
+  for (const [key, value] of Object.entries(catalog)) {
+    console.log(JSON.stringify({ lang, key, value: String(value) }));
+  }
+}
+"@
+    $out = node --input-type=module -e $script
+    if ($LASTEXITCODE -ne 0) { throw "读取三份 locale 失败（node 是否可用？）" }
+    return @($out | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+}
+
+# catalog.rs 按语言分段的文案字面量。
+function Get-CatalogMessages {
+    $text = Read-TextFile (Join-Path $root "crates\common\src\i18n\catalog.rs")
+    $entries = New-Object System.Collections.Generic.List[object]
+    foreach ($seg in @(@("zh_cn", "zh-CN"), @("en", "en"), @("zh_tw", "zh-TW"))) {
+        if ($text -notmatch "(?ms)const fn $($seg[0])\(self\).*?\{(.*?)^    \}") {
+            throw "未能在 catalog.rs 中找到 $($seg[0]) 分段"
+        }
+        foreach ($m in [regex]::Matches($Matches[1], '(?s)Msg::(\w+) =>\s*\{?\s*"((?:[^"\\]|\\.)*)"')) {
+            $entries.Add([pscustomobject]@{
+                    Lang  = $seg[1]
+                    Key   = $m.Groups[1].Value
+                    Value = $m.Groups[2].Value
+                })
+        }
+    }
+    return $entries
+}
+
+# 文档正文：剔除代码围栏、行内代码、链接地址与 HTML 注释，只留读者看得见的字。
+function Get-DocProseLines([string]$Path) {
+    $lines = (Read-TextFile $Path) -split "`r?`n"
+    $inFence = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*```') { $inFence = -not $inFence; $lines[$i] = ""; continue }
+        if ($inFence) { $lines[$i] = ""; continue }
+        $lines[$i] = $lines[$i] -replace '`[^`]*`', '' -replace '\]\([^)]*\)', ']' -replace '<!--.*?-->', ''
+    }
+    return $lines
+}
+
+function Test-BannedTerms {
+    if (Test-ShouldCheck "apps/config/ui/*") {
+        foreach ($e in Get-LocaleEntries) {
+            Test-TermsIn $e.lang $e.value "locales/$($e.lang).js `"$($e.key)`"" $e.key
+        }
+    }
+    if (Test-ShouldCheck "crates/*") {
+        foreach ($e in Get-CatalogMessages) {
+            Test-TermsIn $e.Lang $e.Value "catalog.rs Msg::$($e.Key)（$($e.Lang)）" $null
+        }
+    }
+    if (Test-ShouldCheck "docs/*") {
+        foreach ($lang in $docRoots.Keys) {
+            $dir = Join-Path $docRoots[$lang] "guide"
+            if (-not (Test-Path $dir)) { continue }
+            Get-ChildItem $dir -Recurse -File -Filter *.md | ForEach-Object {
+                $rel = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+                $lines = Get-DocProseLines $_.FullName
+                for ($i = 0; $i -lt $lines.Count; $i++) {
+                    if ($lines[$i]) { Test-TermsIn $lang $lines[$i] "$rel :$($i + 1)" $null }
+                }
+            }
+        }
+    }
+}
+
 # ---- 执行 --------------------------------------------------------------------
 Push-Location $root
 try {
@@ -213,6 +376,7 @@ try {
     if (Test-ShouldCheck "crates/*") {
         Test-RustMsgRegistration
     }
+    Test-BannedTerms
 }
 finally {
     Pop-Location

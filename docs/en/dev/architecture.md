@@ -223,7 +223,7 @@ At run time the core reads only the effective copy. `Config::normalize` recomput
 
 ### Switching workspaces
 
-The tray menu, direct hotkeys and "Cycle through workspaces" all go through `switch_deck` (`agent/runtime/decks.rs`). The active workspace's hidden-window records are held by `HideController`; every other workspace's are stashed in `deck_stash`. A switch is a handover:
+The tray menu, direct hotkeys and "Cycle workspaces" all go through `switch_deck` (`crates/agent/src/runtime/decks.rs`). The active workspace's hidden-window records are held by `HideController`; every other workspace's are stashed in `deck_stash`. A switch is a handover:
 
 1. **Put the active workspace away**: if its bound windows are not hidden yet, hide them once using its own settings (`Trigger::DeckSwitch`). This pass takes only windows matched by rules (`TargetMode::RulesOnly`): the foreground window is not included, and a settings window matched by a rule is dropped. The whole hidden-window record is then stashed under that workspace.
 2. **Swap the configuration**: load the target workspace's rules and effective values into the top level, normalised the same way as on load.
@@ -236,7 +236,7 @@ Whenever the core writes the configuration itself (switching workspaces, togglin
 
 ## Inside the core: the agent message loop
 
-`agent/runtime/` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
+`crates/agent/src/runtime/` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
 
 - Hotkeys (`WM_HOTKEY`);
 - The mouse hook (middle / side buttons, corners);

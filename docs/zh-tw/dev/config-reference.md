@@ -275,7 +275,7 @@ schema 早於 `v3.3.1.0` 的設定讀入時，以下 12 個欄位不再隨工作
 
 ### v3.3.2.0：滑鼠與四角的手勢改為全域
 
-schema 早於 `v3.3.2.0` 的設定讀入時，滑鼠按鍵與四角的**手勢定義**改為全域：`mouse`、四個 `*_hide`、`corner_fast_only`、`allow_move_restore` 移出可單獨設定的欄位，新增 `mouse_enabled`、`corners_enabled` 兩個可單獨設定的通道開關（預設 `true`）。工作區級欄位因此從 20 個減到 15 個。
+schema 早於 `v3.3.2.0` 的設定讀入時，滑鼠按鍵與四角的**手勢定義**改為全域：`mouse`、四個 `*_hide`、`corner_fast_only`、`allow_move_restore` 移出可單獨設定的欄位，新增 `mouse_enabled`、`corners_enabled` 兩個可單獨設定的通道開關（預設 `true`）。可單獨設定的欄位因此從 20 個減到 15 個。
 
 1. 全域值同樣取移轉前啟用工作區的生效值：依序取啟用工作區的 `overrides`、`global_scope`、檔案頂層 `setting`，都沒有時取預設值。
 2. 某個工作區原先把滑鼠按鍵全關（有 `overrides.mouse` 且其中沒有啟用的按鍵），移轉為它的 `mouse_enabled: false`；覆蓋過任一個角、且疊加後四個角都沒開的，移轉為 `corners_enabled: false`。這兩種情況下它的行為不變。

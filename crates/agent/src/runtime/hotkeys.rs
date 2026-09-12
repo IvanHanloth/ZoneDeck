@@ -512,9 +512,9 @@ mod tests {
     fn the_default_deck_hotkey_is_named_like_the_settings_app() {
         let config = Config::default();
         for (lang, expected) in [
-            (Lang::ZhCn, "切换到工作区「默认工作区」"),
+            (Lang::ZhCn, "切换到工作区『默认工作区』"),
             (Lang::En, "Switch to workspace “Default workspace”"),
-            (Lang::ZhTw, "切換到工作區「預設工作區」"),
+            (Lang::ZhTw, "切換到工作區『預設工作區』"),
         ] {
             let specs = hotkey_specs(&config, lang);
             let direct = specs

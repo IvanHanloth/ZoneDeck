@@ -293,10 +293,10 @@ export default defineConfig(async () => {
                 text: '核心功能',
                 items: [
                   { text: '工作區', link: '/zh-tw/guide/workspaces' },
-                  { text: '綁定視窗與程序', link: '/zh-tw/guide/binding' },
+                  { text: '綁定視窗與處理程序', link: '/zh-tw/guide/binding' },
                   { text: '快速鍵、滑鼠與閒置', link: '/zh-tw/guide/hotkeys' },
                   { text: '隱藏設定', link: '/zh-tw/guide/hiding' },
-                  { text: '程序凍結', link: '/zh-tw/guide/freeze' },
+                  { text: '處理程序凍結', link: '/zh-tw/guide/freeze' },
                   { text: '白名單', link: '/zh-tw/guide/whitelist' },
                   { text: '提示設定', link: '/zh-tw/guide/notifications' },
                   { text: '通用設定', link: '/zh-tw/guide/options' },

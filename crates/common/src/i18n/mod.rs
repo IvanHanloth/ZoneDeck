@@ -339,6 +339,28 @@ mod tests {
         assert_eq!(tf_in(Lang::ZhCn, Msg::DeckUnnamed, &[]), "工作区 {index}");
     }
 
+    /// 直达热键的功能名会被冲突 / 重复通知再包一层引号，内外两层不能同号。
+    #[test]
+    fn the_direct_hotkey_name_does_not_nest_the_same_quotes() {
+        for lang in Lang::ALL {
+            let name = tf_in(lang, Msg::HotkeyNameDeckDirect, &[("name", "摸鱼")]);
+            for msg in [Msg::HotkeyDuplicateBody, Msg::HotkeyConflictBody] {
+                let body = tf_in(
+                    lang,
+                    msg,
+                    &[("name", &name), ("hotkey", "Ctrl+1"), ("other", &name)],
+                );
+                for pair in [("「", "」"), ("『", "』"), ("“", "”"), ("\"", "\"")] {
+                    assert!(
+                        !body.contains(&format!("{}{}", pair.1, pair.1))
+                            && !body.contains(&format!("{}{}", pair.0, pair.0)),
+                        "{lang:?} / {msg:?} 出现嵌套引号：{body}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn explicit_pref_takes_effect() {
         let _guard = lock_lang();

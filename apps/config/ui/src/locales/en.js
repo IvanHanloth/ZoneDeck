@@ -228,7 +228,7 @@ export default {
   "hotkeys.interceptShort": "Don't pass through",
   "hotkeys.interceptDesc": "With \"Don't pass through\" enabled, the key press never reaches the foreground app, so games or input boxes won't receive it. Requires the low-level keyboard hook.",
   "hotkeys.interceptModifierOnly": "The keys in a modifier-only combination cannot be held back, so \"Don't pass through\" has no effect on it.",
-  "hotkeys.deckCycle": "Cycle through workspaces",
+  "hotkeys.deckCycle": "Cycle workspaces",
   "hotkeys.deckCycleDesc": "Switches to the next workspace in turn.",
     "hotkeys.captureWindows": "Add open windows",
     "hotkeys.captureWindowsDesc": "Adds the visible windows to the active workspace (skipping whitelisted and already bound ones).",
@@ -480,7 +480,7 @@ export default {
   "options.logCard": "Logs",
   "options.logRetention": "Log retention",
   "options.logRetentionDesc":
-    "Core logs are stored per day in the logs folder inside the program directory, and older logs are cleaned up on startup. Choose “Off” to disable logging.",
+    "Core logs are stored per day in the logs folder inside the data folder, and older logs are cleaned up on startup. Choose “Off” to disable logging.",
   "options.logOff": "Off",
   "options.logDays": "{n} days",
   "options.logLevel": "Log level",
@@ -502,7 +502,7 @@ export default {
 
   "options.privacyCard": "Privacy",
   "options.analytics": "Anonymous usage statistics",
-  "options.analyticsDesc": "Join the anonymous user experience programme and help make ZoneDeck better as you use it. Everything collected is anonymous and free of private data, and you can opt out of it at any time",
+  "options.analyticsDesc": "Anonymous statistics on which features get used, to help improve ZoneDeck. You can turn it off at any time.",
 
   "options.toolsCard": "Tools",
   "options.inspector": "Window inspector",
@@ -595,7 +595,7 @@ export default {
 
   "consent.title": "ZoneDeck anonymous usage statistics",
   "consent.heading": "Help make ZoneDeck better as you use it!",
-  "consent.intro": "Would you like to share anonymous usage statistics? They help us understand how the app is actually used. Declining changes nothing about how ZoneDeck works, and you can opt out any time on the settings page",
+  "consent.intro": "Would you like to share anonymous usage statistics? They help us understand how the app is actually used. Declining changes nothing about how ZoneDeck works.",
   "consent.collectTitle": "What is sent",
   "consent.collectFeatures": "whether each feature switch is on or off;",
   "consent.collectScale": "how many rules and whitelist entries there are, how many use a regex, and which hotkeys are commonly set;",

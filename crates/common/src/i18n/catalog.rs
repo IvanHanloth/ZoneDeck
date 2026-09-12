@@ -140,7 +140,7 @@ impl Msg {
             Msg::HotkeyNameShowOnly => "仅显示窗口",
             Msg::HotkeyNameHideForeground => "隐藏前台窗口",
             Msg::HotkeyNameDeckCycle => "循环切换工作区",
-            Msg::HotkeyNameDeckDirect => "切换到工作区「{name}」",
+            Msg::HotkeyNameDeckDirect => "切换到工作区『{name}』",
             Msg::DeckSwitchedTitle => "已切换工作区",
             Msg::DeckSwitchedBody => "当前启用：{name}",
             Msg::DeckUnnamed => "工作区 {index}",
@@ -226,7 +226,7 @@ impl Msg {
             Msg::HotkeyNameHideOnly => "Hide windows only",
             Msg::HotkeyNameShowOnly => "Show windows only",
             Msg::HotkeyNameHideForeground => "Hide foreground window",
-            Msg::HotkeyNameDeckCycle => "Cycle through workspaces",
+            Msg::HotkeyNameDeckCycle => "Cycle workspaces",
             Msg::HotkeyNameDeckDirect => "Switch to workspace “{name}”",
             Msg::DeckSwitchedTitle => "Workspace switched",
             Msg::DeckSwitchedBody => "Active: {name}",
@@ -316,7 +316,7 @@ impl Msg {
             Msg::HotkeyNameShowOnly => "僅顯示視窗",
             Msg::HotkeyNameHideForeground => "隱藏前景視窗",
             Msg::HotkeyNameDeckCycle => "循環切換工作區",
-            Msg::HotkeyNameDeckDirect => "切換到工作區「{name}」",
+            Msg::HotkeyNameDeckDirect => "切換到工作區『{name}』",
             Msg::DeckSwitchedTitle => "已切換工作區",
             Msg::DeckSwitchedBody => "目前啟用：{name}",
             Msg::DeckUnnamed => "工作區 {index}",
@@ -338,8 +338,8 @@ impl Msg {
             Msg::ErrCoreExeMissing => {
                 "找不到核心程式 {exe}。它很可能被防毒軟體攔截或隔離了：請將 ZoneDeck 的程式資料夾加入防毒軟體的信任區／白名單，再從隔離區還原該檔案；若無法還原，請重新下載完整程式包。"
             }
-            Msg::ErrFreezePartial => "{failed}/{total} 個程序凍結失敗",
-            Msg::ErrResumePartial => "{failed}/{total} 個程序解除凍結失敗",
+            Msg::ErrFreezePartial => "{failed}/{total} 個處理程序凍結失敗",
+            Msg::ErrResumePartial => "{failed}/{total} 個處理程序解除凍結失敗",
             Msg::ErrUrlSchemeNotAllowed => "僅允許開啟 https/mailto/ms-settings 連結",
             Msg::ErrFeedbackEmpty => "請先填寫意見回饋內容",
             Msg::ErrFeedbackContactRequired => "轉換為 Issue 需要留下 GitHub 帳號",

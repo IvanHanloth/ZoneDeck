@@ -25,7 +25,7 @@ All keyboard hotkeys are on the **Hotkeys** page in the navigation pane, in thre
 | Hide & show | **Hide windows only** | Not set | Hides, never restores |
 | Hide & show | **Show windows only** | Not set | Restores, never hides |
 | Hide & show | **Hide foreground window** | Not set | Hides just the currently active window |
-| Workspaces | **Cycle through workspaces** | Not set | Switches to the next workspace in turn |
+| Workspaces | **Cycle workspaces** | Not set | Switches to the next workspace in turn |
 | Workspaces | **Add open windows** | Not set | Adds the visible windows to the active workspace (skipping whitelisted and already bound ones) |
 | Workspaces | **New workspace from open windows** | Not set | Creates a workspace from the open windows and switches to it |
 | Application | **Close the core** | `Win + Esc` | Quits the core (restoring every window first) |
