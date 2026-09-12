@@ -12,6 +12,7 @@ on:
     paths:
       - "docs/**"
       - "scripts/i18n-check.ps1"
+      - "scripts/linkcheck.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/deploy-docs.yml"
@@ -77,6 +78,11 @@ jobs:
 
       - name: Build with VitePress
         run: pnpm docs:build
+
+      # 站内链接与锚点，以构建产物里的实际 id 为准。链接来源是仓库里的 md、
+      # config.mts 与三份 locale；changelog 由 Release 正文现拉，不在检查范围。
+      - name: Check internal links
+        run: pnpm docs:linkcheck
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
