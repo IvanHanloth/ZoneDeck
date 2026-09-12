@@ -1,6 +1,6 @@
 //! 落盘：配置与恢复快照。
 //!
-//! 恢复快照是崩溃后捞回窗口的唯一凭据，写失败只提醒一次，免得变成骚扰。
+//! 恢复快照写失败每次运行只提醒一次。
 
 use zonedeck_common::log_warn;
 use zonedeck_domain::hide::DormantState;

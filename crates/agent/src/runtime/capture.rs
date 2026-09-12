@@ -2,10 +2,10 @@
 
 use windows::Win32::Foundation::HWND;
 use zonedeck_common::{Deck, WindowRule};
-use zonedeck_platform::i18n::Msg;
+use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::logging;
 
-use super::decks::unique_deck_id;
+use super::decks::{next_deck_name, unique_deck_id};
 use super::{AgentState, Trigger};
 
 use zonedeck_common::DeckOverrides;
@@ -58,7 +58,7 @@ impl AgentState {
 
     /// 从当前窗口新建一个工作区，并切换过去。
     ///
-    /// 新工作区从全局配置起步；切过去时当前工作区照常收起。
+    /// 名称按 [`next_deck_name`] 生成；新工作区从全局配置起步，切过去时当前工作区照常收起。
     pub(super) fn apply_capture_as_deck(&mut self, hwnd: HWND, trigger: Trigger) {
         let windows = self.controller.enumerate();
         let picked = capturable_windows(&windows, self.config.whitelist());
@@ -71,7 +71,7 @@ impl AgentState {
         let id = unique_deck_id(&self.config.decks, id);
         let deck = Deck {
             id: id.clone(),
-            name: String::new(),
+            name: next_deck_name(&self.config.decks, i18n::lang()),
             hotkey: String::new(),
             window_rules: picked.iter().map(WindowRule::from_window).collect(),
             process_rules: Vec::new(),

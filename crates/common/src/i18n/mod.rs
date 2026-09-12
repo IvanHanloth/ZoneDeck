@@ -102,7 +102,12 @@ pub fn t(msg: Msg) -> &'static str {
 /// 取当前语言下的文案，并把 `{名字}` 占位符替换为 `params` 中的同名值；
 /// 未提供的占位符原样保留。
 pub fn tf(msg: Msg, params: &[(&str, &str)]) -> String {
-    let mut text = t(msg).to_string();
+    tf_in(lang(), msg, params)
+}
+
+/// 同 [`tf`]，但取指定语言下的文案，不读当前语言。
+pub fn tf_in(lang: Lang, msg: Msg, params: &[(&str, &str)]) -> String {
+    let mut text = msg.text(lang).to_string();
     for (name, value) in params {
         text = text.replace(&format!("{{{name}}}"), value);
     }
@@ -204,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 65] = [
+    const ALL_MSGS: [Msg; 66] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -251,6 +256,7 @@ mod tests {
         Msg::DeckSwitchedTitle,
         Msg::DeckSwitchedBody,
         Msg::DeckUnnamed,
+        Msg::DeckDefault,
         Msg::HotkeyNameCaptureWindows,
         Msg::HotkeyNameCaptureDeck,
         Msg::CaptureDoneTitle,
@@ -317,6 +323,20 @@ mod tests {
             tf(Msg::ErrFreezePartial, &[]),
             "{failed}/{total} 个进程冻结失败"
         );
+    }
+
+    /// 按指定语言取词不受当前语言影响。
+    #[test]
+    fn formats_placeholders_in_the_requested_language() {
+        assert_eq!(
+            tf_in(Lang::ZhTw, Msg::DeckUnnamed, &[("index", "3")]),
+            "工作區 3"
+        );
+        assert_eq!(
+            tf_in(Lang::En, Msg::DeckSwitchedBody, &[("name", "Focus")]),
+            "Active: Focus"
+        );
+        assert_eq!(tf_in(Lang::ZhCn, Msg::DeckUnnamed, &[]), "工作区 {index}");
     }
 
     #[test]

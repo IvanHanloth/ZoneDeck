@@ -9,7 +9,10 @@ use zonedeck_common::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE,
 };
 
+use zonedeck_platform::i18n;
+
 use super::commands::launch_settings;
+use super::decks::deck_entries;
 use super::menu::show_tray_menu;
 use super::{AgentState, TRAY_CLICK_TIMER_ID, Trigger, WM_APP_IPC};
 
@@ -26,7 +29,7 @@ fn run_tray_action(state: &mut AgentState, hwnd: HWND, action: &str) {
     match action {
         TRAY_ACTION_TOGGLE => state.apply_toggle(Trigger::TrayClick),
         TRAY_ACTION_MENU => {
-            let decks = state.deck_menu_entries();
+            let decks = deck_entries(&state.config, i18n::lang());
             show_tray_menu(
                 hwnd,
                 state.controller.is_hidden(),

@@ -768,8 +768,7 @@ pub fn run(mut options: AgentOptions) {
         let mut state = state.borrow_mut();
         if let Some(snapshot) = recovery::load(&state.recovery_path) {
             if snapshot.is_restorable(zonedeck_platform::clock::boot_time_ms()) {
-                // 上一轮是被外部干掉的，用户的隐藏意图没变：核对无误的窗口继续藏着，
-                // 不弹出来。对不上的只丢记录，并让用户知道。
+                // 上次异常退出：核对无误的窗口继续藏着，对不上的丢弃记录并通知。
                 let outcome = state.controller.adopt_from(snapshot);
                 if outcome.mismatched > 0 {
                     let released = if outcome.released > 0 {

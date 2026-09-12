@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 
 use zonedeck_common::{Config, log_warn};
-use zonedeck_platform::i18n::{self, Msg};
+use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 use zonedeck_platform::wide::{append_menu_item, append_menu_text};
 
@@ -99,9 +99,9 @@ pub(super) struct DeckEntry {
 }
 
 /// 托盘菜单「自动隐藏」一项的文字，带上启用工作区的名字。
-fn auto_hide_label(decks: &[DeckEntry]) -> String {
+fn auto_hide_label(decks: &[DeckEntry], lang: Lang) -> String {
     let active = decks.iter().find(|d| d.active).map_or("", |d| &d.name);
-    i18n::tf(Msg::MenuAutoHide, &[("name", active)])
+    i18n::tf_in(lang, Msg::MenuAutoHide, &[("name", active)])
 }
 
 pub(super) fn show_tray_menu(
@@ -118,7 +118,7 @@ pub(super) fn show_tray_menu(
     } else {
         Msg::MenuHideWindows
     };
-    let auto_hide_text = auto_hide_label(decks);
+    let auto_hide_text = auto_hide_label(decks, i18n::lang());
     let checked = |on: bool| {
         if on {
             MF_STRING | MF_CHECKED
@@ -138,7 +138,7 @@ pub(super) fn show_tray_menu(
             Msg::MenuAutostart,
         );
         append_menu_item(menu, MF_STRING, MENU_ABOUT, Msg::MenuAbout);
-        // 只有一个工作区时列出来没有意义，点它也不会切到别处。
+        // 工作区不止一个时才列出。
         if decks.len() > 1 {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             for (i, deck) in decks.iter().enumerate() {
@@ -152,8 +152,10 @@ pub(super) fn show_tray_menu(
 
 #[cfg(test)]
 mod tests {
+    use super::super::decks::deck_entries;
     use super::*;
-    use zonedeck_common::DeckOverrides;
+    use zonedeck_common::config::DEFAULT_DECK_ID;
+    use zonedeck_common::{Deck, DeckOverrides};
 
     fn active_overrides(config: &Config) -> &DeckOverrides {
         let active = config.decks.iter().find(|d| d.id == config.active_deck);
@@ -187,28 +189,49 @@ mod tests {
         assert_eq!(active_overrides(&config).auto_hide_enabled, None);
     }
 
+    /// 菜单项的名字取自工作区清单：有名字的用名字，未命名的默认工作区用专名。
     #[test]
     fn the_auto_hide_item_names_the_active_deck_in_every_language() {
-        let decks = [
-            DeckEntry {
-                name: "工作".to_string(),
-                active: false,
-            },
-            DeckEntry {
-                name: "摸鱼".to_string(),
-                active: true,
-            },
-        ];
-        let before = i18n::lang();
-        for (lang, expected) in [
-            (i18n::Lang::ZhCn, "自动隐藏（摸鱼）"),
-            (i18n::Lang::En, "Auto Hide (摸鱼)"),
-            (i18n::Lang::ZhTw, "自動隱藏（摸鱼）"),
+        let config = Config {
+            decks: vec![
+                Deck {
+                    id: DEFAULT_DECK_ID.to_string(),
+                    ..Deck::default()
+                },
+                Deck {
+                    id: "deck-2".to_string(),
+                    name: "摸鱼".to_string(),
+                    order: 1,
+                    ..Deck::default()
+                },
+            ],
+            active_deck: DEFAULT_DECK_ID.to_string(),
+            ..Config::default()
+        };
+        let named = Config {
+            active_deck: "deck-2".to_string(),
+            ..config.clone()
+        };
+        for (lang, on_default, on_named) in [
+            (Lang::ZhCn, "自动隐藏（默认工作区）", "自动隐藏（摸鱼）"),
+            (
+                Lang::En,
+                "Auto Hide (Default workspace)",
+                "Auto Hide (摸鱼)",
+            ),
+            (Lang::ZhTw, "自動隱藏（預設工作區）", "自動隱藏（摸鱼）"),
         ] {
-            i18n::set_lang(lang);
-            assert_eq!(auto_hide_label(&decks), expected, "{lang:?}");
+            assert_eq!(
+                auto_hide_label(&deck_entries(&config, lang), lang),
+                on_default,
+                "{lang:?}"
+            );
+            assert_eq!(
+                auto_hide_label(&deck_entries(&named, lang), lang),
+                on_named,
+                "{lang:?}"
+            );
         }
-        i18n::set_lang(before);
     }
 
     /// 顶层其余字段与生效值不一致时，也不会被顺带钉成覆盖。

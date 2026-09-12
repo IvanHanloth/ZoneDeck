@@ -797,6 +797,35 @@ fn rules_only_leaves_the_config_window_alone() {
     );
 }
 
+/// 配置窗口在前台、又被规则命中时，收起当前工作区仍然不动它。
+#[test]
+fn rules_only_leaves_the_config_window_alone_even_in_the_foreground() {
+    let mut config = Config {
+        window_rules: vec![
+            wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+            wrule("ZoneDeck", 30, "config.exe", "C:\\ZoneDeck\\config.exe"),
+        ],
+        ..Default::default()
+    };
+    config.setting.hide_current = true;
+    config.setting.hide_config_after_hide = true;
+    let windows = vec![
+        win("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+        win("ZoneDeck", 30, "config.exe", "C:\\ZoneDeck\\config.exe"),
+    ];
+
+    let (targets, _) =
+        resolve_targets_with(&mut config.clone(), &windows, 30, TargetMode::RulesOnly);
+    assert_eq!(ids(&targets), vec![(10, 10)], "切换工作区不收配置窗口");
+
+    let (targets, _) = resolve_targets_with(&mut config, &windows, 30, TargetMode::Trigger);
+    assert_eq!(
+        ids(&targets),
+        vec![(10, 10), (30, 30)],
+        "普通隐藏按那个专门的开关带上它"
+    );
+}
+
 struct MockWm {
     windows: Vec<WindowInfo>,
     foreground: i64,

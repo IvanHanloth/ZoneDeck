@@ -1,84 +1,29 @@
-//! 端到端：寄存在其他工作区抽屉里的窗口，核心退出时一并恢复；
-//! 运行中的恢复文件也记着它们，崩溃后下次启动能接管并找回。
+//! 端到端：寄存在其他工作区抽屉里的窗口，核心退出时一并恢复、恢复文件随之清空；
+//! 核心被强行结束时它们留在恢复文件里，下一个核心接管后能找回。
 
 mod support;
 
-use std::path::Path;
-use std::sync::mpsc::channel;
-use std::thread::JoinHandle;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command as OsCommand, Stdio};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, IsWindowVisible,
-    MSG, PostThreadMessageW, SW_SHOW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_QUIT,
-    WS_OVERLAPPEDWINDOW,
-};
-use windows::core::{PCWSTR, w};
 use zonedeck_agent::{AgentOptions, run};
 use zonedeck_common::ipc::{Command, PipeClient, Response};
 use zonedeck_common::{Config, Deck, WindowRule};
 use zonedeck_domain::recovery;
 
-use support::quiet_config;
+use support::{Agent, TestWindow, quiet_config, wait_until};
 
 const QUIT_TITLE: &str = "ZoneDeckDrawerQuitWindow";
 const CRASH_TITLE: &str = "ZoneDeckDrawerCrashWindow";
 
-/// 在带消息循环的独立线程上创建一个可见的测试窗口，收到 WM_QUIT 后销毁。
-fn spawn_window(title: &'static str) -> (HWND, u32, JoinHandle<()>) {
-    let (tx, rx) = channel::<(isize, u32)>();
-    let handle = std::thread::spawn(move || unsafe {
-        let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("Static"),
-            PCWSTR(wide.as_ptr()),
-            WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            240,
-            120,
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("创建测试窗口失败");
-        let _ = ShowWindow(hwnd, SW_SHOW);
-        tx.send((hwnd.0 as isize, GetCurrentThreadId())).unwrap();
-
-        let mut msg: MSG = std::mem::zeroed();
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        let _ = DestroyWindow(hwnd);
-    });
-    let (hwnd, tid) = rx.recv().expect("窗口线程未上报句柄");
-    (HWND(hwnd as *mut std::ffi::c_void), tid, handle)
-}
-
-fn close_window(tid: u32, thread: JoinHandle<()>) {
-    unsafe {
-        let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
-    }
-    thread.join().unwrap();
-}
-
-fn is_visible(hwnd: HWND) -> bool {
-    unsafe { IsWindowVisible(hwnd).as_bool() }
-}
-
-/// 轮询到条件成立；超时即失败。
-fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !done() {
-        assert!(Instant::now() < deadline, "{what}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
+/// 子进程核心的配置路径与管道名。
+const CHILD_CONFIG: &str = "ZONEDECK_TEST_CHILD_CONFIG";
+const CHILD_PIPE: &str = "ZONEDECK_TEST_CHILD_PIPE";
+/// 崩溃用例的名字：子进程照它重入本测试程序。
+const CRASH_TEST: &str = "a_killed_core_leaves_its_parked_windows_to_the_next_one";
+/// 子进程核心就绪的等待上限。
+const CHILD_READY_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// 两个工作区：a 绑定测试窗口，b 没有规则，a 启用。
 fn deck_config(title: &str) -> Config {
@@ -99,30 +44,31 @@ fn deck_config(title: &str) -> Config {
     config
 }
 
-/// 本进程里跑着的一个核心。
-struct Agent {
-    thread: JoinHandle<()>,
+/// 另一个进程里跑着的核心，可以强行结束，模拟核心崩溃。
+struct ChildCore {
+    process: Child,
     client: PipeClient,
 }
 
-impl Agent {
-    fn start(config_path: &Path, pipe: &str) -> Self {
-        let options = AgentOptions {
-            pipe_name: pipe.to_string(),
-            enable_tray: false,
-            auto_quit_ms: Some(30_000),
-            ..AgentOptions::standard(config_path.to_path_buf())
-        };
-        let thread = std::thread::spawn(move || run(options));
+impl ChildCore {
+    /// 重入本测试程序，让子进程跑一个核心，等它应答后返回。
+    fn spawn(config_path: &Path, pipe: &str) -> Self {
+        let exe = std::env::current_exe().expect("取不到测试程序路径");
+        let process = OsCommand::new(exe)
+            .args(["--exact", CRASH_TEST])
+            .env(CHILD_CONFIG, config_path)
+            .env(CHILD_PIPE, pipe)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("启动子进程核心失败");
         let client = PipeClient::new(pipe);
-        assert!(
-            matches!(
-                client.send(&Command::GetState).unwrap(),
-                Response::State { .. }
-            ),
-            "核心应已就绪"
-        );
-        Self { thread, client }
+        let deadline = Instant::now() + CHILD_READY_TIMEOUT;
+        while !matches!(client.send(&Command::GetState), Ok(Response::State { .. })) {
+            assert!(Instant::now() < deadline, "子进程里的核心未在时限内就绪");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Self { process, client }
     }
 
     fn send(&self, command: Command) {
@@ -133,30 +79,42 @@ impl Agent {
         );
     }
 
-    fn hidden(&self) -> bool {
-        matches!(
-            self.client.send(&Command::GetState).unwrap(),
-            Response::State { hidden: true }
-        )
+    /// 强行结束：不走退出流程，窗口保持隐藏，恢复文件原样留着。
+    fn kill(&mut self) {
+        let _ = self.process.kill();
+        self.process.wait().expect("等待子进程核心退出失败");
     }
+}
 
-    fn quit(self) {
-        self.send(Command::Quit);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !self.thread.is_finished() {
-            assert!(Instant::now() < deadline, "代理线程未在退出命令后结束");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        self.thread.join().unwrap();
+impl Drop for ChildCore {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
     }
+}
+
+/// 本进程若是 [`ChildCore`] 起的子进程，就在这里跑核心，直到被强行结束。
+fn serve_as_child_core() -> bool {
+    let (Ok(config), Ok(pipe)) = (std::env::var(CHILD_CONFIG), std::env::var(CHILD_PIPE)) else {
+        return false;
+    };
+    let options = AgentOptions {
+        pipe_name: pipe,
+        enable_tray: false,
+        auto_quit_ms: Some(60_000),
+        ..AgentOptions::standard(PathBuf::from(config))
+    };
+    run(options);
+    true
 }
 
 #[test]
 fn quitting_restores_windows_parked_in_another_deck() {
-    let (window, window_tid, window_thread) = spawn_window(QUIT_TITLE);
+    let window = TestWindow::open(QUIT_TITLE);
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
     deck_config(QUIT_TITLE).save(&config_path).unwrap();
+    let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);
 
     let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_drawer_quit");
     agent.send(Command::SwitchDeck {
@@ -164,60 +122,59 @@ fn quitting_restores_windows_parked_in_another_deck() {
     });
     wait_until(
         "切到 b 后，a 绑定的窗口应收进 a 的抽屉",
-        || !is_visible(window),
+        || !window.is_visible(),
     );
     assert!(!agent.hidden(), "启用中的 b 自己没有藏着东西");
+    assert!(recovery_path.exists(), "抽屉里藏着窗口，恢复文件须记着");
 
     agent.quit();
     assert!(
-        is_visible(window),
+        window.is_visible(),
         "核心退出时，其他工作区抽屉里的窗口也应恢复"
     );
-    close_window(window_tid, window_thread);
+    assert!(!recovery_path.exists(), "退出后恢复文件应已清除");
+    window.close();
 }
 
 #[test]
-fn the_recovery_file_keeps_parked_windows_for_a_restart_after_a_crash() {
-    let (window, window_tid, window_thread) = spawn_window(CRASH_TITLE);
+fn a_killed_core_leaves_its_parked_windows_to_the_next_one() {
+    // 子进程跑的也是本用例，它只充当那个被强行结束的核心。
+    if serve_as_child_core() {
+        return;
+    }
+
+    let window = TestWindow::open(CRASH_TITLE);
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config.json");
     deck_config(CRASH_TITLE).save(&config_path).unwrap();
     let recovery_path = dir.path().join(recovery::RECOVERY_FILE_NAME);
 
-    let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_drawer_crash");
-    agent.send(Command::SwitchDeck {
+    let mut crashed = ChildCore::spawn(&config_path, r"\\.\pipe\zonedeck_test_drawer_crash");
+    crashed.send(Command::SwitchDeck {
         id: "b".to_string(),
     });
     wait_until(
         "切到 b 后，a 绑定的窗口应收进 a 的抽屉",
-        || !is_visible(window),
+        || !window.is_visible(),
     );
     let snapshot = recovery::load(&recovery_path).expect("抽屉里藏着窗口时恢复文件应在");
     assert!(
-        snapshot
-            .hidden
-            .iter()
-            .any(|t| t.hwnd == window.0 as isize as i64),
+        snapshot.hidden.iter().any(|t| t.hwnd == window.id()),
         "恢复文件应记着抽屉里的窗口"
     );
 
-    // 模拟崩溃：把此刻落在盘上的配置与恢复文件交给另一个核心启动。
-    let crashed = tempfile::tempdir().unwrap();
-    let crashed_config = crashed.path().join("config.json");
-    std::fs::copy(&config_path, &crashed_config).unwrap();
-    std::fs::copy(
-        &recovery_path,
-        crashed.path().join(recovery::RECOVERY_FILE_NAME),
-    )
-    .unwrap();
-    let restarted = Agent::start(&crashed_config, r"\\.\pipe\zonedeck_test_drawer_restart");
-    assert!(restarted.hidden(), "重启后的核心应接管抽屉里的窗口");
+    crashed.kill();
+    assert!(!window.is_visible(), "核心被强行结束，窗口应还藏着");
+    assert!(recovery_path.exists(), "崩溃后恢复文件应留给下一个核心");
+
+    // 前一个核心已经没了，这一个从同一份配置与恢复文件接手。
+    let restarted = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_drawer_restart");
+    assert!(restarted.hidden(), "接管后的核心应认下抽屉里的窗口");
     restarted.send(Command::Show);
     wait_until("接管之后显示，应把窗口找回来", || {
-        is_visible(window)
+        window.is_visible()
     });
 
     restarted.quit();
-    agent.quit();
-    close_window(window_tid, window_thread);
+    window.close();
 }

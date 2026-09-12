@@ -308,7 +308,7 @@ pub struct Deck {
     /// 稳定标识，供 `Config::active_deck` 引用；`Config::normalize` 保证非空且唯一。
     #[serde(default)]
     pub id: String,
-    /// 显示名；为空时界面与核心按当前语言生成默认名称。
+    /// 显示名；为空时界面与核心按当前语言显示：默认工作区为「默认工作区」，其余为「工作区 {n}」。
     #[serde(default)]
     pub name: String,
     /// 直达该工作区的切换热键；空串为未设置。

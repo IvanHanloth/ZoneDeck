@@ -10,7 +10,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use zonedeck_common::config::Config;
 use zonedeck_common::log_warn;
 use zonedeck_domain::hotkey::{MOD_NOREPEAT, ParsedHotkey, is_disabled, parse_hotkey};
-use zonedeck_platform::i18n::{self, Msg};
+use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
 use zonedeck_platform::input::keyboard;
 use zonedeck_platform::logging;
@@ -41,8 +41,7 @@ pub(super) struct HotkeyConflict {
     pub duplicate_of: Option<String>,
 }
 
-/// 已提醒过的热键冲突，按（热键 ID，组合，是否重复）记。配置界面会频繁停用 / 恢复监控，
-/// 每次重注册都提醒会变成骚扰，故只提醒新出现的那些；冲突消失后再出现会重新提醒。
+/// 已提醒过的热键冲突，按（热键 ID，组合，是否重复）记；只提醒新出现的，消失后再出现会重新提醒。
 #[derive(Default)]
 struct ConflictMemo(Vec<(i32, String, bool)>);
 
@@ -80,11 +79,19 @@ struct HotkeySpec<'a> {
 }
 
 impl<'a> HotkeySpec<'a> {
-    fn fixed(id: i32, label: &str, name: Msg, raw: &'a str, hook: bool, swallow: bool) -> Self {
+    fn fixed(
+        id: i32,
+        label: &str,
+        name: Msg,
+        raw: &'a str,
+        hook: bool,
+        swallow: bool,
+        lang: Lang,
+    ) -> Self {
         Self {
             id,
             label: label.to_string(),
-            name: i18n::t(name).to_string(),
+            name: name.text(lang).to_string(),
             raw,
             hook,
             swallow,
@@ -144,7 +151,7 @@ impl HotkeyRegistry {
         config: &Config,
         hooks: Option<&InputHooks>,
     ) -> Vec<HotkeyConflict> {
-        let specs = hotkey_specs(config);
+        let specs = hotkey_specs(config, i18n::lang());
         let raws: Vec<&str> = specs.iter().map(|s| s.raw).collect();
         let mut registered: Vec<i32> = Vec::new();
         let mut hooked: Vec<HookedHotkey> = Vec::new();
@@ -278,7 +285,7 @@ impl HotkeyRegistry {
 ///
 /// 直达键不单独提供「键盘钩子 / 不传递」开关：多主键组合（例如 Ctrl+1+Q）
 /// `RegisterHotKey` 表达不了，`requires_hook()` 会把它们自动送进钩子。
-fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
+fn hotkey_specs(config: &Config, lang: Lang) -> Vec<HotkeySpec<'_>> {
     let h = &config.hotkey;
     let mut specs = vec![
         HotkeySpec::fixed(
@@ -288,6 +295,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.hide_hotkey,
             h.hide_hook,
             h.hide_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_CLOSE,
@@ -296,6 +304,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.close_hotkey,
             h.close_hook,
             h.close_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_HIDE_ONLY,
@@ -304,6 +313,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.hide_only_hotkey,
             h.hide_only_hook,
             h.hide_only_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_SHOW_ONLY,
@@ -312,6 +322,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.show_only_hotkey,
             h.show_only_hook,
             h.show_only_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_HIDE_FOREGROUND,
@@ -320,14 +331,15 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.hide_foreground_hotkey,
             h.hide_foreground_hook,
             h.hide_foreground_intercept,
+            lang,
         ),
     ];
     specs.extend(config.decks.iter().enumerate().map(|(i, deck)| {
-        let name = deck_label(deck, i);
+        let name = deck_label(deck, i, lang);
         HotkeySpec {
             id: HK_DECK_BASE + i as i32,
             label: format!("工作区「{name}」直达"),
-            name: i18n::tf(Msg::HotkeyNameDeckDirect, &[("name", &name)]),
+            name: i18n::tf_in(lang, Msg::HotkeyNameDeckDirect, &[("name", &name)]),
             raw: &deck.hotkey,
             hook: false,
             swallow: false,
@@ -341,6 +353,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.capture_windows_hotkey,
             h.capture_windows_hook,
             h.capture_windows_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_CAPTURE_DECK,
@@ -349,6 +362,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.capture_deck_hotkey,
             h.capture_deck_hook,
             h.capture_deck_intercept,
+            lang,
         ),
         HotkeySpec::fixed(
             HK_DECK_CYCLE,
@@ -357,6 +371,7 @@ fn hotkey_specs(config: &Config) -> Vec<HotkeySpec<'_>> {
             &h.deck_cycle_hotkey,
             h.deck_cycle_hook,
             h.deck_cycle_intercept,
+            lang,
         ),
     ]);
     specs
@@ -473,11 +488,12 @@ mod tests {
         );
     }
 
+    /// 直达键的功能名（冲突通知里的名字）与日志名都用工作区的显示名。
     #[test]
     fn deck_direct_hotkeys_are_named_after_their_deck() {
         let mut config = Config::default();
         config.decks[0].name = "摸鱼".to_string();
-        let specs = hotkey_specs(&config);
+        let specs = hotkey_specs(&config, Lang::ZhCn);
         let direct = specs
             .iter()
             .find(|s| s.id == HK_DECK_BASE)
@@ -489,6 +505,24 @@ mod tests {
             direct.name
         );
         assert!(direct.label.contains("摸鱼"), "{}", direct.label);
+    }
+
+    /// 未命名的默认工作区，冲突与重复通知里的功能名与配置界面一致。
+    #[test]
+    fn the_default_deck_hotkey_is_named_like_the_settings_app() {
+        let config = Config::default();
+        for (lang, expected) in [
+            (Lang::ZhCn, "切换到工作区「默认工作区」"),
+            (Lang::En, "Switch to workspace “Default workspace”"),
+            (Lang::ZhTw, "切換到工作區「預設工作區」"),
+        ] {
+            let specs = hotkey_specs(&config, lang);
+            let direct = specs
+                .iter()
+                .find(|s| s.id == HK_DECK_BASE)
+                .expect("每个工作区都有一条直达键");
+            assert_eq!(direct.name, expected, "{lang:?}");
+        }
     }
 
     #[test]

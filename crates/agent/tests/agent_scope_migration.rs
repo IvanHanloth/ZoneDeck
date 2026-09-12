@@ -1,4 +1,4 @@
-//! 端到端：旧 schema 的配置在核心启动时写回迁移结果，迁移说明只记一次（WP-1 验收 #8）。
+//! 端到端：旧 schema 的配置在核心启动时写回迁移结果，迁移说明只记一次。
 //!
 //! 迁移通知与这条日志由同一个迁移说明触发；测试里的通知线程是静默的，这里以日志为准。
 
@@ -37,7 +37,7 @@ const GLOBAL_HOTKEY: &str = "Ctrl+Alt+Shift+F24";
 /// 启动时记下迁移说明的那条日志，见 `log_load_note`。
 const MIGRATION_LOG: &str = "[WARN] 启动配置:";
 
-/// PRD 样例的 v3.3.0.0 写法：A 启用并覆盖隐藏热键，B 覆盖成另一个，C 跟随全局。
+/// v3.3.0.0 的写法：A 启用并覆盖隐藏热键，B 覆盖成另一个，C 跟随全局。
 fn legacy_config() -> Value {
     let mut config = quiet_config();
     config.decks = ["A", "B", "C"]

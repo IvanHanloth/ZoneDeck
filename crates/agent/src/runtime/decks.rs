@@ -5,9 +5,10 @@
 //! 顶层配置是启用工作区的生效副本，见 `Config::normalize`。
 
 use windows::Win32::Foundation::HWND;
-use zonedeck_common::{Deck, log_warn};
+use zonedeck_common::config::DEFAULT_DECK_ID;
+use zonedeck_common::{Config, Deck, log_warn};
 use zonedeck_domain::hide::ShowOutcome;
-use zonedeck_platform::i18n::{self, Msg};
+use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 
 use super::{AgentState, MENU_DECK_BASE, Trigger, menu};
@@ -29,7 +30,7 @@ impl AgentState {
         self.load_deck_into_config(id);
         let restored = self.restore_deck(id);
 
-        let name = self.deck_display_name(id);
+        let name = deck_name(&self.config.decks, id, i18n::lang());
         match &restored {
             Some(outcome) => logging::info(&format!(
                 "{trigger}：{from} → {id}（{name}），恢复 {} 个窗口",
@@ -126,16 +127,6 @@ impl AgentState {
         self.config.active_deck = id.to_string();
     }
 
-    /// 按 id 取工作区的显示名，见 [`deck_label`]。
-    pub(super) fn deck_display_name(&self, id: &str) -> String {
-        self.config
-            .decks
-            .iter()
-            .enumerate()
-            .find(|(_, d)| d.id == id)
-            .map_or_else(|| id.to_string(), |(i, deck)| deck_label(deck, i))
-    }
-
     /// 把顶层规则写回启用工作区，并把顶层工作区级设置里与生效值不同的项记为覆盖。
     pub(super) fn sync_active_deck(&mut self) {
         let window_rules = self.config.window_rules.clone();
@@ -146,18 +137,6 @@ impl AgentState {
             deck.process_rules = process_rules;
         }
         self.config.capture_active_overrides();
-    }
-
-    /// 托盘菜单要显示的工作区清单，顺序与 `config.decks` 一致。
-    pub(super) fn deck_menu_entries(&self) -> Vec<menu::DeckEntry> {
-        self.config
-            .decks
-            .iter()
-            .map(|d| menu::DeckEntry {
-                name: self.deck_display_name(&d.id),
-                active: d.id == self.config.active_deck,
-            })
-            .collect()
     }
 
     /// 循环切到下一个工作区；只有一个工作区时不动作。
@@ -176,12 +155,59 @@ impl AgentState {
     }
 }
 
-/// 工作区的显示名；未命名时为「工作区 {n}」，`index` 为它在列表里的下标。
-pub(super) fn deck_label(deck: &Deck, index: usize) -> String {
-    if deck.name.is_empty() {
-        i18n::tf(Msg::DeckUnnamed, &[("index", &(index + 1).to_string())])
-    } else {
-        deck.name.clone()
+/// 工作区的显示名，与配置界面一致：未命名的默认工作区为「默认工作区」，
+/// 其余未命名的为「工作区 {n}」，`index` 为它在列表里的下标。
+pub(super) fn deck_label(deck: &Deck, index: usize, lang: Lang) -> String {
+    if !deck.name.is_empty() {
+        return deck.name.clone();
+    }
+    if deck.id == DEFAULT_DECK_ID {
+        return Msg::DeckDefault.text(lang).to_string();
+    }
+    i18n::tf_in(
+        lang,
+        Msg::DeckUnnamed,
+        &[("index", &(index + 1).to_string())],
+    )
+}
+
+/// 按 id 取工作区的显示名，见 [`deck_label`]；没有这个工作区时原样返回 id。
+pub(super) fn deck_name(decks: &[Deck], id: &str, lang: Lang) -> String {
+    decks
+        .iter()
+        .enumerate()
+        .find(|(_, d)| d.id == id)
+        .map_or_else(|| id.to_string(), |(i, deck)| deck_label(deck, i, lang))
+}
+
+/// 托盘菜单要显示的工作区清单，顺序与 `config.decks` 一致。
+pub(super) fn deck_entries(config: &Config, lang: Lang) -> Vec<menu::DeckEntry> {
+    config
+        .decks
+        .iter()
+        .enumerate()
+        .map(|(i, deck)| menu::DeckEntry {
+            name: deck_label(deck, i, lang),
+            active: deck.id == config.active_deck,
+        })
+        .collect()
+}
+
+/// 新建工作区写入的名称，与配置界面同一规则：「工作区 {n}」，n 从现有工作区
+/// 数量加 1 起，与任一工作区的显示名重复就继续递增。
+pub(super) fn next_deck_name(decks: &[Deck], lang: Lang) -> String {
+    let taken: Vec<String> = decks
+        .iter()
+        .enumerate()
+        .map(|(i, deck)| deck_label(deck, i, lang))
+        .collect();
+    let mut n = decks.len() + 1;
+    loop {
+        let name = i18n::tf_in(lang, Msg::DeckUnnamed, &[("index", &n.to_string())]);
+        if !taken.contains(&name) {
+            return name;
+        }
+        n += 1;
     }
 }
 
@@ -240,5 +266,114 @@ mod tests {
             .collect();
         let id = unique_deck_id(&decks, "deck-2".to_string());
         assert!(!decks.iter().any(|d| d.id == id), "撞名时须换一个: {id}");
+    }
+
+    /// 未命名的默认工作区、未命名的普通工作区、有名字的工作区各一个。
+    fn sample_decks() -> Vec<Deck> {
+        vec![
+            Deck {
+                id: DEFAULT_DECK_ID.to_string(),
+                ..Deck::default()
+            },
+            Deck {
+                id: "deck-2".to_string(),
+                order: 1,
+                ..Deck::default()
+            },
+            Deck {
+                id: "deck-3".to_string(),
+                name: "摸鱼".to_string(),
+                order: 2,
+                ..Deck::default()
+            },
+        ]
+    }
+
+    /// 切换通知与日志里的名字取自 `deck_name`，与配置界面的 `fallbackName` 一致。
+    #[test]
+    fn the_unnamed_default_deck_is_named_like_the_settings_app() {
+        let decks = sample_decks();
+        for (lang, default_name, second, notice) in [
+            (Lang::ZhCn, "默认工作区", "工作区 2", "当前启用：默认工作区"),
+            (
+                Lang::En,
+                "Default workspace",
+                "Workspace 2",
+                "Active: Default workspace",
+            ),
+            (Lang::ZhTw, "預設工作區", "工作區 2", "目前啟用：預設工作區"),
+        ] {
+            assert_eq!(deck_label(&decks[0], 0, lang), default_name, "{lang:?}");
+            assert_eq!(deck_label(&decks[1], 1, lang), second, "{lang:?}");
+            assert_eq!(deck_label(&decks[2], 2, lang), "摸鱼", "有名字的照用名字");
+
+            let name = deck_name(&decks, DEFAULT_DECK_ID, lang);
+            assert_eq!(name, default_name);
+            assert_eq!(
+                i18n::tf_in(lang, Msg::DeckSwitchedBody, &[("name", &name)]),
+                notice,
+                "切换通知用的就是这个名字"
+            );
+        }
+    }
+
+    /// 名字被改过的默认工作区不再套用专名。
+    #[test]
+    fn a_renamed_default_deck_keeps_its_own_name() {
+        let mut decks = sample_decks();
+        decks[0].name = "主力".to_string();
+        assert_eq!(deck_label(&decks[0], 0, Lang::ZhCn), "主力");
+    }
+
+    #[test]
+    fn the_tray_menu_lists_every_deck_by_its_display_name() {
+        let config = Config {
+            decks: sample_decks(),
+            active_deck: "deck-3".to_string(),
+            ..Config::default()
+        };
+        for (lang, expected) in [
+            (Lang::ZhCn, ["默认工作区", "工作区 2", "摸鱼"]),
+            (Lang::En, ["Default workspace", "Workspace 2", "摸鱼"]),
+            (Lang::ZhTw, ["預設工作區", "工作區 2", "摸鱼"]),
+        ] {
+            let entries = deck_entries(&config, lang);
+            let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+            assert_eq!(names, expected, "{lang:?}");
+            assert_eq!(
+                entries.iter().position(|e| e.active),
+                Some(2),
+                "只有启用的那条打勾"
+            );
+        }
+    }
+
+    /// 与配置界面的 `nextDeckName` 同一规则：编号从现有数量加 1 起。
+    #[test]
+    fn a_new_deck_is_named_after_the_first_free_number() {
+        let decks = sample_decks();
+        for (lang, expected) in [
+            (Lang::ZhCn, "工作区 4"),
+            (Lang::En, "Workspace 4"),
+            (Lang::ZhTw, "工作區 4"),
+        ] {
+            assert_eq!(next_deck_name(&decks, lang), expected, "{lang:?}");
+        }
+    }
+
+    /// 与任一工作区的显示名重复就继续递增。
+    #[test]
+    fn a_new_deck_name_skips_the_ones_already_in_use() {
+        let mut decks = sample_decks();
+        decks[2].name = "工作区 4".to_string();
+        assert_eq!(next_deck_name(&decks, Lang::ZhCn), "工作区 5");
+
+        decks[1].name = "工作区 5".to_string();
+        assert_eq!(next_deck_name(&decks, Lang::ZhCn), "工作区 6");
+        assert_eq!(
+            next_deck_name(&decks, Lang::En),
+            "Workspace 4",
+            "换一种语言，占着的是中文名字，4 号仍空着"
+        );
     }
 }
