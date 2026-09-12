@@ -34,6 +34,8 @@
 
     const name = $derived(deckName(deck));
     const rules = $derived(deckRules(deck));
+    /** 只剩一个工作区时不可删，同管理对话框。 */
+    const last = $derived(decks().length < 2);
     /** 单独设置的行，按页面顺序排成一列。 */
     const custom = $derived(
         scopeSections(effectiveScope(deck), deck?.overrides, t, true).flatMap((s) => s.rows),
@@ -210,7 +212,12 @@
 
         <SettingsCard icon={IconTrash} label={t("home.delete")}>
             {#snippet control()}
-                <button class="btn danger" onclick={() => (pending = "delete")}>{t("common.delete")}</button>
+                <button
+                        class="btn danger"
+                        disabled={last}
+                        title={last ? t("home.deleteLast") : ""}
+                        onclick={() => (pending = "delete")}
+                >{t("common.delete")}</button>
             {/snippet}
         </SettingsCard>
     </div>
@@ -254,13 +261,14 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 16px;
-        padding: 14px;
+        padding: 10px;
     }
 
+    /* 预览压低一档，给下方的单独设置列表留出余量 */
     .preview-slot {
         flex: 1 1 240px;
         display: flex;
-        height: 112px;
+        height: 80px;
     }
 
     .info {

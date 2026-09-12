@@ -163,7 +163,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     />
 
     <main class="content">
-      <!-- 标题不进 key 块：同 Win11 设置，换页时标题直接切换，不跟正文动画。 -->
+      <!-- 标题不进 key 块：换页时标题直接切换，不跟正文动画。 -->
         <div bind:this={headEl} class="head" class:wide={fill}>
             {#if inDeck}
                 <DeckBar page={pageTitle}/>

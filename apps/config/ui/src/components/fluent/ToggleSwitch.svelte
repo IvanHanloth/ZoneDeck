@@ -13,7 +13,7 @@
 
   // 带自定义 label 时不再重复显示开/关状态字。
   const showState = $derived(!label);
-  // 没有自定义 label 时读屏名取所在设置行的标题，只剩「开 / 关」听不出是哪一项。
+  // 没有自定义 label 时读屏名取所在设置行的标题。
   const rowName = $derived(rowLabel());
 </script>
 

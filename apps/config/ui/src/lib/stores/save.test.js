@@ -65,6 +65,7 @@ function save() {
 beforeEach(async () => {
   hideToast();
   app.broadRegex = null;
+  app.errorReport = null;
   app.broadPatterns = new Set();
   mockBreadth = 0;
   mockStatus = status(3);
@@ -159,6 +160,16 @@ describe("自动保存", () => {
     app.config.setting.hide_current = false;
     expect(await save()).toBe(true);
     expect(saves()).toBe(1);
+  });
+
+  it("核心重启后重读磁盘失败：拦下保存并报错，不静默丢改动", async () => {
+    await syncConfigFromCore(status(7));
+    app.config.setting.hide_current = false;
+    mockStatus = status(2);
+    mockDisk = null;
+    expect(await save()).toBe(false);
+    expect(saves()).toBe(0);
+    expect(app.errorReport).toMatchObject({message: t("state.saveFailed")});
   });
 
   it("核心状态在「正则过宽」弹窗之后才取", async () => {

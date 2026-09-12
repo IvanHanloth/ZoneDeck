@@ -77,8 +77,9 @@
     </span>
   </div>
 
+  <!-- 内容容器报一次标题，读屏进组时听得出子项属于哪一行 -->
   <div class="wrap" inert={!open}>
-    <div class="body">{@render children?.()}</div>
+    <div class="body" role="group" aria-label={label}>{@render children?.()}</div>
   </div>
 </div>
 

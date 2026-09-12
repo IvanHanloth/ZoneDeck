@@ -23,10 +23,7 @@ export function saveWouldOverwrite(status, syncedRev) {
     return syncedRev !== null && !!status?.running && status.config_rev > syncedRev;
 }
 
-/**
- * 核心回报的版本比记下的还小：它重启过，这是从头数起的新实例，
- * 界面副本得先与磁盘重新对齐，才知道保存会不会盖掉新实例写过的东西。
- */
+/** 核心回报的版本比记下的还小：它重启过，是从头数起的新实例。 */
 export function coreRestarted(status, syncedRev) {
     return syncedRev !== null && !!status?.running && status.config_rev < syncedRev;
 }

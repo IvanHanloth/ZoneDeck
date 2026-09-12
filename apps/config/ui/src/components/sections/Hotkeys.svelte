@@ -32,8 +32,10 @@
    * `setting` 为工作区级字段所在的对象：全局配置页传 global_scope，工作区页传摊开的生效配置。
    * `level` 为 "global" 时还要传 `gestures`（顶层 setting），手势定义只在那一层设置。
    */
-  let {setting: s, gestures = null, level = "deck"} = $props();
+  let {setting: s, gestures = $bindable(null), level = "deck"} = $props();
   const isGlobal = $derived(level === "global");
+  // 全局配置页的开关只是各工作区的默认值，子项不随它置灰，同手势那两组。
+  const idleTimeOff = $derived(!isGlobal && !s.auto_hide_enabled);
 
   // 数字输入框清空或越界时失焦归位。
   function fixMultiClickMs() {
@@ -172,7 +174,7 @@
         icon={IconClock}
         label={t("hotkeys.idleTime")}
         description={t("hotkeys.idleTimeDesc")}
-        disabled={!s.auto_hide_enabled}
+        disabled={idleTimeOff}
       >
         {#snippet control()}
           <TextBox
@@ -184,7 +186,7 @@
             ariaLabel={t("hotkeys.idleTime")}
             bind:value={s.auto_hide_time}
             onblur={fixAutoHideTime}
-            disabled={!s.auto_hide_enabled}
+            disabled={idleTimeOff}
           />
         {/snippet}
       </SettingsCard>

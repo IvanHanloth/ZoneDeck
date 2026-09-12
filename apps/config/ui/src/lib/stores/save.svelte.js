@@ -1,8 +1,6 @@
 // 界面配置副本与磁盘的往来：改动即存（带 debounce，关窗前由 flushSave 兜底）；
 // 核心自行写过配置时整份重读，保存前发现会盖掉核心的写入就改为重读并提示。
-//
-// 写盘前顺带做一次「正则是否过宽」的检查 —— 判定在后端，这里只决定
-// 提不提醒、标不标红，不拦保存。
+// 写盘前顺带做一次「正则是否过宽」的检查，只决定提不提醒、标不标红，不拦保存。
 
 import {invoke} from "../ipc/index.js";
 import {t} from "./i18n.svelte.js";
@@ -85,7 +83,10 @@ const autosave = createAutosave(async () => {
   // 核心换了实例，版本从头数起：先重读磁盘对齐，新实例写过盘就按被盖掉处理。
   if (coreRestarted(status, syncedRev)) {
     const loaded = await invoke("load_config").catch(() => null);
-    if (!loaded?.config) return false;
+    if (!loaded?.config) {
+      reportError(t("state.saveFailed"));
+      return false;
+    }
     if (!matchesTracked(loaded.config)) {
       adoptLoaded(loaded.config, status.config_rev);
       toast(t("state.coreChangedConfig"), true);

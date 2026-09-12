@@ -45,8 +45,7 @@
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // 高亮走内联 animation 而不是加 class：卡片的 class 属性由 Svelte 托管，
-  // 它任何一次重渲染都会整条重写，外部加上去的类会被无声地抹掉。
+  // 高亮走内联 animation 而不是加 class：卡片的 class 属性由 Svelte 托管，重渲染会整条重写。
   function clearFlash(el) {
     if (!el) return;
     el.style.animation = "";
@@ -68,6 +67,11 @@
     }, HIT_MS);
   }
 
+  /** 没有行锚点时的落点：页标题，与跨层跳转一致。 */
+  function focusTitle() {
+    document.querySelector(".head h1")?.focus();
+  }
+
   async function go(hit) {
     query = "";
     input?.blur();
@@ -75,7 +79,10 @@
     const switched = app.tab !== tab || (!!section && section !== app.globalSection);
     if (app.level === "root" && levelOf(tab) === "deck") setEditingDeck(activeDeckId());
     goTab(tab, {section});
-    if (hit.kind === "page") return;
+    if (hit.kind === "page") {
+      await tick();
+      return focusTitle();
+    }
 
     // 等页面换完再找锚点；标题即锚点，不用逐项登记 id。
     await tick();
@@ -85,7 +92,7 @@
     const el = [...document.querySelectorAll(`[${attr}]`)].find(
       (n) => n.getAttribute(attr) === hit.label,
     );
-    if (!el) return;
+    if (!el) return focusTitle();
 
     // 目标落在收起的展开器里时先撑开。
     const holder = el.closest(".expander");
@@ -95,6 +102,9 @@
     }
 
     el.scrollIntoView({ block: "center", behavior: "smooth" });
+    // 焦点落在命中的那一行，接着 Tab 就进它的控件。
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
     flash(el);
   }
 

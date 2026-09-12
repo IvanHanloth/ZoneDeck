@@ -99,6 +99,7 @@ export default {
   "common.collapse": "收起",
   "common.unknownProcess": "（未知进程）",
   "common.noTitleWindow": "无标题窗口",
+  "common.listSep": "、",
 
   "search.placeholder": "查找设置",
   "search.noResults": "没有找到匹配的设置",

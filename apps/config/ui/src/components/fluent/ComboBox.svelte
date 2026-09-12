@@ -79,13 +79,13 @@
 />
 
 <style>
-  /* 下拉在一页里齐宽，不跟着选项文字长短伸缩；超过 200px 才撑开 */
+  /* 下拉在一页里齐宽，不跟着选项文字长短伸缩；超过 160px 才撑开 */
   .trigger {
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-width: 200px;
+    min-width: 160px;
     min-height: 32px;
     padding: 5px 11px;
     border-radius: var(--r-control);

@@ -425,10 +425,26 @@ describe("syncScope", () => {
     });
 
     it("全局改了已单独设置的项：控件与覆盖项都不动", () => {
-        const page = open({id: "a", overrides: {freeze_after_hide: true}});
-        page.setGlobal({freeze_after_hide: true});
-        expect(page.editing.freeze_after_hide).toBe(true);
-        expect(page.overrides).toEqual({freeze_after_hide: true});
+        const page = open({id: "a", overrides: {power_scope: "tree"}});
+        page.setGlobal({power_scope: "image"});
+        // 这一项不跟随全局，连一轮回写都不该发生。
+        expect(page.kinds).toEqual(["noop"]);
+        expect(page.editing.power_scope).toBe("tree");
+        expect(page.overrides).toEqual({power_scope: "tree"});
+    });
+
+    it("页内才点出的覆盖：全局随后改了同一项，接着改别的行也不会把它删掉", () => {
+        const page = open({id: "a", overrides: {}});
+        page.set("power_scope", "tree");
+        expect(page.overrides).toEqual({power_scope: "tree"});
+
+        page.setGlobal({power_scope: "image"});
+        expect(page.editing.power_scope).toBe("tree");
+
+        // 改别的行会走一次 settleChanges，刚点出的单独设置要留住。
+        page.set("mute_after_hide", false);
+        expect(page.overrides).toEqual({power_scope: "tree", mute_after_hide: false});
+        expect(page.editing.power_scope).toBe(page.effective.power_scope);
     });
 
     it("全局改过之后点错又点回：以新的全局值为准，不留覆盖", () => {

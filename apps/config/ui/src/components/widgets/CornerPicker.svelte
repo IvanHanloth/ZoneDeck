@@ -69,7 +69,6 @@
     viewBox="0 0 320 210"
     xmlns="http://www.w3.org/2000/svg"
     role="group"
-    aria-label={t("hotkeys.cornersEnabled")}
   >
     <defs>
       <clipPath id="screen-clip">

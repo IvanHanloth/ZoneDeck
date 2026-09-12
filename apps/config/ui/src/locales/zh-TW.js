@@ -98,6 +98,7 @@ export default {
   "common.collapse": "收合",
   "common.unknownProcess": "（未知處理程序）",
   "common.noTitleWindow": "無標題視窗",
+  "common.listSep": "、",
 
   "search.placeholder": "尋找設定",
   "search.noResults": "找不到符合的設定",

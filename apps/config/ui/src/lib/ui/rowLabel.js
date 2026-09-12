@@ -1,5 +1,4 @@
-// 设置行的标题：SettingsCard / SettingsExpander 登记，行内控件拿它当读屏名，
-// 免得每个调用方各写一遍 aria-label。存 getter，换语言后跟着变。
+// 设置行的标题：SettingsCard / SettingsExpander 登记，行内控件拿它当读屏名。存 getter，换语言后跟着变。
 
 import {getContext, setContext} from "svelte";
 

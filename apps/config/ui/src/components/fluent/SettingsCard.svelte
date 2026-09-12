@@ -83,6 +83,7 @@
   .card.sub {
     padding: 10px var(--sub-pad-end) 10px var(--sub-pad-start);
     border-top: 1px solid var(--divider);
+    column-gap: 12px;
   }
 
   /* 置灰只淡化图标与文字，控件禁用态交由控件自身处理 */
@@ -92,7 +93,7 @@
     color: var(--text-disabled);
   }
 
-  /* 标题列的下限：排不下时先让控件列换行，而不是一路把标题压没 */
+  /* 标题列的下限 */
   .main {
     display: flex;
     align-items: center;

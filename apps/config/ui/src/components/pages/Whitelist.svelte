@@ -74,7 +74,7 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
 </div>
 
 <style>
-  /* 容器查询而非媒体查询：左侧导航会吃掉窗口宽度，按整窗算断点会切错 */
+  /* 按内容宽度算断点：左侧导航会吃掉窗口宽度 */
   .whitelist {
     container-type: inline-size;
     display: flex;

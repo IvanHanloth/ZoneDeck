@@ -79,7 +79,7 @@ export default {
     "override.reverted": "Reset to global",
     "override.undo": "Undo",
     "override.inside": "Custom inside: {n}",
-    "override.insideMore": "{n} more inside",
+    "override.insideMore": "Inside: {n}",
     "override.byDecks": "Custom in workspaces: {n}",
     "override.byDecksShort": "Custom: {n}",
 
@@ -98,6 +98,7 @@ export default {
   "common.collapse": "Collapse",
   "common.unknownProcess": "(unknown process)",
   "common.noTitleWindow": "Untitled window",
+  "common.listSep": ", ",
 
   "search.placeholder": "Find a setting",
   "search.noResults": "No matching settings",
@@ -135,7 +136,7 @@ export default {
   "binding.pickWindowsFirst": "Select the windows to hide in the list on the left first",
   "binding.pickProcessesFirst": "Select the processes to hide in the list on the left first",
   "binding.windowsRefreshed": "Window list refreshed",
-  "binding.processUnidentified": "Skipped {count} window(s) whose program could not be identified (usually anti-cheat protection) — use window hiding instead",
+  "binding.processUnidentified": "Skipped windows: {count} — their program could not be identified (usually anti-cheat protection), use window hiding instead",
   "binding.regexSeedKeyword": "keyword",
   "binding.regexSeedProcess": "program.exe",
 
@@ -212,7 +213,7 @@ export default {
     "These patterns matched more than half of {total} random samples, which usually means a mistake — they will also catch a lot of unrelated windows or processes.",
   "broadRegex.hits": "matched {hits}/{total}",
   "broadRegex.saved":
-    "Your changes are already saved. \"Save anyway\" confirms the pattern is intentional and stops the warning; \"Got it\" keeps the red marker so you can come back and fix it.",
+    "Your changes are already saved. “Save anyway” confirms the pattern is intentional and stops the warning; “Got it” keeps the red marker so you can come back and fix it.",
   "broadRegex.keep": "Save anyway",
   "broadRegex.dismiss": "Got it",
   "broadRegex.inputTitle": "This pattern matched more than half of the random samples and may be too broad",
@@ -226,8 +227,8 @@ export default {
   "hotkeys.hookShort": "Low-level keyboard hook",
   "hotkeys.hookDesc": "Trigger this hotkey through a low-level keyboard hook instead of registering it with the system, so it never clashes with a combination another app has taken — and it can record modifier-only and multi-key combinations.",
   "hotkeys.interceptShort": "Don't pass through",
-  "hotkeys.interceptDesc": "With \"Don't pass through\" enabled, the key press never reaches the foreground app, so games or input boxes won't receive it. Requires the low-level keyboard hook.",
-  "hotkeys.interceptModifierOnly": "The keys in a modifier-only combination cannot be held back, so \"Don't pass through\" has no effect on it.",
+  "hotkeys.interceptDesc": "With “Don't pass through” enabled, the key press never reaches the foreground app, so games or input boxes won't receive it. Requires the low-level keyboard hook.",
+  "hotkeys.interceptModifierOnly": "The keys in a modifier-only combination cannot be held back, so “Don't pass through” has no effect on it.",
   "hotkeys.deckCycle": "Cycle workspaces",
   "hotkeys.deckCycleDesc": "Switches to the next workspace in turn.",
     "hotkeys.captureWindows": "Add open windows",

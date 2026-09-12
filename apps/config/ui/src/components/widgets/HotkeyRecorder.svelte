@@ -264,7 +264,7 @@
     border: 1px solid transparent;
     transition: border-color var(--dur-fast) var(--ease-standard);
   }
-  /* 手按着键时描边点亮，让「程序收到了」这件事看得见 */
+  /* 手按着键时描边点亮 */
   .stage.live {
     border-color: var(--accent);
   }

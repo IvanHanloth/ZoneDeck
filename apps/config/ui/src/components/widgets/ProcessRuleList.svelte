@@ -124,9 +124,8 @@
               <span class="ic fallback"><IconBox width="14" height="14" /></span>
             {/if}
             <span class="rproc">{rule.process || t("common.unknownProcess")}</span>
-            <span class="rpath" title={rule.path}>
-              {rule.by_name ? t("processRules.anyDirectory") : rule.path}
-            </span>
+            {@const rpath = rule.by_name ? t("processRules.anyDirectory") : rule.path}
+            <span class="rpath" class:ltr={rule.by_name} title={rpath}>{rpath}</span>
           {/if}
 
           <ComboBox
@@ -179,6 +178,10 @@
     white-space: nowrap;
     direction: rtl;
     text-align: left;
+  }
+  /* 「任意同名进程」不是路径，按正常方向排版 */
+  .rpath.ltr {
+    direction: ltr;
   }
   .regex-tag {
     display: inline-flex;

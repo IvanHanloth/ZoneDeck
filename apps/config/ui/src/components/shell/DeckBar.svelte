@@ -56,7 +56,6 @@
                 class="crumb deck"
                 class:open
                 role="combobox"
-                title={name}
                 aria-labelledby="deck-picker-label deck-picker-name"
                 aria-controls="deck-picker-list"
                 aria-haspopup="listbox"
@@ -65,7 +64,7 @@
                 onclick={() => listbox.toggle()}
                 onkeydown={(e) => listbox.onkey(e)}
         >
-            <span class="name" id="deck-picker-name">{name}</span>
+            <span class="name" id="deck-picker-name" title={name}>{name}</span>
             <span class="caret" aria-hidden="true"><IconChevronDown height="14" width="14"/></span>
         </button>
         <span class="sep" aria-hidden="true"><IconChevronRight height="14" width="14"/></span>

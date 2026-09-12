@@ -93,7 +93,7 @@
         </span>
         <span class="ic fallback"><IconShieldCheck width="14" height="14" /></span>
         <span class="rproc">{t("whitelist.builtinCore")}</span>
-        <span class="rpath ltr" title={t("whitelist.builtinLocked")}>{builtin.names.join("、")}</span>
+        <span class="rpath ltr" title={t("whitelist.builtinLocked")}>{builtin.names.join(t("common.listSep"))}</span>
         <span class="by-placeholder"></span>
         <div class="modes">
           {#each MODES as mode (mode.field)}
@@ -154,9 +154,8 @@
             <span class="ic fallback"><IconBox width="14" height="14" /></span>
           {/if}
           <span class="rproc">{rule.process || t("common.unknownProcess")}</span>
-          <span class="rpath" title={rule.path}>
-            {rule.by_name ? t("processRules.anyDirectory") : rule.path}
-          </span>
+          {@const rpath = rule.by_name ? t("processRules.anyDirectory") : rule.path}
+          <span class="rpath" class:ltr={rule.by_name} title={rpath}>{rpath}</span>
         {/if}
 
         <ComboBox
@@ -232,7 +231,7 @@
     direction: rtl;
     text-align: left;
   }
-  /* 内置行的次文本是映像名列表，按正常方向排版 */
+  /* 非路径的次文本（映像名列表、任意目录说明）按正常方向排版 */
   .rpath.ltr {
     direction: ltr;
   }
