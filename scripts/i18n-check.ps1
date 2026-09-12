@@ -298,6 +298,8 @@ $termRules = @(
 # 一条文案过一遍术语表，返回命中的禁用写法。$Key 为空表示不是 locale 条目（文档正文 / 核心文案）。
 function Get-TermHits([string]$Lang, [string]$Text, [string]$Key, [string]$Where) {
     $hits = New-Object System.Collections.Generic.List[object]
+    # 占位符名是代码标识符，不是用户看到的字，留白后再判。
+    $Text = [regex]::Replace($Text, "\{[A-Za-z0-9_]+\}", { " " * $args[0].Length })
     foreach ($rule in $termRules) {
         if ($rule.Lang -ne "*" -and $rule.Lang -ne $Lang) { continue }
         if ($rule.OnlyKey -and $Key -notmatch $rule.OnlyKey) { continue }
@@ -450,6 +452,10 @@ function Test-BannedTerms {
 # Key 为 locale 键名（留空表示文档正文 / 核心文案），Where 供 OnlyFile 判定。
 $termCases = @(
     # --- 批 A：豁免范围内的真正违规，必须仍然报错 ---
+    # 占位符名不是文案，留白后不该报
+    @{ Ban = $false; Lang = "zh-CN"; Where = "catalog.rs Msg::MigrationDeckField（zh-CN）"; Text = '「{deck}」{field}：{old} → {new}'; Note = "占位符名" }
+    @{ Ban = $false; Lang = "en"; Where = "catalog.rs Msg::MigrationDeckItems（en）"; Text = '“{deck}” {items}'; Note = "占位符名" }
+    @{ Ban = $true; Lang = "en"; Key = "deckHome.title"; Text = 'Rename this deck'; Note = "占位符之外的 deck 照样报" }
     @{ Ban = $true; Lang = "zh-CN"; Key = "status.monitorOnTitle"; Text = '打开「热键与鼠标」页'; Note = "批 A：页名语境" }
     @{ Ban = $true; Lang = "zh-CN"; Key = "recorder.notSet"; Text = '已关闭'; Note = "批 A：热键状态" }
     @{ Ban = $true; Lang = "zh-CN"; Key = "state.autostartOff"; Text = '默认配置'; Note = "批 A：SkipKey 只锁 state.configFallback" }
