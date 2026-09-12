@@ -65,6 +65,7 @@ function formatValue(row, scope, t) {
             return `${v ?? 0} ${t("hotkeys.minutes")}`;
         default:
             if (typeof v === "boolean") return t(v ? "common.on" : "common.off");
+            // 未登记 kind 的字段按原始值显示，空值给占位而不是空白。
             return v == null || v === "" ? t("common.empty") : String(v);
     }
 }

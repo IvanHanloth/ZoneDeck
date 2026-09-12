@@ -160,6 +160,8 @@ describe("formatField", () => {
 
     it("没登记的字段按原始值显示", () => {
         expect(formatField("some_new_knob", {some_new_knob: 3}, t)).toBe("3");
+        expect(formatField("some_new_knob", {some_new_knob: ""}, t)).toBe(zhCN["common.empty"]);
+        expect(formatField("some_new_knob", {}, t)).toBe(zhCN["common.empty"]);
     });
 });
 
