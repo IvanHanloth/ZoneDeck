@@ -85,7 +85,7 @@ export default {
 
   "common.close": "Close",
   "common.cancel": "Cancel",
-  "common.capture": "Pick",
+    "common.capture": "Capture",
   "common.record": "Record",
   "common.clear": "Clear",
   "common.delete": "Delete",
@@ -173,7 +173,7 @@ export default {
   "windowRules.statusMissing": "Not found / closed",
   "windowRules.live": "Running",
   "windowRules.empty":
-    "No window rules yet: select windows on the left and click “Add window”, or use “Pick” to choose one on screen.",
+      "No window rules yet: select windows on the left and click “Add window”, or use “Capture” to choose one on screen.",
 
   "processRules.title": "Hidden processes",
   "processRules.aria": "Process hiding rules",

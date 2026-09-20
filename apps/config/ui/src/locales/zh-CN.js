@@ -86,7 +86,7 @@ export default {
 
   "common.close": "关闭",
   "common.cancel": "取消",
-  "common.capture": "指选",
+    "common.capture": "捕获",
   "common.record": "录制",
   "common.clear": "清除",
   "common.delete": "删除",
@@ -172,7 +172,7 @@ export default {
   "windowRules.statusReacquired": "已重启·已追溯",
   "windowRules.statusMissing": "未找到 / 已关闭",
   "windowRules.live": "运行中",
-  "windowRules.empty": "还没有窗口规则：在左侧勾选窗口后点「添加窗口」，或用「指选」在屏幕上选一个。",
+    "windowRules.empty": "还没有窗口规则：在左侧勾选窗口后点「添加窗口」，或用「捕获」在屏幕上选一个。",
 
   "processRules.title": "进程隐藏",
   "processRules.aria": "进程隐藏规则",

@@ -259,12 +259,31 @@ $termRules = @(
     @{ Lang = "zh-TW"; Pattern = "(?<!處理)程序"; Want = "處理程序"
         Why = "指程序本身写「程式」，不含「程序」二字，不会命中" }
     @{ Lang = "zh-TW"; Pattern = "系統匣"; Want = "通知區域圖示" }
+    @{ Lang = "zh-TW"; Pattern = "螢幕擷取"; Want = "螢幕截圖" }
 
-    # 指选 / 收录当前窗口
-    @{ Lang = "zh-CN"; Pattern = "捕获"; Want = "指选 / 收录当前窗口" }
-    @{ Lang = "zh-TW"; Pattern = "擷取"; Want = "指選 / 收錄目前視窗" }
-    @{ Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+(?:window|workspace)|(?:window|workspace)s?(?:\s+\w+){0,2}\s+captur"; Want = "Pick / Add open windows"
-        Why = "只禁宾语是窗口 / 工作区的那层意思；capture the keyboard（录制时独占键盘）与 captured combination（录到的组合）宾语不是窗口，不会命中" }
+# 捕获：旧名不再用
+    @{ Lang = "zh-CN"; Pattern = "指选"; Want = "捕获" }
+    @{
+        Lang = "zh-TW"; Pattern = "指選"; Want = "擷取"
+        Why = "en 侧不设这条：Pick 是普通动词（pick a different one），禁不得"
+    }
+
+# 收录当前窗口：不借用「捕获」的说法
+    @{
+        Lang = "zh-CN"; Pattern = "捕获(窗口|工作区)"; Want = "收录当前窗口"
+        Why = "「捕获」是在屏幕上点一个窗口的按钮名，宾语写成窗口 / 工作区就成了另一个功能"
+    }
+    @{ Lang = "zh-TW"; Pattern = "擷取(視窗|工作區)"; Want = "收錄目前視窗"; Why = "同上" }
+    @{
+        Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+(?:windows|workspace)|(?:window|workspace)s?(?:\s+\w+){0,2}\s+captur"; Want = "Add open windows"
+        Why = "单数 window 是「捕获」按钮本身，放行；capture the keyboard（录制时独占键盘）与 captured combination（录到的组合）宾语不是窗口，也不会命中"
+    }
+    @{
+        Lang = "zh-CN"; Pattern = "捕获"; Want = "收录当前窗口"; OnlyFile = "guide/hotkeys\.md"
+        Why = "热键页没有「捕获」按钮，那里说捕获只会是收录当前窗口那个热键"
+    }
+    @{ Lang = "zh-TW"; Pattern = "擷取"; Want = "收錄目前視窗"; OnlyFile = "guide/hotkeys\.md"; Why = "同上" }
+    @{ Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+windows?"; Want = "Add open windows"; OnlyFile = "guide/hotkeys\.md"; Why = "同上" }
 
     # 替换绑定 / 从当前窗口新建
     @{ Lang = "zh-CN"; Pattern = "布局|覆盖当前工作区"; Want = "用当前窗口替换绑定 / 从当前窗口新建工作区" }
@@ -481,7 +500,6 @@ $termCases = @(
     @{ Ban = $true; Lang = "zh-CN"; Where = "docs/guide/hotkeys.md :25"; Text = '| 隐藏与显示 | **仅隐藏窗口** | 已关闭 | 只隐藏，不恢复 |'; Note = "批 B：热键页默认值列" }
 
     # --- 其余禁用写法 ---
-    @{ Ban = $true; Lang = "en"; Text = 'Capture this window'; Note = "单数" }
     @{ Ban = $true; Lang = "en"; Text = 'capture the workspace'; Note = "宾语是工作区" }
     @{ Ban = $true; Lang = "en"; Text = 'Capture your open windows into the workspace'; Note = "多个插入词" }
     @{ Ban = $true; Lang = "en"; Text = 'Window capture'; Note = "名词序" }
@@ -504,7 +522,8 @@ $termCases = @(
     @{ Ban = $true; Lang = "zh-CN"; Text = '当前 Deck 的绑定'; Note = "界面不写 Deck" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '全部还原'; Note = "全部改回全局" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '使用全局配置'; Note = "改回全局" }
-    @{ Ban = $true; Lang = "zh-CN"; Text = '捕获窗口'; Note = "指选" }
+    @{ Ban = $true; Lang = "zh-CN"; Text = '捕获窗口'; Note = "收录当前窗口" }
+    @{ Ban = $true; Lang = "zh-CN"; Text = '指选'; Note = "捕获" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '工作区级'; Note = "单独设置" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '不再跟随全局'; Note = "单独设置" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '未命名工作区'; Note = "工作区 {n}" }
@@ -520,7 +539,8 @@ $termCases = @(
     @{ Ban = $true; Lang = "zh-TW"; Text = '綁定視窗與程序'; Note = "裸「程序」" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '繫結'; Note = "綁定" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '系統匣'; Note = "通知區域圖示" }
-    @{ Ban = $true; Lang = "zh-TW"; Text = '擷取視窗'; Note = "指選" }
+    @{ Ban = $true; Lang = "zh-TW"; Text = '擷取視窗'; Note = "收錄目前視窗" }
+    @{ Ban = $true; Lang = "zh-TW"; Text = '指選'; Note = "擷取" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '未命名工作區'; Note = "工作區 {n}" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '視窗版面'; Note = "以目前視窗取代綁定" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '依目前版面新增'; Note = "從目前視窗新增工作區" }
@@ -547,7 +567,9 @@ $termCases = @(
     @{ Ban = $false; Lang = "en"; Where = "docs/en/dev/ipc-protocol.md :47"; Text = 'whether the core is currently listening for hotkeys and mouse input ( while suspended by ).'; Note = "豁免 B1" }
     @{ Ban = $false; Lang = "en"; Where = "docs/en/guide/getting-started.md :78"; Text = 'shows whether the core is currently listening for hotkeys and mouse input.'; Note = "豁免 B1" }
 
-    # --- 按语境豁免的真实文案：capture（独占键盘 / 录到的组合）---
+# --- 按语境豁免的真实文案：capture（「捕获」按钮 / 独占键盘 / 录到的组合）---
+    @{ Ban = $false; Lang = "en"; Key = "common.capture"; Text = 'Capture'; Note = "豁免 B2：按钮名" }
+    @{ Ban = $false; Lang = "en"; Where = "docs/en/guide/binding.md :40"; Text = 'You can also click **Capture** on a list and then click a window on screen'; Note = "豁免 B2：宾语是单个窗口" }
     @{ Ban = $false; Lang = "en"; Key = "recorder.captureFailed"; Text = 'The keyboard could not be captured exclusively; keys pressed while recording may still trigger other programs.'; Note = "豁免 B2" }
     @{ Ban = $false; Lang = "en"; Key = "recorder.captureFailed"; Text = 'trusting ZoneDeck restores exclusive capture.'; Note = "豁免 B2" }
     @{ Ban = $false; Lang = "en"; Where = "catalog.rs Msg::ErrKeyCaptureFailed（en）"; Text = 'Cannot capture the keyboard exclusively; keys pressed while recording may trigger other programs'; Note = "豁免 B2" }

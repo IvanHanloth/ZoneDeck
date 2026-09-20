@@ -37,7 +37,8 @@ ZoneDeck offers two levels of granularity:
 
 If a window you just opened is missing from the left-hand list, click the **refresh** button above the list.
 
-You can also click **Pick** on a list and then click a window on screen: in Hidden windows it binds that window, in Hidden processes the program it belongs to (left-click to select, Esc or right-click to cancel).
+You can also click **Capture** on a list and then click a window on screen: in Hidden windows it binds that window, in
+Hidden processes the program it belongs to (left-click to select, Esc or right-click to cancel).
 
 To build or top up the bindings from the windows that are open right now, see [Creating workspaces and adding windows](/en/guide/workspaces#creating-workspaces-and-adding-windows).
 

@@ -85,7 +85,7 @@ export default {
 
   "common.close": "關閉",
   "common.cancel": "取消",
-  "common.capture": "指選",
+    "common.capture": "擷取",
   "common.record": "錄製",
   "common.clear": "清除",
   "common.delete": "刪除",
@@ -171,7 +171,7 @@ export default {
   "windowRules.statusReacquired": "已重新啟動·已追溯",
   "windowRules.statusMissing": "找不到 / 已關閉",
   "windowRules.live": "執行中",
-  "windowRules.empty": "還沒有視窗規則：在左側勾選視窗後按「新增視窗」，或用「指選」在螢幕上選一個。",
+    "windowRules.empty": "還沒有視窗規則：在左側勾選視窗後按「新增視窗」，或用「擷取」在螢幕上選一個。",
 
   "processRules.title": "處理程序隱藏",
   "processRules.aria": "處理程序隱藏規則",
