@@ -2,6 +2,7 @@
 ; 由 scripts/package.ps1 -Installer 或 CI 调用：
 ; MyAppVersion  展示用版本号，可含预发布后缀（3.1.0-rc.1）
 ; MyAppVersion4 文件资源用四段数字号，必须纯数字（3.1.0.0）
+; SignedUninstallerDir 可选，卸载程序签名文件所在目录（见 package.ps1 -PrepareUninstaller）
 ;
 ; 依赖 package.ps1 先组装好便携文件夹 dist\ZoneDeck，安装包的文件与许可协议都取自那里。
 ; 需要 Inno Setup 7+：简繁中文语言包自 7.0 起才随官方安装包分发（见 scripts/install-inno.ps1）。
@@ -52,6 +53,10 @@ OutputDir=..\..\dist\installer
 OutputBaseFilename=ZoneDeck-{#MyAppVersion}-Setup
 SetupIconFile=static\icon.ico
 UninstallDisplayIcon={app}\{#CoreExe}
+#ifdef SignedUninstallerDir
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedUninstallerDir}
+#endif
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
@@ -59,15 +64,32 @@ WizardStyle=modern
 CloseApplications=yes
 CloseApplicationsFilter=*.exe
 
+; InfoBeforeFile 为隐私声明页，正文由 scripts/gen-privacy.ps1 从 docs 下的 Markdown 生成，
+; 产物不入库；直接调 ISCC 而不先跑 package.ps1 时这三个文件不存在，编译会在此报错。
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
-Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"; InfoBeforeFile: "privacy\PRIVACY.chinesesimplified.txt"
+Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"; InfoBeforeFile: "privacy\PRIVACY.chinesetraditional.txt"
+Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "privacy\PRIVACY.english.txt"
+
+; 覆盖 Inno 内置的「信息」页文案，让它明说这一页是隐私声明。
+[Messages]
+chinesesimplified.WizardInfoBefore=隐私声明
+chinesesimplified.InfoBeforeLabel=请在继续安装前阅读 ZoneDeck 隐私声明。
+chinesesimplified.InfoBeforeClickLabel=阅读完毕后，请点击“下一步”继续安装。
+chinesetraditional.WizardInfoBefore=隱私權聲明
+chinesetraditional.InfoBeforeLabel=請在繼續安裝前閱讀 ZoneDeck 隱私權聲明。
+chinesetraditional.InfoBeforeClickLabel=閱讀完畢後，請按「下一步」繼續安裝。
+english.WizardInfoBefore=Privacy Statement
+english.InfoBeforeLabel=Please read the ZoneDeck Privacy Statement before continuing.
+english.InfoBeforeClickLabel=When you have finished reading, click Next to continue.
 
 [CustomMessages]
 chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
 chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
 english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings for a future reinstall;%nchoose "No" to delete all data, including the settings file.
+chinesesimplified.SettingsShortcut=设置
+chinesetraditional.SettingsShortcut=設定
+english.SettingsShortcut=Settings
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -80,6 +102,8 @@ Type: filesandordirs; Name: "{autoprograms}\{#LegacyAppName}"
 ; 便携版首次弹通知时会在开始菜单根目录自建一个同名快捷方式（见 crates/platform/src/ui/toast.rs）。
 ; 装过之后 {group} 下已有带同一 AppUserModelID 的那份，留着它只会让开始菜单出现两个入口。
 Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
+; 删掉中文名的设置快捷方式，否则非简中安装会与本地化名称并存
+Type: files; Name: "{group}\{#MyAppName} 设置.lnk"; Languages: chinesetraditional english
 
 [UninstallDelete]
 ; 同上：卸载只会自动清掉 [Icons] 建的那些，便携版自建的这个得显式删。
@@ -98,7 +122,7 @@ Source: "{#InstalledMarker}"; DestDir: "{app}"; Flags: ignoreversion
 ; 快捷方式，通知平台才认领它。取值须与 crates/platform/src/ui/toast.rs 的 AUMID 逐字相同，
 ; 对不上时核心会认领这条快捷方式、把属性改成它认的值（见 ensure_registered）。
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#CoreExe}"; AppUserModelID: "{#AppUserModelID}"
-Name: "{group}\{#MyAppName} 设置"; Filename: "{app}\{#ConfigExe}"
+Name: "{group}\{#MyAppName} {cm:SettingsShortcut}"; Filename: "{app}\{#ConfigExe}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#CoreExe}"; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
 

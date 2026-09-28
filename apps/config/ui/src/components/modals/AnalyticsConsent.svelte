@@ -7,6 +7,7 @@
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import {app} from "../../lib/stores/app.svelte.js";
 import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
+  import {openPrivacy} from "../../lib/services/links.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   const open = $derived(analyticsUnanswered());
@@ -53,6 +54,9 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
       </ul>
 
       <p class="hint">{t("consent.control")}</p>
+      <p>
+        <button class="link" onclick={openPrivacy}>{t("consent.policy")}</button>
+      </p>
     </div>
 
     {#snippet footer()}
@@ -99,5 +103,15 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
   .hint {
     margin-top: 4px;
     color: var(--text-2);
+  }
+
+  .link {
+    color: var(--accent);
+    font: inherit;
+    padding: 0;
+  }
+
+  .link:hover {
+    text-decoration: underline;
   }
 </style>

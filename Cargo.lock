@@ -5169,7 +5169,7 @@ checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 
 [[package]]
 name = "zonedeck-agent"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5183,7 +5183,7 @@ dependencies = [
 
 [[package]]
 name = "zonedeck-common"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "regex",
  "serde",
@@ -5194,7 +5194,7 @@ dependencies = [
 
 [[package]]
 name = "zonedeck-config"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5211,7 +5211,7 @@ dependencies = [
 
 [[package]]
 name = "zonedeck-domain"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5222,7 +5222,7 @@ dependencies = [
 
 [[package]]
 name = "zonedeck-picker"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "windows 0.62.2",
  "zonedeck-common",
@@ -5231,7 +5231,7 @@ dependencies = [
 
 [[package]]
 name = "zonedeck-platform"
-version = "3.2.0-rc.1"
+version = "3.2.0"
 dependencies = [
  "serde",
  "serde_json",

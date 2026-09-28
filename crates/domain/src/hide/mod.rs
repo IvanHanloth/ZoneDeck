@@ -577,6 +577,61 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
         changed
     }
 
+    /// 把一个目标加工成可执行的隐藏记录：已在记录里 / 本轮重复 / 句柄失效的返回
+    /// `None`，其余补齐身份，定下白名单判定与 [`Restore`]。
+    fn prepare_target(
+        &self,
+        t: &Target,
+        known: &HashSet<i64>,
+        fresh: &[Target],
+        setting: &Setting,
+        whitelist: &[WhitelistRule],
+    ) -> Option<Target> {
+        if known.contains(&t.hwnd)
+            || fresh.iter().any(|f| f.hwnd == t.hwnd)
+            || !self.wm.is_window(t.hwnd)
+        {
+            return None;
+        }
+        let mut t = t.clone();
+        if t.pid == 0 {
+            t.pid = self.wm.window_pid(t.hwnd);
+            if t.pid == 0 {
+                return None;
+            }
+        }
+        // 枚举不到的窗口只带句柄，白名单判定前须先补上身份。
+        if t.process_path.is_empty() && !whitelist.is_empty() {
+            t.process_path = self.wm.process_path(t.pid);
+        }
+        if t.process.is_empty() && t.process_path.is_empty() {
+            t.process = self.wm.process_name(t.pid);
+        }
+        if is_ignored(
+            whitelist,
+            &t.process_path,
+            t.process_name(),
+            IgnoreMode::Hide,
+        ) {
+            t.restore = Restore::Skip;
+        }
+        // 已判定为 Skip 的不再改写。
+        if t.restore != Restore::Skip {
+            t.restore = if !self.wm.is_visible(t.hwnd) {
+                Restore::Skip
+            } else if setting.minimize_before_hide {
+                self.wm.restore_mode(t.hwnd)
+            } else {
+                Restore::Show
+            };
+            // 位置要在动它之前取，最小化之后 rcNormalPosition 就说明不了问题了。
+            if t.restore != Restore::Skip && t.placement.is_none() {
+                t.placement = self.wm.placement(t.hwnd);
+            }
+        }
+        Some(t)
+    }
+
     /// 计算一次隐藏的执行计划，不做任何窗口 / 副作用动作；顺带剪枝与 PID 补查。
     ///
     /// `freeze_pids` 须由调用方按作用范围展开并过好白名单（见
@@ -598,49 +653,23 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
         let mut fresh: Vec<Target> = Vec::new();
         for t in targets {
-            if known.contains(&t.hwnd)
-                || fresh.iter().any(|f| f.hwnd == t.hwnd)
-                || !self.wm.is_window(t.hwnd)
-            {
-                continue;
+            if let Some(t) = self.prepare_target(t, &known, &fresh, setting, whitelist) {
+                fresh.push(t);
             }
-            let mut t = t.clone();
-            if t.pid == 0 {
-                t.pid = self.wm.window_pid(t.hwnd);
-                if t.pid == 0 {
-                    continue;
-                }
+        }
+
+        // 附属窗口（浮动工具栏、对话框等）不随宿主的 SW_HIDE 一起消失，会独自留在
+        // 屏幕上，得跟着宿主一并藏起来。它们多半没有标题，指望规则匹配是够不着的。
+        let hosts: Vec<i64> = fresh
+            .iter()
+            .filter(|t| t.restore != Restore::Skip)
+            .map(|t| t.hwnd)
+            .collect();
+        for hwnd in self.wm.owned_windows(&hosts) {
+            let owned = Target::bare(hwnd, 0);
+            if let Some(t) = self.prepare_target(&owned, &known, &fresh, setting, whitelist) {
+                fresh.push(t);
             }
-            // 枚举不到的窗口只带句柄，白名单判定前须先补上身份。
-            if t.process_path.is_empty() && !whitelist.is_empty() {
-                t.process_path = self.wm.process_path(t.pid);
-            }
-            if t.process.is_empty() && t.process_path.is_empty() {
-                t.process = self.wm.process_name(t.pid);
-            }
-            if is_ignored(
-                whitelist,
-                &t.process_path,
-                t.process_name(),
-                IgnoreMode::Hide,
-            ) {
-                t.restore = Restore::Skip;
-            }
-            // 已判定为 Skip 的不再改写。
-            if t.restore != Restore::Skip {
-                t.restore = if !self.wm.is_visible(t.hwnd) {
-                    Restore::Skip
-                } else if setting.minimize_before_hide {
-                    self.wm.restore_mode(t.hwnd)
-                } else {
-                    Restore::Show
-                };
-                // 位置要在动它之前取，最小化之后 rcNormalPosition 就说明不了问题了。
-                if t.restore != Restore::Skip && t.placement.is_none() {
-                    t.placement = self.wm.placement(t.hwnd);
-                }
-            }
-            fresh.push(t);
         }
 
         let mut mute: Vec<MuteRecord> = Vec::new();

@@ -486,6 +486,8 @@ export default {
   "options.privacyCard": "隐私",
   "options.analytics": "匿名使用统计",
   "options.analyticsDesc": "匿名统计功能的使用情况，帮助改进 ZoneDeck，可随时关闭。",
+  "options.privacyPolicy": "隐私声明",
+  "options.privacyPolicyDesc": "了解我们如何收集、存储、处理您的信息",
 
   "options.toolsCard": "工具",
   "options.inspector": "窗口检查器",
@@ -586,6 +588,7 @@ export default {
   "consent.neverContent": "窗口标题、进程名、文件路径、正则式本身与反馈正文；",
   "consent.neverIdentity": "姓名、邮箱等能指向你本人的信息。",
   "consent.control": "您随时可以在「通用设置 → 隐私」里退出此功能。关闭后不会再发出任何记录，本机的匿名标识也会一并删除。",
+  "consent.policy": "阅读完整的隐私声明",
   "consent.agree": "同意参与",
   "consent.decline": "不参与",
 

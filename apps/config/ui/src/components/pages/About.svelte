@@ -4,6 +4,7 @@
   import IconStar from "~icons/lucide/star";
   import IconHelp from "~icons/lucide/circle-help";
   import IconFlask from "~icons/lucide/flask-conical";
+  import IconFileText from "~icons/lucide/file-text";
   import SettingsGroup from "../fluent/SettingsGroup.svelte";
   import SettingsCard from "../fluent/SettingsCard.svelte";
   import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
@@ -16,6 +17,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
 import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte.js";
   import { MIT_LICENSE } from "../../lib/ui/license.js";
   import { feedbackOptions, formatTime, openExternalOrToast, submitFeedback } from "../../lib/services/verhub.js";
+  import {openPrivacy} from "../../lib/services/links.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   const info = $derived(app.info);
@@ -225,6 +227,15 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   </div>
 </SettingsGroup>
 
+<SettingsGroup>
+  <div class="support">
+    <button class="support-link" onclick={openPrivacy} type="button">
+      <IconFileText width="16" height="16" />
+      <span class="label">{t("options.privacyPolicy")}</span>
+    </button>
+  </div>
+</SettingsGroup>
+
 <SettingsGroup title={t("about.licenseCard")}>
   <div class="surface pad">
     <p class="hint">{t("about.licenseHint")}</p>
@@ -286,6 +297,31 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     color: var(--accent);
     font: inherit;
     padding: 0;
+  }
+
+  /* 同「隐藏设置 → 相关支持」的外链：左缘对齐分组标题，hover 只给文字加下划线 */
+  .support {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 2px 1px;
+  }
+
+  .support-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    color: var(--accent);
+  }
+
+  .support-link:hover .label {
+    text-decoration: underline;
+  }
+
+  .support-link:active {
+    color: var(--accent-pressed);
   }
   .link:hover {
     text-decoration: underline;

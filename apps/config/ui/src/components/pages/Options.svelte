@@ -14,6 +14,7 @@
   import IconGauge from "~icons/lucide/gauge";
   import IconLifeBuoy from "~icons/lucide/life-buoy";
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
+  import IconFileText from "~icons/lucide/file-text";
   import IconEyeOff from "~icons/lucide/eye-off";
   import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
   import IconCircleHelp from "~icons/lucide/circle-help";
@@ -24,6 +25,7 @@ import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
   import { openExternalOrToast } from "../../lib/services/verhub.js";
+  import {openPrivacy} from "../../lib/services/links.js";
   import { LANGS, LANG_AUTO, LANG_NAMES, t } from "../../lib/stores/i18n.svelte.js";
   import { applyTheme, loadPreference, savePreference, themeOptions } from "../../lib/ui/theme.js";
 
@@ -259,6 +261,13 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
       />
     {/snippet}
   </SettingsCard>
+  <SettingsCard
+    icon={IconFileText}
+    label={t("options.privacyPolicy")}
+    description={t("options.privacyPolicyDesc")}
+    external
+    onclick={openPrivacy}
+  />
 </SettingsGroup>
 
 <SettingsGroup title={t("options.toolsCard")}>
