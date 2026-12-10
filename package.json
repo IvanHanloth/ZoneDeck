@@ -1,5 +1,5 @@
 {
-  "packageManager": "pnpm@10.33.4",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
@@ -12,8 +12,5 @@
   },
   "devDependencies": {
     "lucide-vue-next": "^1.0.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
   }
 }
