@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THEMES, loadPreference, resolveTheme, savePreference, themeOptions } from "./theme.js";
+import {
+  THEMES,
+  loadPreference,
+  resolveTheme,
+  savePreference,
+  themeOptions,
+  windowTheme,
+} from "./theme.js";
 
 describe("resolveTheme", () => {
   it("显式偏好直接生效", () => {
@@ -10,6 +17,17 @@ describe("resolveTheme", () => {
   it("auto 跟随系统配色", () => {
     expect(resolveTheme("auto", true)).toBe("dark");
     expect(resolveTheme("auto", false)).toBe("light");
+  });
+});
+
+describe("windowTheme", () => {
+  it("显式偏好原样交给窗口", () => {
+    expect(windowTheme("light")).toBe("light");
+    expect(windowTheme("dark")).toBe("dark");
+  });
+
+  it("auto 不钉住窗口主题，交还系统", () => {
+    expect(windowTheme("auto")).toBeNull();
   });
 });
 

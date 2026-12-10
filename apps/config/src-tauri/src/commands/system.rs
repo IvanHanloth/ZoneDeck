@@ -164,7 +164,10 @@ pub(crate) fn parse_build(desc: &str) -> u32 {
 pub fn backdrop_kind() -> &'static str {
     static KIND: OnceLock<&'static str> = OnceLock::new();
     KIND.get_or_init(|| {
-        if parse_build(&os_description()) >= 22000 {
+        // 排障开关：ZONEDECK_BACKDROP=solid 强制不透明底色，用来判断显示问题
+        // 是否出在半透明界面与 Mica 的合成上。
+        let forced_solid = std::env::var("ZONEDECK_BACKDROP").is_ok_and(|v| v == "solid");
+        if !forced_solid && parse_build(&os_description()) >= 22000 {
             "mica"
         } else {
             "solid"
