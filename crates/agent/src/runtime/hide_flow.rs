@@ -11,6 +11,7 @@ use zonedeck_domain::hide::{HidePlan, Target};
 use zonedeck_platform::i18n::Msg;
 use zonedeck_platform::logging;
 
+use super::decks::Spared;
 use super::{AgentState, Trigger, log_hide, log_show};
 
 use zonedeck_common::{IgnoreMode, Setting};
@@ -130,10 +131,22 @@ impl AgentState {
     /// 按规则隐藏：枚举 → 解析规则 → 展开能效目标 → 执行并记日志。
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
         let windows = self.controller.enumerate();
+        self.apply_hide_sparing(trigger, &windows, &Spared::default());
+    }
+
+    /// 同 [`Self::apply_hide`]，但 `spared` 里的窗口不藏、进程不冻结 / 静音 / 降效率模式。
+    /// 切换工作区时用它把目标工作区也绑着的东西留在桌面上。
+    pub(super) fn apply_hide_sparing(
+        &mut self,
+        trigger: Trigger,
+        windows: &[WindowInfo],
+        spared: &Spared,
+    ) {
         let foreground = self.controller.foreground();
-        let (targets, outcomes) =
-            resolve_targets_with(&mut self.config, &windows, foreground, target_mode(trigger));
-        let plan = self.hide_targets(&targets, &windows);
+        let (mut targets, outcomes) =
+            resolve_targets_with(&mut self.config, windows, foreground, target_mode(trigger));
+        targets.retain(|t| !spared.hwnds.contains(&t.hwnd));
+        let plan = self.hide_targets_sparing(&targets, windows, &spared.pids);
         log_hide(trigger, &self.config, &outcomes, &plan);
     }
 
@@ -156,8 +169,22 @@ impl AgentState {
 
     /// 隐藏一组已选定的目标：展开冻结 / 效率模式的作用范围，再交给控制器执行。
     pub(super) fn hide_targets(&mut self, targets: &[Target], windows: &[WindowInfo]) -> HidePlan {
-        let dormant = dormant_pids(targets, windows);
-        let (freeze_set, efficiency_set) = self.power_targets(&dormant);
+        self.hide_targets_sparing(targets, windows, &[])
+    }
+
+    /// 同 [`Self::hide_targets`]，`spared_pids` 不受静音、冻结与效率模式波及——
+    /// 作用范围展开（进程树 / 同映像）之后再剔，免得被兄弟进程连带。
+    fn hide_targets_sparing(
+        &mut self,
+        targets: &[Target],
+        windows: &[WindowInfo],
+        spared_pids: &[u32],
+    ) -> HidePlan {
+        let mut dormant = dormant_pids(targets, windows);
+        dormant.retain(|pid| !spared_pids.contains(pid));
+        let (mut freeze_set, mut efficiency_set) = self.power_targets(&dormant);
+        freeze_set.retain(|pid| !spared_pids.contains(pid));
+        efficiency_set.retain(|pid| !spared_pids.contains(pid));
         self.hide_with_plan(targets, &freeze_set, &efficiency_set, &dormant)
     }
 
@@ -170,6 +197,8 @@ impl AgentState {
                 if self.controller.forget_window(hwnd) {
                     self.persist_recovery();
                     self.sync_tray();
+                } else if self.forget_dormant_window(hwnd) {
+                    self.persist_recovery();
                 }
             }
             EVENT_OBJECT_SHOW => match self.controller.on_external_show(hwnd) {
@@ -183,7 +212,9 @@ impl AgentState {
                     ));
                     self.persist_recovery();
                 }
-                ExternalShow::KeptMinimized | ExternalShow::NotTracked => {}
+                ExternalShow::KeptMinimized => {}
+                // 不归当前工作区管的，可能寄存在被切走的工作区里。
+                ExternalShow::NotTracked => self.on_dormant_show(hwnd),
             },
             EVENT_OBJECT_NAMECHANGE => {
                 let tracked_rule = self

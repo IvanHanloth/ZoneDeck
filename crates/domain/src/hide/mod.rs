@@ -422,17 +422,27 @@ pub enum ExternalShow {
 
 /// 一个工作区休眠期间寄存的全部记录：隐藏 / 冻结 / 静音 / 效率模式，
 /// 外加本轮暂停过的媒体。切回该工作区时原样装回，见 [`HideController::detach`]。
+///
+/// 宽限期计时与「压成最小化」标记也随记录一起寄存：工作区刚被切走时程序自我显示，
+/// 照样按 [`HideController::on_external_show`] 的规矩压回去。
 #[derive(Debug, Default)]
 pub struct DormantState {
     snapshot: Snapshot,
     paused: Vec<PauseTarget>,
     resume_media: bool,
+    recent_hides: HashMap<i64, Instant>,
+    parked: HashSet<i64>,
 }
 
 impl DormantState {
     /// 没有任何需要恢复的内容。
     pub fn is_empty(&self) -> bool {
         self.snapshot.is_empty() && self.paused.is_empty()
+    }
+
+    /// 这份寄存记录里有没有这个窗口。
+    pub fn tracks_window(&self, hwnd: i64) -> bool {
+        self.snapshot.hidden.iter().any(|t| t.hwnd == hwnd)
     }
 
     /// 寄存着的隐藏、冻结、静音与效率模式记录。
@@ -1067,13 +1077,13 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             snapshot: self.snapshot(),
             paused: std::mem::take(&mut self.paused),
             resume_media: self.resume_media,
+            recent_hides: std::mem::take(&mut self.recent_hides),
+            parked: std::mem::take(&mut self.parked),
         };
         self.hidden.clear();
         self.frozen.clear();
         self.muted.clear();
         self.efficiency.clear();
-        self.recent_hides.clear();
-        self.parked.clear();
         self.used_enhanced = false;
         self.resume_media = false;
         state
@@ -1089,8 +1099,116 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
         self.muted = state.snapshot.muted;
         self.efficiency = state.snapshot.efficiency;
         self.used_enhanced = state.snapshot.enhanced;
-        self.recent_hides.clear();
-        self.parked.clear();
+        self.recent_hides = state.recent_hides;
+        self.parked = state.parked;
+    }
+
+    /// 借控制器处理一份寄存记录：先把当前记录挪开，装上 `state` 跑 `f`，
+    /// 再把结果收回 `state`、把当前记录复位。全程不动任何窗口与进程，`f` 动的除外。
+    fn with_dormant<R>(&mut self, state: &mut DormantState, f: impl FnOnce(&mut Self) -> R) -> R {
+        let current = self.detach();
+        self.reattach(std::mem::take(state));
+        let result = f(self);
+        *state = self.detach();
+        self.reattach(current);
+        result
+    }
+
+    /// 寄存记录里的窗口被外部重新显示：规则与 [`Self::on_external_show`] 相同——
+    /// 以最小化现身的继续跟踪，宽限期内自我显示的压回去，其余视为被真恢复、移出寄存记录。
+    pub fn on_dormant_show(&mut self, state: &mut DormantState, hwnd: i64) -> ExternalShow {
+        if !state.tracks_window(hwnd) {
+            return ExternalShow::NotTracked;
+        }
+        self.with_dormant(state, |c| c.on_external_show(hwnd))
+    }
+
+    /// 窗口已销毁，从寄存记录里移除；返回是否有记录被移除。
+    pub fn forget_dormant_window(&mut self, state: &mut DormantState, hwnd: i64) -> bool {
+        if !state.tracks_window(hwnd) {
+            return false;
+        }
+        self.with_dormant(state, |c| c.forget_window(hwnd))
+    }
+
+    /// 被本程序藏起来的窗口（不含 [`Restore::Skip`]）。它们隐藏前是可见的，
+    /// 判断「别的工作区是不是也绑着它」时须按可见算。
+    pub fn hidden_hwnds(&self) -> Vec<i64> {
+        self.hidden
+            .iter()
+            .filter(|t| t.restore != Restore::Skip)
+            .map(|t| t.hwnd)
+            .collect()
+    }
+
+    /// 把指定窗口与进程从记录里交出去，供切换工作区时让给目标工作区：
+    /// 窗口按 [`Self::show`] 的规矩摆回原位显示（期间被别人改动过的不碰），
+    /// 进程解冻、取消静音、清除效率模式并不再续播。返回实际显示的窗口数。
+    ///
+    /// 与 [`Self::release_pids`] 的区别：窗口按句柄交，同一进程里没点名的窗口继续藏着。
+    pub fn hand_over(&mut self, hwnds: &[i64], pids: &[u32]) -> usize {
+        // 显示窗口前须先解冻。
+        let (thaw, keep): (Vec<ProcRecord>, Vec<ProcRecord>) = self
+            .frozen
+            .iter()
+            .copied()
+            .partition(|r| pids.contains(&r.pid));
+        for r in &thaw {
+            if self.proc_alive(r) {
+                self.effects.resume(r.pid, self.used_enhanced);
+            }
+        }
+        self.frozen = keep;
+
+        let (give, keep): (Vec<Target>, Vec<Target>) = self
+            .hidden
+            .iter()
+            .cloned()
+            .partition(|t| hwnds.contains(&t.hwnd));
+        self.hidden = keep;
+        let mut shown = 0;
+        for t in give.iter().rev() {
+            let ours = t.restore != Restore::Skip
+                && self.wm.is_window(t.hwnd)
+                && (t.pid == 0 || self.wm.window_pid(t.hwnd) == t.pid)
+                && still_where_we_left_it(&self.wm, &self.parked, t);
+            self.parked.remove(&t.hwnd);
+            self.recent_hides.remove(&t.hwnd);
+            if !ours {
+                continue;
+            }
+            if let Some(p) = t.placement {
+                self.wm.set_placement(t.hwnd, p);
+            }
+            self.wm.restore(t.hwnd, t.restore);
+            shown += 1;
+        }
+
+        let (unmute, keep): (Vec<MuteRecord>, Vec<MuteRecord>) = self
+            .muted
+            .iter()
+            .cloned()
+            .partition(|r| pids.contains(&r.pid));
+        for r in &unmute {
+            self.effects.unmute(r.pid, &r.path);
+        }
+        self.muted = keep;
+
+        let (restore_eco, keep): (Vec<ProcRecord>, Vec<ProcRecord>) = self
+            .efficiency
+            .iter()
+            .copied()
+            .partition(|r| pids.contains(&r.pid));
+        for r in &restore_eco {
+            if self.proc_alive(r) {
+                self.effects.clear_efficiency(r.pid);
+            }
+        }
+        self.efficiency = keep;
+
+        // 交出去的进程归目标工作区，旧工作区日后恢复时不该再给它发播放命令。
+        self.paused.retain(|p| !pids.contains(&p.pid));
+        shown
     }
 
     /// 同 [`Self::reattach`]，装回之后立刻全部恢复。切回某个工作区走这条。

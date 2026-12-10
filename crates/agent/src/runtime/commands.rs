@@ -24,8 +24,15 @@ impl AgentState {
                     // 配置界面切换了工作区时，须在换配置之前按旧规则收起上一个工作区。
                     let switched_to = (config.active_deck != self.config.active_deck)
                         .then(|| config.active_deck.clone());
-                    if switched_to.is_some() {
-                        let from = self.stash_current_deck();
+                    if let Some(id) = &switched_to {
+                        // 目标工作区按新配置里的规则算，它也绑着的窗口不收。
+                        let to = config
+                            .decks
+                            .iter()
+                            .find(|d| &d.id == id)
+                            .cloned()
+                            .unwrap_or_default();
+                        let from = self.stash_current_deck(&to);
                         logging::info(&format!(
                             "配置程序切换工作区：{from} → {}",
                             config.active_deck

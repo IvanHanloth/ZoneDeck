@@ -503,6 +503,103 @@ fn releasing_one_deck_leaves_the_other_decks_windows_hidden() {
     assert!(controller.is_hidden(), "当前工作区的记录仍在控制器手上");
 }
 
+/// 两个窗口各属一个进程，都藏起来并冻结，供工作区交接的用例用。
+fn two_frozen_windows() -> HideController<MockWm, MockEffects> {
+    let wm = MockWm::new(
+        vec![
+            win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe"),
+            win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe"),
+        ],
+        0,
+    );
+    let mut controller = HideController::new(wm, MockEffects::default());
+    let setting = Setting {
+        freeze_after_hide: true,
+        ..Default::default()
+    };
+    let targets = vec![
+        Target::from_window(&win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")),
+        Target::from_window(&win_pid("Steam", 20, "steam.exe", 600, "C:\\steam.exe")),
+    ];
+    controller.apply_hide(&setting, &targets, &[500, 600]);
+    controller
+}
+
+/// 切换工作区时目标工作区也绑着的窗口：只把点名的窗口放出来、解冻它的进程，
+/// 同一份记录里的其余照旧藏着冻着。
+#[test]
+fn hand_over_releases_only_the_named_window_and_process() {
+    let mut controller = two_frozen_windows();
+
+    let shown = controller.hand_over(&[10], &[500]);
+
+    assert_eq!(shown, 1);
+    assert!(controller.wm.is_visible(10), "交出去的窗口应当显示");
+    assert!(!controller.wm.is_visible(20), "没点名的窗口照旧藏着");
+    assert_eq!(
+        *controller.effects.resumes.borrow(),
+        vec![500],
+        "只解冻交出去的进程"
+    );
+    assert!(!controller.tracks_window(10), "交出去的窗口不再留在记录里");
+    assert!(controller.tracks_window(20));
+    assert_eq!(controller.snapshot().frozen.len(), 1);
+}
+
+/// 工作区刚切走，寄存的窗口就被程序自己显示出来：宽限期内照样压回去，记录留在抽屉里。
+#[test]
+fn a_stashed_window_showing_itself_within_the_grace_period_is_rehidden() {
+    let mut controller = two_frozen_windows();
+    let mut stash = controller.detach();
+
+    controller.wm.show(10);
+    assert_eq!(
+        controller.on_dormant_show(&mut stash, 10),
+        ExternalShow::Rehidden
+    );
+
+    assert!(!controller.wm.is_visible(10), "应被压回去");
+    assert!(stash.tracks_window(10), "记录仍在抽屉里");
+    assert!(!controller.is_hidden(), "当前工作区的记录不受影响");
+    let outcome = controller.attach(stash);
+    assert_eq!(outcome.shown, 2, "切回去时两个窗口都恢复");
+    assert!(controller.wm.is_visible(10));
+}
+
+/// 宽限期外的显示视为被真恢复：移出抽屉，不再去动它，切回去时也不算它。
+#[test]
+fn a_stashed_window_shown_after_the_grace_period_leaves_the_stash() {
+    let mut controller = two_frozen_windows();
+    controller.backdate_recent_hides(REHIDE_GRACE + Duration::from_secs(1));
+    let mut stash = controller.detach();
+
+    controller.wm.show(10);
+    assert_eq!(
+        controller.on_dormant_show(&mut stash, 10),
+        ExternalShow::Released
+    );
+
+    assert!(controller.wm.is_visible(10), "不得再去动窗口");
+    assert!(!stash.tracks_window(10), "抽屉里的记录须与实际一致");
+    assert!(stash.tracks_window(20));
+    assert_eq!(
+        controller.on_dormant_show(&mut stash, 30),
+        ExternalShow::NotTracked
+    );
+}
+
+/// 寄存着的窗口被销毁，记录随之从抽屉里清掉。
+#[test]
+fn a_destroyed_stashed_window_is_forgotten() {
+    let mut controller = two_frozen_windows();
+    let mut stash = controller.detach();
+
+    assert!(controller.forget_dormant_window(&mut stash, 20));
+    assert!(!stash.tracks_window(20));
+    assert!(stash.tracks_window(10));
+    assert!(!controller.forget_dormant_window(&mut stash, 20));
+}
+
 #[test]
 fn detaching_an_idle_controller_yields_an_empty_state() {
     let wm = MockWm::new(vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\a.exe")], 0);

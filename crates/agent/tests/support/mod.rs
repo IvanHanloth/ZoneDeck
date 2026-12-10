@@ -119,6 +119,13 @@ impl TestWindow {
         self.hwnd.0 as isize as i64
     }
 
+    /// 从外部把窗口显示出来（不激活），模拟程序自己弹出窗口。
+    pub fn show(&self) {
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+
     pub fn is_visible(&self) -> bool {
         unsafe { IsWindowVisible(self.hwnd).as_bool() }
     }

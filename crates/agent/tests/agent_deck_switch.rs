@@ -1,4 +1,5 @@
-//! 端到端：切换工作区只收起规则命中的窗口，没被绑定的窗口留在桌面上。
+//! 端到端：切换工作区只收起规则命中的窗口，没被绑定的窗口留在桌面上；
+//! 同时绑在新旧两个工作区上的窗口切换后保持显示。
 //!
 //! 两条切换路径都走一遍：`SwitchDeck`（直达热键、托盘菜单同路）与配置界面改启用工作区后的
 //! `ReloadConfig`。「捎带前台窗口」与配置窗口两支由 `zonedeck_domain::hide` 的用例覆盖。
@@ -7,13 +8,20 @@ mod support;
 
 use std::path::Path;
 
+use windows::Win32::UI::WindowsAndMessaging::WM_HOTKEY;
 use zonedeck_common::ipc::Command;
 use zonedeck_common::{Config, Deck, WindowRule};
+use zonedeck_domain::recovery;
 
 use support::{Agent, TestWindow, quiet_config, wait_until};
 
 const BOUND_TITLE: &str = "ZoneDeckDeckSwitchBoundWindow";
 const FREE_TITLE: &str = "ZoneDeckDeckSwitchFreeWindow";
+const SHARED_TITLE: &str = "ZoneDeckDeckSwitchSharedWindow";
+const ONLY_A_TITLE: &str = "ZoneDeckDeckSwitchOnlyAWindow";
+const CAPTURED_TITLE: &str = "ZoneDeckDeckSwitchCapturedWindow";
+/// 「从已打开窗口新建工作区」热键的 ID，与核心 `HK_CAPTURE_DECK` 一致。
+const HK_CAPTURE_DECK: usize = 8;
 
 /// 两个工作区：a 绑定测试窗口，b 没有规则。
 fn deck_config() -> Config {
@@ -100,4 +108,131 @@ fn switching_decks_hides_only_the_bound_windows() {
     agent.quit();
     bound.close();
     free.close();
+}
+
+/// 两个工作区都绑着 `SHARED_TITLE`，a 另外绑着 `ONLY_A_TITLE`。
+fn overlap_config() -> Config {
+    let mut config = quiet_config();
+    config.decks = vec![
+        Deck {
+            id: "a".to_string(),
+            window_rules: vec![
+                WindowRule::from_regex(format!("^{SHARED_TITLE}$")),
+                WindowRule::from_regex(format!("^{ONLY_A_TITLE}$")),
+            ],
+            ..Deck::default()
+        },
+        Deck {
+            id: "b".to_string(),
+            window_rules: vec![WindowRule::from_regex(format!("^{SHARED_TITLE}$"))],
+            order: 1,
+            ..Deck::default()
+        },
+    ];
+    config.active_deck = "a".to_string();
+    config
+}
+
+/// 新旧工作区都绑着的窗口切换后保持显示；当前工作区先被隐藏热键藏起来时，
+/// 它交给目标工作区放出来，而不是跟着旧工作区留在抽屉里。
+#[test]
+fn a_window_bound_to_both_decks_stays_on_screen() {
+    let shared = TestWindow::open(SHARED_TITLE);
+    let only_a = TestWindow::open(ONLY_A_TITLE);
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    overlap_config().save(&config_path).unwrap();
+    let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_deck_overlap");
+
+    // 窗口还露着时切换。
+    agent.send(Command::SwitchDeck {
+        id: "b".to_string(),
+    });
+    wait_until("切到 b 后，只属于 a 的窗口应被收起", || {
+        !only_a.is_visible()
+    });
+    assert!(shared.is_visible(), "两个工作区都绑着的窗口不该被收起");
+
+    agent.send(Command::SwitchDeck {
+        id: "a".to_string(),
+    });
+    wait_until("切回 a 后，只属于 a 的窗口应恢复", || {
+        only_a.is_visible()
+    });
+    assert!(shared.is_visible());
+
+    // 当前工作区先被藏起来，再切换：共有的窗口交给 b 放出来。
+    agent.send(Command::Hide);
+    wait_until("隐藏后 a 的窗口都应收起", || {
+        !shared.is_visible() && !only_a.is_visible()
+    });
+    agent.send(Command::SwitchDeck {
+        id: "b".to_string(),
+    });
+    assert!(shared.is_visible(), "b 也绑着它，切过去就该放出来");
+    assert!(!only_a.is_visible(), "只属于 a 的窗口继续寄存");
+    assert!(!agent.hidden(), "b 没藏任何东西");
+
+    agent.send(Command::SwitchDeck {
+        id: "a".to_string(),
+    });
+    wait_until("切回 a 后，寄存的窗口应恢复", || {
+        only_a.is_visible()
+    });
+    assert!(shared.is_visible());
+
+    // 配置界面改启用工作区走重载，同样按目标工作区的规则留下共有的窗口。
+    set_active_deck(&config_path, "b");
+    agent.send(Command::ReloadConfig);
+    wait_until(
+        "重载切到 b 后，只属于 a 的窗口应被收起",
+        || !only_a.is_visible(),
+    );
+    assert!(shared.is_visible(), "重载切换同样不收共有的窗口");
+
+    agent.quit();
+    shared.close();
+    only_a.close();
+}
+
+/// 「从已打开窗口新建工作区」把当前工作区露着的窗口一并收进新工作区，
+/// 切过去时它们不能被当成旧工作区的窗口藏掉。
+#[test]
+fn capturing_open_windows_as_a_deck_keeps_them_on_screen() {
+    let captured = TestWindow::open(CAPTURED_TITLE);
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    let mut config = deck_config();
+    config.decks[0].window_rules = vec![WindowRule::from_regex(format!("^{CAPTURED_TITLE}$"))];
+    config.save(&config_path).unwrap();
+    let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_deck_capture");
+
+    agent.post(WM_HOTKEY, HK_CAPTURE_DECK, 0);
+    wait_until("应切到新建的工作区", || {
+        agent.status().active_deck != "a"
+    });
+    let created = agent.status().active_deck;
+    assert!(captured.is_visible(), "新工作区也绑着它，不该被藏掉");
+    let saved = Config::load(&config_path).unwrap();
+    assert!(
+        saved
+            .decks
+            .iter()
+            .find(|d| d.id == created)
+            .is_some_and(|d| d.window_rules.iter().any(|r| r.title == CAPTURED_TITLE)),
+        "新工作区应收录了这个窗口"
+    );
+
+    // a 只绑着这一个窗口，它让给了新工作区，a 的抽屉里不该留任何东西。
+    // 不切回 a：新工作区收录了桌面上所有窗口，切走会把它们全藏起来。
+    assert!(!agent.hidden());
+    assert!(
+        !dir.path().join(recovery::RECOVERY_FILE_NAME).exists(),
+        "没有任何寄存记录"
+    );
+
+    agent.quit();
+    captured.close();
 }

@@ -6,8 +6,8 @@
 
 use windows::Win32::Foundation::HWND;
 use zonedeck_common::config::DEFAULT_DECK_ID;
-use zonedeck_common::{Config, Deck, log_warn};
-use zonedeck_domain::hide::ShowOutcome;
+use zonedeck_common::{Config, Deck, WindowInfo, log_warn};
+use zonedeck_domain::hide::{ExternalShow, ShowOutcome, TargetMode, resolve_targets_with};
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 
@@ -21,12 +21,12 @@ impl AgentState {
             logging::debug(&format!("{trigger}：目标工作区已是当前工作区，不动作"));
             return false;
         }
-        if !self.config.decks.iter().any(|d| d.id == id) {
+        let Some(to) = self.config.decks.iter().find(|d| d.id == id).cloned() else {
             log_warn!("{trigger}：找不到工作区 {id}，忽略这次切换");
             return false;
-        }
+        };
 
-        let from = self.stash_current_deck();
+        let from = self.stash_current_deck(&to);
         self.load_deck_into_config(id);
         let restored = self.restore_deck(id);
 
@@ -60,9 +60,22 @@ impl AgentState {
 
     /// 收起当前工作区：绑定的窗口还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
     /// 返回被收起的工作区 id。
-    pub(super) fn stash_current_deck(&mut self) -> String {
+    ///
+    /// 目标工作区 `to` 也绑着的窗口与进程不收：还露着的留在桌面上，已经藏起来的
+    /// （当前工作区先前被隐藏热键藏过）当场交给目标工作区放出来，不进旧工作区的抽屉，
+    /// 免得切回旧工作区时再被「恢复」一次。
+    pub(super) fn stash_current_deck(&mut self, to: &Deck) -> String {
+        let windows = self.controller.enumerate();
+        let spared = self.spared_by(to, &windows);
         if !self.controller.is_hidden() {
-            self.apply_hide(Trigger::DeckSwitch);
+            self.apply_hide_sparing(Trigger::DeckSwitch, &windows, &spared);
+        }
+        let handed = self.controller.hand_over(&spared.hwnds, &spared.pids);
+        if handed > 0 {
+            logging::info(&format!(
+                "切换工作区：{handed} 个窗口也绑在目标工作区 {} 上，交给它放出来",
+                to.id
+            ));
         }
         let from = std::mem::take(&mut self.config.active_deck);
         let dormant = self.controller.detach();
@@ -70,6 +83,73 @@ impl AgentState {
             self.deck_stash.insert(from.clone(), dormant);
         }
         from
+    }
+
+    /// 工作区 `to` 的规则此刻命中的窗口与它们的进程。
+    ///
+    /// 当前工作区藏起来的窗口按隐藏前算——它们藏起来之前是可见的，
+    /// 否则只看可见窗口的规则（正则、进程规则）会认不出它们。
+    fn spared_by(&self, to: &Deck, windows: &[WindowInfo]) -> Spared {
+        let hidden = self.controller.hidden_hwnds();
+        let windows: Vec<WindowInfo> = windows
+            .iter()
+            .map(|w| {
+                let mut w = w.clone();
+                w.visible |= hidden.contains(&w.hwnd);
+                w
+            })
+            .collect();
+        let mut probe = Config {
+            window_rules: to.window_rules.clone(),
+            process_rules: to.process_rules.clone(),
+            ..self.config.clone()
+        };
+        let (targets, _) = resolve_targets_with(&mut probe, &windows, 0, TargetMode::RulesOnly);
+        let hwnds: Vec<i64> = targets.iter().map(|t| t.hwnd).collect();
+        let mut pids: Vec<u32> = targets.iter().map(|t| t.pid).filter(|p| *p != 0).collect();
+        pids.sort_unstable();
+        pids.dedup();
+        Spared { hwnds, pids }
+    }
+
+    /// 寄存在别的工作区里的窗口被重新显示：按宽限期规则压回去或移出寄存记录，
+    /// 让抽屉里的记录与屏幕上的实际状态保持一致。
+    pub(super) fn on_dormant_show(&mut self, hwnd: i64) {
+        let Some((id, state)) = self
+            .deck_stash
+            .iter_mut()
+            .find(|(_, state)| state.tracks_window(hwnd))
+        else {
+            return;
+        };
+        let id = id.clone();
+        match self.controller.on_dormant_show(state, hwnd) {
+            ExternalShow::Rehidden => {
+                logging::debug(&format!(
+                    "工作区 {id} 寄存的窗口(hwnd={hwnd})被程序自我显示，已压成最小化继续隐藏"
+                ));
+                self.persist_recovery();
+            }
+            ExternalShow::Released => {
+                logging::debug(&format!(
+                    "工作区 {id} 寄存的窗口(hwnd={hwnd})被外部恢复显示，移出它的寄存记录"
+                ));
+                if state.is_empty() {
+                    self.deck_stash.remove(&id);
+                }
+                self.persist_recovery();
+            }
+            ExternalShow::KeptMinimized | ExternalShow::NotTracked => {}
+        }
+    }
+
+    /// 窗口已销毁，从各工作区的寄存记录里移除；返回是否有记录被移除。
+    pub(super) fn forget_dormant_window(&mut self, hwnd: i64) -> bool {
+        let mut forgot = false;
+        for state in self.deck_stash.values_mut() {
+            forgot |= self.controller.forget_dormant_window(state, hwnd);
+        }
+        forgot
     }
 
     /// 从抽屉里取出某个工作区上次藏起来的东西并全部恢复；没有记录时返回 `None`。
@@ -153,6 +233,13 @@ impl AgentState {
         let next = decks[(current + 1) % decks.len()].id.clone();
         self.switch_deck(hwnd, &next, trigger);
     }
+}
+
+/// 切换工作区时留在桌面上的东西：目标工作区也绑着的窗口与它们的进程。
+#[derive(Debug, Default)]
+pub(super) struct Spared {
+    pub(super) hwnds: Vec<i64>,
+    pub(super) pids: Vec<u32>,
 }
 
 /// 工作区的显示名，与配置界面一致：未命名的默认工作区为「默认工作区」，
