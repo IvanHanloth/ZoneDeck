@@ -191,6 +191,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `on_hide` | `false` | 每次隱藏通知 |
 | `on_show` | `false` | 每次顯示通知 |
 | `on_deck_switch` | `false` | 以快速鍵或通知區域選單切換工作區時通知；舊設定缺這個鍵時取 `on_show` 的值 |
+| `deck_switch_osd` | `false` | 切換工作區時在滑鼠所在螢幕中央短暫顯示工作區名稱；不是系統通知，不搶焦點、不進通知中心。舊設定缺這個鍵時同樣關閉 |
 | `on_recovery_mismatch` | `true` | 上次異常結束後接手隱藏紀錄時，有紀錄與當初對不上就通知 |
 
 ## `verhub`

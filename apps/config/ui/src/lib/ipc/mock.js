@@ -85,6 +85,7 @@ const mockConfig = {
     on_show: false,
     on_recovery_mismatch: true,
     on_deck_switch: false,
+    deck_switch_osd: false,
   },
   verhub: {
     include_preview: false,

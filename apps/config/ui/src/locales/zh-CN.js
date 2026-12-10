@@ -316,6 +316,8 @@ export default {
   "notify.onShowDesc": "每次恢复显示时弹出通知。",
   "notify.onDeckSwitch": "切换工作区时通知",
   "notify.onDeckSwitchDesc": "用热键或托盘菜单切换工作区时弹出通知。",
+  "notify.deckSwitchOsd": "切换工作区时屏幕提示",
+  "notify.deckSwitchOsdDesc": "在鼠标所在屏幕中央短暂显示工作区名称，不抢焦点，也不进通知中心。",
   "notify.onRecoveryMismatch": "隐藏记录失效时通知",
   "notify.onRecoveryMismatchDesc": "后台服务异常退出后，仍藏着的窗口会继续保持隐藏；若有记录与当初对不上（窗口已关闭、句柄被复用或已被显示出来），弹出通知告知。",
 

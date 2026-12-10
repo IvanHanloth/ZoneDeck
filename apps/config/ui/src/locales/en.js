@@ -324,6 +324,8 @@ export default {
   "notify.onShowDesc": "Show a notification each time windows are restored.",
   "notify.onDeckSwitch": "Notify when switching workspaces",
   "notify.onDeckSwitchDesc": "Show a notification when a hotkey or the tray menu switches the workspace.",
+  "notify.deckSwitchOsd": "On-screen hint when switching workspaces",
+  "notify.deckSwitchOsdDesc": "Briefly shows the workspace name in the centre of the screen under the pointer. It never takes focus and never reaches the notification centre.",
   "notify.onRecoveryMismatch": "Notify when hidden-window records go stale",
   "notify.onRecoveryMismatchDesc": "After the background service exits abnormally, windows that are still hidden stay hidden; if any record no longer matches what was recorded (the window is gone, the handle was reused, or something already showed it), a notification tells you.",
 

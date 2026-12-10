@@ -315,6 +315,8 @@ export default {
   "notify.onShowDesc": "每次復原顯示時顯示通知。",
   "notify.onDeckSwitch": "切換工作區時通知",
   "notify.onDeckSwitchDesc": "以快速鍵或通知區域選單切換工作區時顯示通知。",
+  "notify.deckSwitchOsd": "切換工作區時螢幕提示",
+  "notify.deckSwitchOsdDesc": "在滑鼠所在螢幕中央短暫顯示工作區名稱，不搶焦點，也不進通知中心。",
   "notify.onRecoveryMismatch": "隱藏紀錄失效時通知",
   "notify.onRecoveryMismatchDesc": "背景服務異常結束後，仍藏著的視窗會繼續保持隱藏；若有紀錄與當初對不上（視窗已關閉、控制代碼被重複使用或已被顯示出來），會顯示通知告知。",
 

@@ -18,6 +18,7 @@
   import IconEyeOff from "~icons/lucide/eye-off";
   import IconEye from "~icons/lucide/eye";
   import IconLayers from "~icons/lucide/layers";
+  import IconMonitor from "~icons/lucide/monitor";
   import IconTriangleAlert from "~icons/lucide/triangle-alert";
   import {app} from "../../lib/stores/app.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
@@ -73,6 +74,13 @@
       labelKey: "notify.onDeckSwitch",
       descKey: "notify.onDeckSwitchDesc",
       icon: IconLayers,
+    },
+    // 屏幕中央的提示不是系统通知，与托盘图标无关，托盘关掉也照样生效。
+    {
+      key: "deck_switch_osd",
+      labelKey: "notify.deckSwitchOsd",
+      descKey: "notify.deckSwitchOsdDesc",
+      icon: IconMonitor,
     },
     {
       key: "on_recovery_mismatch",

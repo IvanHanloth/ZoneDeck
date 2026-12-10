@@ -191,6 +191,7 @@ Each field accepts `hidden` (windows are hidden) \| `auto_hide` (auto hide is en
 | `on_hide` | `false` | Every hide |
 | `on_show` | `false` | Every show |
 | `on_deck_switch` | `false` | Workspace switched by a hotkey or the tray menu; when an older configuration lacks the key, it takes the value of `on_show` |
+| `deck_switch_osd` | `false` | Briefly shows the workspace name in the centre of the screen under the pointer when switching workspaces; not a system notification, never takes focus or reaches the notification centre. Off when an older configuration lacks the key |
 | `on_recovery_mismatch` | `true` | Notify when, after an abnormal exit, some hidden-window records no longer match what was recorded |
 
 ## `verhub`

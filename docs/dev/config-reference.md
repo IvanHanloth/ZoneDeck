@@ -191,6 +191,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `on_hide` | `false` | 每次隐藏通知 |
 | `on_show` | `false` | 每次显示通知 |
 | `on_deck_switch` | `false` | 用热键或托盘菜单切换工作区时通知；旧配置缺这个键时取 `on_show` 的值 |
+| `deck_switch_osd` | `false` | 切换工作区时在鼠标所在屏幕中央短暂显示工作区名称；不是系统通知，不抢焦点、不进通知中心。旧配置缺这个键时同样关闭 |
 | `on_recovery_mismatch` | `true` | 上次异常退出后接管隐藏记录时，有记录与当初对不上就通知 |
 
 ## `verhub`
