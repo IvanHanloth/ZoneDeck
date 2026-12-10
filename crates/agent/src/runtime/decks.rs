@@ -10,6 +10,7 @@ use zonedeck_common::{Config, Deck, WindowInfo, log_warn};
 use zonedeck_domain::hide::{ExternalShow, ShowOutcome, TargetMode, resolve_targets_with};
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
+use zonedeck_platform::ui::osd::Osd;
 
 use super::{AgentState, MENU_DECK_BASE, Trigger, menu};
 
@@ -48,6 +49,9 @@ impl AgentState {
             .sync(false, hwnd, &self.config, self.input_hooks.as_ref());
         self.sync_monitoring(hwnd);
         self.sync_tray();
+        if self.config.notifications.deck_switch_osd {
+            self.show_deck_osd(id, &name);
+        }
         if self.config.notifications.deck_switch() {
             self.notify_with(
                 Msg::DeckSwitchedTitle,
@@ -56,6 +60,28 @@ impl AgentState {
             );
         }
         true
+    }
+
+    /// 在鼠标所在显示器中央闪一下工作区的序号与名称。窗口首次用到时才创建，
+    /// 连续切换复用同一个窗口；创建失败只记一次日志，不影响切换本身。
+    fn show_deck_osd(&mut self, id: &str, name: &str) {
+        let Some((index, count)) = deck_position(&self.config.decks, id) else {
+            return;
+        };
+        if self.osd.is_none() && !self.osd_failed {
+            self.osd = Osd::create();
+            if self.osd.is_none() {
+                self.osd_failed = true;
+                log_warn!("切换工作区的屏幕提示窗口创建失败，本次运行不再显示，切换本身不受影响");
+            }
+        }
+        if let Some(osd) = &self.osd {
+            let caption = i18n::tf(
+                Msg::DeckOsdPosition,
+                &[("index", &index.to_string()), ("count", &count.to_string())],
+            );
+            osd.show(&caption, name);
+        }
     }
 
     /// 收起当前工作区：绑定的窗口还露在外面就先藏起来，再把隐藏记录整体挪进它的抽屉。
@@ -267,6 +293,13 @@ pub(super) fn deck_name(decks: &[Deck], id: &str, lang: Lang) -> String {
         .map_or_else(|| id.to_string(), |(i, deck)| deck_label(deck, i, lang))
 }
 
+/// 工作区在列表里的序号（从 1 起）与工作区总数，供屏幕提示显示「第几个 / 共几个」；
+/// 没有这个工作区时返回 `None`。
+pub(super) fn deck_position(decks: &[Deck], id: &str) -> Option<(usize, usize)> {
+    let index = decks.iter().position(|d| d.id == id)?;
+    Some((index + 1, decks.len()))
+}
+
 /// 托盘菜单要显示的工作区清单，顺序与 `config.decks` 一致。
 pub(super) fn deck_entries(config: &Config, lang: Lang) -> Vec<menu::DeckEntry> {
     config
@@ -400,6 +433,29 @@ mod tests {
                 i18n::tf_in(lang, Msg::DeckSwitchedBody, &[("name", &name)]),
                 notice,
                 "切换通知用的就是这个名字"
+            );
+        }
+    }
+
+    /// 屏幕提示的「第几个 / 共几个」按列表顺序从 1 数起。
+    #[test]
+    fn the_osd_shows_the_deck_position_counting_from_one() {
+        let decks = sample_decks();
+        assert_eq!(deck_position(&decks, DEFAULT_DECK_ID), Some((1, 3)));
+        assert_eq!(deck_position(&decks, "deck-3"), Some((3, 3)));
+        assert_eq!(deck_position(&decks, "gone"), None);
+        for (lang, expected) in [
+            (Lang::ZhCn, "工作区 3 / 3"),
+            (Lang::En, "Workspace 3 of 3"),
+            (Lang::ZhTw, "工作區 3 / 3"),
+        ] {
+            assert_eq!(
+                i18n::tf_in(
+                    lang,
+                    Msg::DeckOsdPosition,
+                    &[("index", "3"), ("count", "3")]
+                ),
+                expected
             );
         }
     }

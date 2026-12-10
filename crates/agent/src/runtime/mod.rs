@@ -60,6 +60,7 @@ use std::collections::HashMap;
 use zonedeck_platform::effects::WinEffects;
 use zonedeck_platform::effects_worker::{AsyncEffects, EffectsWorker};
 use zonedeck_platform::ui::float_window::{FLOAT_MENU, FLOAT_TOGGLE, FloatWindow, WM_APP_FLOAT};
+use zonedeck_platform::ui::osd::Osd;
 
 use zonedeck_common::{log_error, log_warn};
 use zonedeck_domain::hide::{DormantState, HideController};
@@ -236,6 +237,10 @@ struct AgentState {
     /// 监控停用时清空，恢复监控算一次变化。
     mouse_hook_wanted: Option<bool>,
     float_window: Option<FloatWindow>,
+    /// 切换工作区的屏幕提示窗口；首次需要时才创建，之后复用。
+    osd: Option<Osd>,
+    /// 屏幕提示窗口创建失败是否已记过日志（每次运行只记一次）。
+    osd_failed: bool,
     /// 是否正在监听热键与鼠标（见 `Command::SetHotkeys`）。
     monitoring: bool,
     /// 热键在系统里的注册与占用记忆。
@@ -313,6 +318,10 @@ impl AgentState {
             }
         } else {
             self.float_window = None;
+        }
+        // 关掉屏幕提示就把窗口收掉；打开时等下一次切换再按需创建。
+        if !self.config.notifications.deck_switch_osd {
+            self.osd = None;
         }
 
         self.sync_tray_presence(hwnd);
@@ -777,6 +786,8 @@ pub fn run(mut options: AgentOptions) {
         input_hooks,
         mouse_hook_wanted: None,
         float_window: None,
+        osd: None,
+        osd_failed: false,
         monitoring: true,
         hotkeys: HotkeyRegistry::default(),
         config_rev: 0,

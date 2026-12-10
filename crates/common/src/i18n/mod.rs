@@ -209,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 80] = [
+    const ALL_MSGS: [Msg; 81] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -255,6 +255,7 @@ mod tests {
         Msg::HotkeyNameDeckDirect,
         Msg::DeckSwitchedTitle,
         Msg::DeckSwitchedBody,
+        Msg::DeckOsdPosition,
         Msg::DeckUnnamed,
         Msg::DeckDefault,
         Msg::HotkeyNameCaptureWindows,

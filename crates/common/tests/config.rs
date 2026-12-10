@@ -1666,6 +1666,56 @@ fn deck_switch_notification_normalizes_idempotently() {
     assert_eq!(Notifications::default().on_deck_switch, Some(false));
 }
 
+/// 切换工作区的屏幕提示默认关闭：新装与缺这个键的旧配置都一样。
+#[test]
+fn deck_switch_osd_is_off_by_default_and_for_old_configs() {
+    assert!(!Notifications::default().deck_switch_osd);
+    assert!(!Config::default().notifications.deck_switch_osd);
+    // 旧配置：整节缺失、只缺这个键、开着切换通知——都不能因此打开屏幕提示。
+    for json in [
+        "{}",
+        r#"{"notifications": {}}"#,
+        r#"{"notifications": {"on_show": true}}"#,
+        r#"{"notifications": {"on_show": true, "on_deck_switch": true}}"#,
+        r#"{"notifications": {"deck_switch_osd": null}}"#,
+        sample_json(),
+    ] {
+        let c = Config::from_json(json).unwrap();
+        assert!(!c.notifications.deck_switch_osd, "{json}");
+    }
+}
+
+/// 打开后随保存写出、原样读回，且与系统通知开关互不牵连；归一化不改它。
+#[test]
+fn deck_switch_osd_round_trips_and_is_independent_of_notifications() {
+    let mut c = Config::from_json(
+        r#"{"notifications": {"on_show": false, "on_deck_switch": false, "deck_switch_osd": true}}"#,
+    )
+    .unwrap();
+    assert!(c.notifications.deck_switch_osd);
+    assert!(!c.notifications.deck_switch(), "系统通知仍然关着");
+
+    let before = c.clone();
+    c.normalize();
+    c.normalize();
+    assert_eq!(c, before, "归一化幂等，不碰这个开关");
+
+    let value: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    assert_eq!(
+        value["notifications"]["deck_switch_osd"], true,
+        "写出时带上这个键"
+    );
+    let reloaded = Config::from_value(value).unwrap();
+    assert!(reloaded.notifications.deck_switch_osd);
+    assert_eq!(reloaded, c);
+}
+
+/// 非布尔值与其他字段一样按配置损坏处理，不会被当成「开」。
+#[test]
+fn deck_switch_osd_rejects_a_non_boolean_value() {
+    assert!(Config::from_json(r#"{"notifications": {"deck_switch_osd": "yes"}}"#).is_err());
+}
+
 /// 已是新格式的配置里残留的移出字段只会被忽略，不产生迁移说明。
 #[test]
 fn a_current_schema_config_gets_no_migration_note() {

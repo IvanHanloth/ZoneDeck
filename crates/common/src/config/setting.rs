@@ -305,6 +305,10 @@ pub struct Notifications {
     /// 切换工作区时的通知；文件里没有这个键时取 `on_show` 的值，见 [`Notifications::normalize`]。
     #[serde(default)]
     pub on_deck_switch: Option<bool>,
+    /// 切换工作区时在鼠标所在显示器中央短暂显示工作区名（屏幕提示，OSD）。
+    /// 不走系统通知：不抢焦点、不进通知中心。默认关闭，旧配置没有这个键时同样关闭。
+    #[serde(default)]
+    pub deck_switch_osd: bool,
 }
 
 impl Default for Notifications {
@@ -317,12 +321,14 @@ impl Default for Notifications {
             on_show: false,
             on_recovery_mismatch: true,
             on_deck_switch: Some(false),
+            deck_switch_osd: false,
         }
     }
 }
 
 impl Notifications {
     /// 补上缺省的 `on_deck_switch`：取 `on_show` 的值。幂等。
+    /// `deck_switch_osd` 是后加的独立开关，不从任何旧键继承，这里不动它。
     pub fn normalize(&mut self) {
         self.on_deck_switch.get_or_insert(self.on_show);
     }
