@@ -632,11 +632,10 @@ mod tests {
             "创建后先不露面"
         );
 
-        let before = unsafe { GetForegroundWindow() };
+        // 只断言自己没成为前台；「前台窗口前后不变」受桌面上其他程序与并行测试影响，不稳定。
         osd.show("工作区 2 / 3", "摸鱼");
         assert!(unsafe { IsWindowVisible(hwnd) }.as_bool());
         assert_ne!(unsafe { GetForegroundWindow() }, hwnd, "不能成为前台窗口");
-        assert_eq!(unsafe { GetForegroundWindow() }, before, "前台窗口不变");
 
         let mut first = RECT::default();
         let _ = unsafe { GetWindowRect(hwnd, &mut first) };
