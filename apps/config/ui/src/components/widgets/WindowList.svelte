@@ -47,6 +47,7 @@
         class:active={searchOpen}
         title={t("common.search")}
         aria-label={t("common.search")}
+        aria-expanded={searchOpen}
         onclick={toggleSearch}
       >
         <IconSearch width="14" height="14" />
@@ -79,6 +80,7 @@
       <input
         type="text"
         placeholder={t("windowList.searchPlaceholder", { title })}
+        aria-label={t("windowList.searchPlaceholder", { title })}
         bind:value={search}
         spellcheck="false"
         autofocus
@@ -132,6 +134,13 @@
 {/snippet}
 
 <style>
+  .tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .lv-body {
+    overflow-x: hidden;
+  }
   .menu {
     display: flex;
     flex-direction: column;
@@ -156,6 +165,14 @@
     border-bottom: 1px solid var(--divider);
     color: var(--text-2);
     flex: none;
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-normal) var(--ease-standard);
+  }
+  /* 聚焦提示放在整条搜索栏上，与 TextBox 同款：底色变实 + 2px accent 底边 */
+  .search:has(input:focus) {
+    background: var(--control-focus);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .search input {
     flex: 1;
@@ -168,11 +185,18 @@
     user-select: text;
     cursor: text;
   }
+  .search input::placeholder {
+    color: var(--text-3);
+  }
+  /* 全局 :focus-visible 还带一圈 1px 内环阴影，一并去掉，焦点由上面的底边表达 */
   .search input:focus {
     outline: none;
+    box-shadow: none;
   }
   .clear {
     display: inline-flex;
+    flex: none;
+    border-radius: var(--r-control);
     color: var(--text-2);
   }
   .clear:hover {
@@ -186,7 +210,8 @@
     margin: 8px 6px 4px;
     padding-top: 8px;
     border-top: 1px solid var(--divider);
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
     font-weight: 600;
     color: var(--text-2);
     text-transform: uppercase;
@@ -232,7 +257,8 @@
     margin-left: 14px;
   }
   .wtitle {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

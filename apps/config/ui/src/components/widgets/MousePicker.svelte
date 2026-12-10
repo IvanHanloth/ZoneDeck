@@ -1,12 +1,15 @@
 <script>
   // 鼠标按键选择器；各按键区域为独立可点击的 path。
   import ModifierRecorder from "./ModifierRecorder.svelte";
+  import SegmentedControl from "../fluent/SegmentedControl.svelte";
   import { MOUSE_PARTS, describeTrigger } from "../../lib/ui/pointer.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   let { mouse = $bindable() } = $props();
 
-  const CLICK_KEYS = ["mouse.singleClick", "mouse.doubleClick", "mouse.tripleClick"];
+  // 分段里用短写法（单击 / Single）：组名已经说明是点击次数，英文全称三段在窄窗口里排不下。
+  const CLICK_KEYS = ["mouse.clicks1", "mouse.clicks2", "mouse.clicks3"];
+  const clickOptions = $derived(CLICK_KEYS.map((key, i) => ({ value: i + 1, label: t(key) })));
 
   function toggle(key) {
     mouse[key].enabled = !mouse[key].enabled;
@@ -71,20 +74,12 @@
 
         {#if btn.enabled}
           <div class="cfg">
-            <div class="clicks" role="radiogroup" aria-label={t("mouse.clicksAria", { part: t(part.labelKey) })}>
-              {#each CLICK_KEYS as key, i (key)}
-                <button
-                  type="button"
-                  class="seg"
-                  class:sel={btn.clicks === i + 1}
-                  role="radio"
-                  aria-checked={btn.clicks === i + 1}
-                  onclick={() => (btn.clicks = i + 1)}
-                >
-                  {t(key)}
-                </button>
-              {/each}
-            </div>
+            <SegmentedControl
+              radio
+              bind:value={btn.clicks}
+              options={clickOptions}
+              ariaLabel={t("mouse.clicksAria", { part: t(part.labelKey) })}
+            />
             <ModifierRecorder bind:value={btn.modifiers} />
           </div>
         {/if}
@@ -211,34 +206,6 @@
     gap: 10px;
     flex-wrap: wrap;
     padding: 0 10px 10px 29px;
-  }
-
-  /* Win11 分段控件：整体一个圆角壳，选中段填 accent */
-  .clicks {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--stroke);
-    border-bottom-color: var(--stroke-strong);
-    border-radius: var(--r-control);
-    background: var(--control);
-  }
-  .seg {
-    padding: 3px 10px;
-    border-radius: 2px;
-    font-size: 12px;
-    color: var(--text-2);
-    transition:
-      background var(--dur-fast) var(--ease-standard),
-      color var(--dur-fast) var(--ease-standard);
-  }
-  .seg:hover {
-    background: var(--subtle-hover);
-    color: var(--text);
-  }
-  .seg.sel {
-    background: var(--accent);
-    color: var(--on-accent);
   }
 
   @media (max-width: 560px) {

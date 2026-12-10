@@ -1,10 +1,12 @@
 <script>
   // Fluent 分段控件：一组互斥的页签，左右方向键切换。
+  // radio：用来选一个值（而非切换面板）时按单选组播报，读屏器不会念成「标签页」。
   let {
     value = $bindable(),
     options = [],
     ariaLabel = "",
     controls = null,
+    radio = false,
   } = $props();
 
   const selected = $derived(options.findIndex((o) => o.value === value));
@@ -26,14 +28,15 @@
   }
 </script>
 
-<div class="seg" role="tablist" aria-label={ariaLabel || null}>
+<div class="seg" role={radio ? "radiogroup" : "tablist"} aria-label={ariaLabel || null}>
   {#each options as opt, i (opt.value)}
     <button
       class="item"
       class:sel={i === selected}
-      role="tab"
-      aria-selected={i === selected}
-      aria-controls={controls}
+      role={radio ? "radio" : "tab"}
+      aria-selected={radio ? null : i === selected}
+      aria-checked={radio ? i === selected : null}
+      aria-controls={radio ? null : controls}
       tabindex={i === focusable ? 0 : -1}
       onclick={() => (value = opt.value)}
       onkeydown={onKey}

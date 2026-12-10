@@ -39,8 +39,8 @@
   class:show={toastState.visible}
   class:error={toastState.error}
   class:actionable={!!toastState.action}
-  role="status"
-  aria-live="polite"
+  role={toastState.error ? "alert" : "status"}
+  aria-live={toastState.error ? "assertive" : "polite"}
 >
   <span class="icon" aria-hidden="true">
     {#if toastState.error}
@@ -72,15 +72,16 @@
     background: color-mix(in srgb, var(--tint) 12%, var(--flyout-solid));
     box-shadow: var(--shadow-flyout);
     color: var(--text);
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 14px;
+    line-height: 20px;
     opacity: 0;
     pointer-events: none;
     translate: -50% 12px;
     transition:
       opacity var(--dur-normal) var(--ease-standard),
       translate var(--dur-normal) var(--ease-out);
-    z-index: 900;
+    /* 高于对话框遮罩：对话框里的操作报错也得看得见 */
+    z-index: var(--z-toast);
     --tint: var(--accent);
   }
   .toast.show {

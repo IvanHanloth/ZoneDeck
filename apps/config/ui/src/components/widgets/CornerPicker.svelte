@@ -69,6 +69,7 @@
     viewBox="0 0 320 210"
     xmlns="http://www.w3.org/2000/svg"
     role="group"
+    aria-label={t("corner.pickerAria")}
   >
     <defs>
       <clipPath id="screen-clip">
@@ -213,7 +214,7 @@
   .zone {
     cursor: pointer;
     outline: none;
-    transition: opacity 0.18s;
+    transition: opacity var(--dur-normal) var(--ease-standard);
   }
   .hit {
     fill: transparent;
@@ -232,6 +233,8 @@
     stroke-dasharray: 6 4;
   }
 
+  /* 以下窗口与指针的时长属于循环演示的编排，要与 buildTimeline 每帧 800–1100ms 的停留对拍，
+     不是界面状态过渡，所以保留字面值而不套 --dur-*（最长 333ms，指针会瞬移到角上）。 */
   .win {
     pointer-events: none;
     transform-box: view-box;

@@ -24,7 +24,6 @@
 
 <style>
   .md {
-    font-size: 13px;
     line-height: 1.65;
     word-break: break-word;
   }
@@ -52,19 +51,22 @@
     font-weight: 600;
     line-height: 1.3;
   }
+  /* 字号只落在字阶上：h1 20，其余标题与正文同为 14，靠字重和 h2 的下划线分层 */
   .md :global(h1) {
-    font-size: 17px;
+    font-family: var(--font-display);
+    font-size: 20px;
   }
-  .md :global(h2) {
-    font-size: 15px;
-  }
-  .md :global(h3) {
+  .md :global(h2),
+  .md :global(h3),
+  .md :global(h4),
+  .md :global(h5),
+  .md :global(h6) {
     font-size: 14px;
   }
   .md :global(h4),
   .md :global(h5),
   .md :global(h6) {
-    font-size: 13px;
+    color: var(--text-2);
   }
   .md :global(h1),
   .md :global(h2) {

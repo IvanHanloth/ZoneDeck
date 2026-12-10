@@ -118,29 +118,39 @@
       onrefresh={load}
     />
   </div>
+  <!-- 次要动作跟着列表走；底栏只留「关闭」和主动作，文案再长也挤不掉主按钮 -->
+  <div class="actions">
+    <span class="count type-caption" aria-live="polite">{t("restore.selectedCount", { n: selected.length })}</span>
+    <button class="mini" disabled={busy} onclick={hideSel}>{t("restore.hideWindows")}</button>
+    <button class="mini" disabled={busy} onclick={freezeSel}>{t("restore.freezeProcesses")}</button>
+    <button class="mini" disabled={busy} onclick={resumeSel}>{t("restore.resumeProcesses")}</button>
+  </div>
 
   {#snippet footer()}
     <button class="btn" onclick={() => (open = false)}>{t("common.close")}</button>
-    <span class="spacer"></span>
-    <button class="btn" disabled={busy} onclick={hideSel}>{t("restore.hideWindows")}</button>
-    <button class="btn" disabled={busy} onclick={freezeSel}>{t("restore.freezeProcesses")}</button>
-    <button class="btn" disabled={busy} onclick={resumeSel}>{t("restore.resumeProcesses")}</button>
     <button class="btn primary" disabled={busy} onclick={showSel}>{t("restore.showWindows")}</button>
   {/snippet}
 </ContentDialog>
 
 <style>
   .hint {
-    color: var(--text-2);
-    font-size: 12.5px;
-    line-height: 1.6;
     margin-bottom: 10px;
   }
+  /* 跟着窗口高度收缩：最小窗口（520 高）下列表与动作行仍能同屏，不必滚动对话框 */
   .list-wrap {
-    height: 340px;
+    height: clamp(180px, calc(100vh - 330px), 340px);
     display: flex;
   }
-  .spacer {
-    flex: 1;
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .count {
+    margin-right: auto;
+    color: var(--text-2);
   }
 </style>

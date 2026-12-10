@@ -33,6 +33,7 @@
 <style>
   .handle {
     position: fixed;
-    z-index: 1000;
+    /* 压在对话框遮罩之上，开着对话框也能拖边缩放 */
+    z-index: var(--z-resize);
   }
 </style>

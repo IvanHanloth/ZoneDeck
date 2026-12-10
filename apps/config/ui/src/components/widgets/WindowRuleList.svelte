@@ -1,3 +1,8 @@
+<script module>
+  // 每个实例一个 id 前缀，供正则输入框的 aria-describedby 指向说明文字。
+  let seq = 0;
+</script>
+
 <script>
   // 「窗口隐藏」规则：精确规则显示标题 + 进程 + 追溯状态。
   import IconPlus from "~icons/lucide/plus";
@@ -5,6 +10,7 @@
   import IconRegex from "~icons/lucide/regex";
   import IconCrosshair from "~icons/lucide/crosshair";
   import IconAppWindow from "~icons/lucide/app-window";
+  import IconAlert from "~icons/lucide/triangle-alert";
   import ScopeSelect from "./ScopeSelect.svelte";
   import CheckBox from "../fluent/CheckBox.svelte";
   import { NO_TITLE, isRegexRule, traceWindowRule } from "../../lib/domain/grouping.js";
@@ -13,6 +19,7 @@
 
   let { rules = $bindable([]), onadd, onaddregex, onpick, picking = false } = $props();
   let selected = $state([]);
+  const uid = `wr-${++seq}`;
 
   // 行内的正则输入框、范围下拉自己处理点击，不参与选中
   const CONTROLS = "input, select, button, textarea, label, a, [role='group']";
@@ -100,15 +107,26 @@
             ariaLabel={t("windowRules.selectRule")}
           />
           {#if isRegexRule(rule)}
-            <span class="regex-tag"><IconRegex width="12" height="12" /> {t("windowRules.titleRegexTag")}</span>
+            {@const broad = app.broadPatterns.has(rule.regex)}
+            <span class="regex-tag" title={t("windowRules.titleRegexTag")}>
+              <IconRegex width="12" height="12" />
+              <span class="tag-text">{t("windowRules.titleRegexTag")}</span>
+            </span>
             <input
-              class="regex-input"
-              class:broad={app.broadPatterns.has(rule.regex)}
-              title={app.broadPatterns.has(rule.regex) ? t("broadRegex.inputTitle") : ""}
+              class="input mono regex-input"
+              aria-label={t("windowRules.titleRegexTag")}
+              aria-invalid={broad ? "true" : undefined}
+              aria-describedby={broad ? `${uid}-broad-${i}` : undefined}
               placeholder={t("windowRules.titleRegexPlaceholder")}
               bind:value={rule.regex}
               spellcheck="false"
             />
+            {#if broad}
+              <span class="broad-mark" title={t("broadRegex.inputTitle")}>
+                <IconAlert width="14" height="14" aria-hidden="true" />
+                <span class="sr-only" id="{uid}-broad-{i}">{t("broadRegex.inputTitle")}</span>
+              </span>
+            {/if}
             <ScopeSelect
               bind:includeUntitled={rule.include_untitled}
               bind:includeBackground={rule.include_background}
@@ -125,7 +143,7 @@
             {#if STATUS[st]}
               <span class="badge {STATUS[st].cls}">{t(STATUS[st].key)}</span>
             {:else}
-              <span class="dot live" title={t("windowRules.live")}></span>
+              <span class="dot live" role="img" aria-label={t("windowRules.live")} title={t("windowRules.live")}></span>
             {/if}
           {/if}
         </div>
@@ -135,6 +153,17 @@
 </div>
 
 <style>
+  /* 按列表自身宽度收放行内元素：双栏时它只有内容区的一部分，按整窗算会切错 */
+  .list-box {
+    container-type: inline-size;
+  }
+  .tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .lv-body {
+    overflow-x: hidden;
+  }
   .rule-row {
     cursor: default;
   }
@@ -154,7 +183,8 @@
     opacity: 0.55;
   }
   .rtitle {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -162,7 +192,8 @@
   .rproc {
     color: var(--text-2);
     font-size: 12px;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 40%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -173,37 +204,29 @@
     align-items: center;
     gap: 4px;
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--accent);
   }
+  /* 外观走全局 .input；这里只把高度压进 34px 的列表行 */
+  /* 基准和下限都比范围胶囊（ScopeSelect，收缩系数 4）硬：挤的时候先让胶囊省略，正则得看得见 */
   .regex-input {
-    flex: 1;
-    min-width: 0;
-    border: 1px solid var(--stroke);
-    border-bottom-color: var(--stroke-strong);
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--text);
-    padding: 4px 8px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    user-select: text;
-    cursor: text;
-  }
-  .regex-input:focus {
-    outline: none;
-    background: var(--control-focus);
-    border-bottom-color: var(--accent);
+    flex: 1 1 120px;
+    min-width: 96px;
+    min-height: 26px;
+    padding: 2px 8px;
   }
   /* 保存时判定为「可能过宽」，见 BroadRegexModal */
-  .regex-input.broad {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 8%, var(--control));
+  .broad-mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--danger);
   }
   .badge {
     flex: none;
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
     padding: 1px 8px;
+    white-space: nowrap;
     border-radius: 99px;
   }
   .badge.warn {
@@ -220,5 +243,19 @@
     height: 7px;
     border-radius: 50%;
     background: var(--ok);
+  }
+
+  /* 正则行先一步把标签收成图标，宽度留给输入框（title 与输入框的 aria-label 仍是全文） */
+  @container (max-width: 520px) {
+    .tag-text {
+      display: none;
+    }
+  }
+  /* 窄列表：进程名与标签文字让位给标题和行尾控件 */
+  @container (max-width: 440px) {
+    .rproc,
+    .tag-text {
+      display: none;
+    }
   }
 </style>

@@ -37,7 +37,7 @@ export async function checkForUpdate(manual = false) {
     else if (manual) toast(t("state.upToDate"));
   } catch (err) {
     app.update = null;
-    if (manual) toast(t("state.checkUpdateFailed"), true);
+    if (manual) toast(t("state.checkUpdateFailed", { err }), true);
   } finally {
     app.updateChecking = false;
   }

@@ -47,12 +47,15 @@ import {acknowledgeBroadRegex, dismissBroadRegex} from "../../lib/stores/save.sv
 </ContentDialog>
 
 <style>
+  .lead :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
   .lead {
     display: flex;
     align-items: flex-start;
     gap: 8px;
     color: var(--warn);
-    line-height: 1.6;
     margin-bottom: 10px;
   }
   .items {
@@ -67,12 +70,13 @@ import {acknowledgeBroadRegex, dismissBroadRegex} from "../../lib/stores/save.sv
     gap: 8px;
     padding: 6px 10px;
     border: 1px solid var(--stroke);
-    border-radius: 7px;
+    border-radius: var(--r-control);
     background: var(--card-2);
   }
   .source {
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
   }
   .items code {
@@ -81,28 +85,17 @@ import {acknowledgeBroadRegex, dismissBroadRegex} from "../../lib/stores/save.sv
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--danger);
   }
   .hits {
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
   }
   .hint {
     margin-top: 10px;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--text-2);
-  }
-  .btn.primary {
-    color: var(--on-accent);
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .btn.primary:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
   }
 </style>

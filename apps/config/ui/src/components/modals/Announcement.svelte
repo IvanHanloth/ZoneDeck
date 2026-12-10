@@ -60,11 +60,13 @@ import {markAnnouncementSeen} from "../../lib/stores/updates.svelte.js";
     border-radius: 999px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
     font-weight: 600;
   }
   .meta {
     font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
   }
 </style>

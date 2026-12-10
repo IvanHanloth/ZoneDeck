@@ -138,7 +138,7 @@
         <div class="info">
             {#if renaming}
                 <input
-                        class="name-input type-subtitle"
+                        class="input name-input"
                         aria-label={t("deckHome.renameAria")}
                         placeholder={fallbackName(deck, t)}
                         bind:value={draft}
@@ -210,20 +210,26 @@
             </SettingsCard>
         </div>
 
-        <SettingsCard icon={IconTrash} label={t("home.delete")}>
+        <!-- 删不了的原因写成说明文字：禁用的按钮不进 Tab 序列，title 谁也读不到 -->
+        <SettingsCard
+                icon={IconTrash}
+                label={t("home.delete")}
+                description={last ? t("home.deleteLast") : ""}
+        >
             {#snippet control()}
                 <button
                         class="btn danger"
                         disabled={last}
-                        title={last ? t("home.deleteLast") : ""}
+                        aria-describedby={last ? "deck-delete-why" : null}
                         onclick={() => (pending = "delete")}
                 >{t("common.delete")}</button>
+                {#if last}<span id="deck-delete-why" hidden>{t("home.deleteLast")}</span>{/if}
             {/snippet}
         </SettingsCard>
     </div>
 
     <ContentDialog closable={false} bind:open={() => pending === "replace", () => (pending = null)} title={t("deckHome.capture")}>
-        <p>
+        <p class="dialog-body">
             {t("deckHome.captureBody", {
                 name,
                 n: replacement.windows.length,
@@ -233,12 +239,12 @@
         </p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
-            <button class="btn danger" onclick={doReplace}>{t("home.captureOverwrite", {name})}</button>
+            <button class="btn danger" onclick={doReplace}>{t("deckHome.replace")}</button>
         {/snippet}
     </ContentDialog>
 
     <ContentDialog closable={false} bind:open={() => pending === "revertAll", () => (pending = null)} title={t("deckHome.revertAll")}>
-        <p>{t("deckHome.revertAllBody", {name})}</p>
+        <p class="dialog-body">{t("deckHome.revertAllBody", {name})}</p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
             <button class="btn primary" onclick={revertAll}>{t("deckHome.revertAll")}</button>
@@ -246,7 +252,7 @@
     </ContentDialog>
 
     <ContentDialog closable={false} bind:open={() => pending === "delete", () => (pending = null)} title={t("home.deleteTitle")}>
-        <p>{t("home.deleteConfirm", {name})}</p>
+        <p class="dialog-body">{t("home.deleteConfirm", {name})}</p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
             <button class="btn danger" onclick={doDelete}>{t("home.delete")}</button>
@@ -310,23 +316,19 @@
         color: var(--text);
     }
 
+    /* 外观来自全局 .input；这里只对齐到名字按钮的位置。
+       .input 的 font: inherit 排在字阶类之后、会把 .type-subtitle 冲掉，字阶得在这里写回 */
     .name-input {
+        font: 600 20px/28px var(--font-display);
         width: 100%;
-        min-width: 0;
-        padding: 2px 8px;
         margin-left: -8px;
-        color: var(--text);
-        background: var(--control);
-        border: 1px solid var(--stroke-strong);
-        border-bottom-color: var(--stroke-control-strong);
-        border-radius: var(--r-control);
-        outline: none;
-        user-select: text;
+        /* 1px 边框 + 7px 内边距 = 名字按钮的 8px，切换编辑时文字不挪位，高度也同为 32px */
+        padding: 1px 7px;
     }
 
-    .name-input:focus {
-        background: var(--control-focus);
-        border-bottom: 2px solid var(--accent);
+    /* 正文里带用户起的工作区名，名字很长且不含空格时也得能折行 */
+    .dialog-body {
+        overflow-wrap: anywhere;
     }
 
     .stack {

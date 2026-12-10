@@ -2,7 +2,6 @@
   import IconMegaphone from "~icons/lucide/megaphone";
   import IconRefreshCw from "~icons/lucide/refresh-cw";
   import IconStar from "~icons/lucide/star";
-  import IconHelp from "~icons/lucide/circle-help";
   import IconFlask from "~icons/lucide/flask-conical";
   import IconFileText from "~icons/lucide/file-text";
   import SettingsGroup from "../fluent/SettingsGroup.svelte";
@@ -186,36 +185,47 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
       </span>
     </div>
 
-    <textarea
-      class="fb elev"
-      rows="5"
-      maxlength="4000"
-      placeholder={t("about.feedbackPlaceholder")}
-      bind:value={content}
-    ></textarea>
+    <div class="field">
+      <label class="type-body-strong" for="fb-content">{t("about.feedbackLabel")}</label>
+      <textarea
+        id="fb-content"
+        class="input fb"
+        rows="5"
+        maxlength="4000"
+        placeholder={t("about.feedbackPlaceholder")}
+        bind:value={content}
+      ></textarea>
+    </div>
 
-    <TextBox
-      maxlength={120}
-      invalid={forwardNeedsContact}
-      placeholder={t(forwardToGithub ? "about.contactPlaceholderGithub" : "about.contactPlaceholder")}
-      bind:value={contact}
-    />
-
-    <p class="hint">{t("about.contactNotice")}</p>
+    <!-- TextBox 的 input 在组件里面，标签靠 <label> 包住它来关联 -->
+    <div class="field">
+      <label class="field">
+        <span class="type-body-strong">
+          {t(forwardToGithub ? "about.contactLabelGithub" : "about.contactLabel")}
+        </span>
+        <TextBox
+          maxlength={120}
+          invalid={forwardNeedsContact}
+          placeholder={t(forwardToGithub ? "about.contactPlaceholderGithub" : "about.contactPlaceholder")}
+          bind:value={contact}
+        />
+      </label>
+      <p class="hint">{t("about.contactNotice")}</p>
+    </div>
 
     {#if forwardAvailable}
-      <span class="fb-issue" title={t("about.forwardToIssueDesc")}>
+      <div class="field" role="group" aria-describedby="fb-issue-desc">
         <CheckBox
           bind:checked={forwardToGithub}
           label={t("about.forwardToIssue")}
           onchange={(e) => e.currentTarget.checked && (issueGuideOpen = true)}
         />
-        <span class="help"><IconHelp width="13" height="13" /></span>
-      </span>
+        <p class="hint fb-issue-desc" id="fb-issue-desc">{t("about.forwardToIssueDesc")}</p>
+      </div>
     {/if}
 
     <div class="fb-foot">
-      <span class="muted">{content.length} / 4000</span>
+      <span class="type-caption muted">{content.length} / 4000</span>
       <button
         class="btn primary"
         onclick={sendFeedback}
@@ -279,7 +289,7 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   }
   .meta p {
     font-size: 12px;
-    line-height: 18px;
+    line-height: 16px;
   }
   .meta .muted,
   .copyright {
@@ -350,7 +360,6 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 13px;
   }
   .atitle {
     font-weight: 600;
@@ -365,13 +374,14 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     border-radius: 999px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
     font-weight: 600;
   }
   .adate {
     margin-left: auto;
     flex: none;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-2);
   }
   .acontent {
@@ -410,38 +420,26 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     font-size: 12px;
   }
 
+  /* 标签在上、控件在下的一栏；控件撑满卡片宽度 */
+  .field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* 外观来自全局 .input，这里只补多行输入要的几项 */
   .fb {
     resize: vertical;
     min-height: 112px;
     padding: 8px 10px;
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--text);
-    font: inherit;
     line-height: 20px;
-    user-select: text;
-  }
-  .fb:focus {
-    outline: none;
-    background: var(--control-focus);
-    border-bottom-color: var(--accent);
-  }
-  .fb::placeholder {
-    color: var(--text-3);
   }
 
-  .fb-issue {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    align-self: flex-start;
-    cursor: help;
-  }
-  /* 只染这一个帮助图标，不用 `:global(svg)`（会波及 CheckBox 内部的勾） */
-  .fb-issue .help {
-    display: inline-flex;
-    flex: none;
-    color: var(--text-2);
+  /* 说明缩进到与复选框的文字对齐（20px 方框 + 8px 间距） */
+  .fb-issue-desc {
+    padding-left: 28px;
   }
 
   .guide {
@@ -465,9 +463,6 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     justify-content: space-between;
     gap: 12px;
   }
-  .fb-foot .muted {
-    font-size: 12px;
-  }
 
   .license {
     margin: 12px 0 0;
@@ -476,7 +471,7 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     border: 1px solid var(--stroke);
     border-radius: var(--r-card);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;

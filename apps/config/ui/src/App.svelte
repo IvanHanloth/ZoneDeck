@@ -343,6 +343,8 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
      都会让元素变成 position:fixed 后代的包含块，页内的下拉、录制弹窗、Issue 弹窗
      就会以这里为基准定位而错位（fill-mode 留下的 translate:0 同样算数）。
 
+     位移只有 18px：--dur-page 是 300ms，距离再长，同样时间里走得就快，看着发跳。
+
      page-appear 只用来在开场那段空档里藏住内容，step-start 让它在延迟结束的一瞬
      整块显形。这里换成任何有时长的 opacity 过渡都会变回渐显。
 
@@ -358,7 +360,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
   }
   @keyframes page-slide {
     from {
-      top: 36px;
+      top: 18px;
     }
   }
   @keyframes page-appear {

@@ -59,7 +59,7 @@
 </script>
 
 <ContentDialog bind:open title={t("manage.title")}>
-    <p class="hint">{t("manage.hint")}</p>
+    <p class="hint lead">{t("manage.hint")}</p>
 
     <ul class="list">
         {#each list as deck, i (deck.id)}
@@ -101,6 +101,7 @@
                         class="mini icon danger"
                         title={list.length < 2 ? t("home.deleteLast") : t("home.delete")}
                         aria-label={t("home.delete")}
+                        aria-describedby={list.length < 2 ? "deck-delete-hint" : null}
                         disabled={list.length < 2}
                         onclick={() => (pending = deck)}
                 >
@@ -109,6 +110,11 @@
             </li>
         {/each}
     </ul>
+
+    <!-- 禁用按钮收不到焦点、title 也常看不到，禁用原因得明写出来 -->
+    {#if list.length < 2}
+        <p id="deck-delete-hint" class="hint delete-hint">{t("home.deleteLast")}</p>
+    {/if}
 
     {#snippet footer()}
         <button bind:this={closeBtn} class="btn primary" onclick={() => (open = false)}>{t("common.close")}</button>
@@ -176,7 +182,7 @@
         gap: 4px;
         padding: 1px 8px;
         border-radius: 999px;
-        font-size: 11px;
+        font-size: 12px;
         line-height: 16px;
         white-space: nowrap;
     }
@@ -186,7 +192,11 @@
         color: var(--on-accent);
     }
 
-    .danger:not(:disabled) {
-        color: var(--danger);
+    .lead {
+        margin-bottom: 8px;
+    }
+
+    .delete-hint {
+        margin-top: 8px;
     }
 </style>

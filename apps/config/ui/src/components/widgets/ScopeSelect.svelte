@@ -13,21 +13,24 @@
   let open = $state(false);
   let trigger = $state(null);
 
+  // 四种组合各有一句完整的话，不再拼「含 + 片段」：拼出来的「含无标题」没头没尾。
+  // 文案键须为字面量，供 scripts/i18n-check.ps1 静态检查。
   const summary = $derived.by(() => {
-    const parts = [];
-    if (includeUntitled) parts.push(t("scope.untitled"));
-    if (includeBackground) parts.push(t("scope.background"));
-    return parts.length
-      ? t("scope.summaryWith", { parts: parts.join(" + ") })
-      : t("scope.visibleOnly");
+    if (includeUntitled && includeBackground) return t("scope.all");
+    if (includeUntitled) return t("scope.withUntitled");
+    if (includeBackground) return t("scope.withBackground");
+    return t("scope.visibleOnly");
   });
+  // 胶囊可能被行宽挤到省略，完整的当前值放进 title / aria-label
+  const label = $derived(t("scope.label", { summary }));
 </script>
 
 <button
   bind:this={trigger}
   class="trigger"
   class:on={includeUntitled || includeBackground}
-  title={t("scope.title")}
+  title={label}
+  aria-label={label}
   aria-haspopup="true"
   aria-expanded={open}
   onclick={(e) => {
@@ -52,8 +55,10 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    flex: none;
-    max-width: 150px;
+    /* 行里地方不够时它先让：收缩系数高于名称，完整内容在 title 里 */
+    flex: 0 4 auto;
+    min-width: 64px;
+    max-width: 200px;
     min-height: 26px;
     padding: 2px 8px;
     border-radius: var(--r-control);
@@ -61,7 +66,7 @@
     border-bottom-color: var(--stroke-strong);
     background: var(--control);
     color: var(--text-2);
-    font-size: 11.5px;
+    font-size: 12px;
     white-space: nowrap;
     transition: background var(--dur-fast) var(--ease-standard);
   }
@@ -72,7 +77,11 @@
   .trigger.on {
     color: var(--accent);
   }
+  .trigger :global(svg) {
+    flex: none;
+  }
   .txt {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }

@@ -223,19 +223,23 @@
     align-items: center;
     gap: 4px;
   }
-  /* 键帽：accent 实心块，一键一块，和 PowerToys 的快捷键展示一致 */
+  /* 键帽：中性的控件面 + 底边加深的描边，一键一块。
+     不用 accent 实心块：一页十几条热键会刷成一片绿，主色就不再代表「主要动作」。 */
   .key {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 10px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--stroke);
+    border-bottom-color: var(--stroke-strong);
     border-radius: var(--r-control);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--control);
+    color: var(--text);
     font-family: inherit;
-    font-size: 13px;
+    font-size: 12px;
+    line-height: 16px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -243,18 +247,28 @@
     min-width: 56px;
     height: 56px;
     padding: 0 18px;
-    font-size: 17px;
+    font-family: var(--font-display);
+    font-size: 20px;
+    line-height: 28px;
     border-radius: var(--r-card);
+    transition:
+      border-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard);
+  }
+  /* 手按着键时键帽跟着点亮，松开后回到中性 */
+  .stage.live .key.big {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .none {
     color: var(--text-2);
-    font-size: 13px;
   }
 
   .stage {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 10px;
     min-height: 96px;
     margin-top: 20px;
@@ -269,7 +283,7 @@
     border-color: var(--accent);
   }
   .waiting {
-    color: var(--text-3);
+    color: var(--text-2);
   }
   .note {
     margin-top: 10px;

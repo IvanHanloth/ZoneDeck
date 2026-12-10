@@ -82,7 +82,7 @@
 <!-- 一块砖：图标压在角上，数值撑场面，标签收底 -->
 {#snippet tile(Icon, value, unit, label, hint)}
   <span class="ico" aria-hidden="true"><Icon width="18" height="18" /></span>
-  <div class="num">{value}<span class="unit">{unit}</span></div>
+  <div class="num type-subtitle">{value}<span class="unit">{unit}</span></div>
   <div class="label">{label}</div>
   {#if hint}<div class="hint">{hint}</div>{/if}
 {/snippet}
@@ -93,7 +93,7 @@
       <div class="tile lead" class:blank title={t("power.statsCo2Desc")}>
         {#if blank}
           <span class="ico" aria-hidden="true"><IconSprout width="18" height="18" /></span>
-          <div class="empty">{t("power.statsEmpty")}</div>
+          <div class="empty type-subtitle">{t("power.statsEmpty")}</div>
           <div class="hint">{t("power.statsEmptyHint")}</div>
         {:else}
           {@render tile(
@@ -157,7 +157,7 @@
     <button class="btn" data-autofocus onclick={() => (confirmOpen = false)} disabled={resetting}>
       {t("common.cancel")}
     </button>
-    <button class="btn primary" onclick={reset} disabled={resetting}>
+    <button class="btn danger" onclick={reset} disabled={resetting}>
       {t("power.statsReset")}
     </button>
   {/snippet}
@@ -211,26 +211,24 @@
   }
 
   /* 等宽数字，轮询刷新时数值不会左右跳动 */
+  /* 字号走字阶：普通砖 20（.type-subtitle），主砖 28（同 .type-title） */
   .num {
-    font-family: var(--font-display);
-    font-size: 24px;
-    line-height: 30px;
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .lead .num {
-    font-size: 34px;
-    line-height: 42px;
+    font-size: 28px;
+    line-height: 36px;
   }
   .unit {
     margin-left: 4px;
-    font-size: 13px;
+    font-family: var(--font-ui);
+    font-size: 12px;
     font-weight: 400;
     color: var(--text-2);
   }
   .lead .unit {
-    font-size: 16px;
+    font-size: 14px;
   }
 
   .label {
@@ -238,11 +236,6 @@
     font-size: 12px;
     line-height: 16px;
     color: var(--text-2);
-  }
-  .empty {
-    font-size: 16px;
-    line-height: 22px;
-    font-weight: 600;
   }
   .hint {
     margin-top: 8px;
@@ -264,11 +257,10 @@
   .note {
     font-size: 12px;
     line-height: 16px;
-    color: var(--text-3);
+    color: var(--text-2);
   }
 
   .confirm {
-    font-size: 13px;
     line-height: 1.6;
   }
 

@@ -134,7 +134,8 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* 右栏的行里有下拉、范围和开关，比左栏的「标题 + PID」吃宽度，多分它一份 */
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 12px;
     align-items: stretch;
   }
@@ -154,10 +155,14 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
     min-width: 0;
   }
 
-  @container (max-width: 520px) {
+  /* 两栏各自放不下一整行时改为上下叠放。每个列表保一个最小高度，
+     放不下就由 .grid 自己滚动，免得几个列表平分一屏、每个只露出两行 */
+  @container (max-width: 720px) {
     .grid {
-      grid-template-columns: 1fr;
-      grid-template-rows: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr);
+      /* 右栏叠着两个列表，最小高度与份额都按两份算 */
+      grid-template-rows: minmax(220px, 1fr) minmax(452px, 2fr);
+      overflow-y: auto;
     }
   }
 </style>

@@ -102,7 +102,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
+    /* fixed + z-index 自成层叠上下文：框内展开的 Flyout 是它的后代，
+       只在这一层里比高低，所以 --z-flyout 小于 --z-dialog 也照样盖在对话框上 */
+    z-index: var(--z-dialog);
     padding: 24px;
     animation: fade var(--dur-normal) var(--ease-standard);
   }
@@ -151,22 +153,27 @@
     background: var(--subtle-pressed);
   }
 
+  /* 对话框正文统一走 body 档（14 / 20），各弹框不再各写一套字号行高 */
   .body {
     padding: 0 24px 24px;
     overflow-y: auto;
     min-height: 0;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   .foot {
     display: flex;
     justify-content: flex-end;
+    /* 放不下就折行，不让 overflow:hidden 把主按钮裁掉（英文文案更长） */
+    flex-wrap: wrap;
     gap: 8px;
     padding: 24px;
     border-top: 1px solid var(--divider);
     background: var(--card-2);
     flex: none;
   }
-  /* 只设最小宽度：恢复工具的五按钮底栏放不下等宽 */
+  /* 只设最小宽度：按钮文案长短不一，等宽在英文下放不下 */
   .foot :global(.btn) {
     min-width: 100px;
   }

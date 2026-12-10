@@ -17,7 +17,7 @@
       </h4>
       <p>{t("dataNotice.reason", { dir: loc.program_dir })}</p>
       <p>{t("dataNotice.stored", { dir: loc.dir })}</p>
-      <p class="hint">{t("dataNotice.fixTitle")}</p>
+      <p class="fix-title">{t("dataNotice.fixTitle")}</p>
       <ul>
         <li>{t("dataNotice.fixMove")}</li>
         <li>{t("dataNotice.fixPermission")}</li>
@@ -36,8 +36,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
-    line-height: 1.6;
   }
   h4 {
     display: flex;
@@ -46,7 +44,8 @@
     font-size: 14px;
     font-weight: 600;
   }
-  .hint {
+  /* 这是「解决办法」小标题而非说明文字，不用全局 .hint 的次要色小字 */
+  .fix-title {
     margin-top: 4px;
     font-weight: 600;
   }

@@ -75,14 +75,13 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
-    line-height: 1.6;
   }
   h4 {
     display: flex;
     align-items: center;
     gap: 7px;
     font-size: 14px;
+    line-height: 20px;
     font-weight: 600;
   }
   .label {

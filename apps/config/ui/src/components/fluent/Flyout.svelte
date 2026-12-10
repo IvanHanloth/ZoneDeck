@@ -126,7 +126,9 @@
 <style>
   .flyout {
     position: fixed;
-    z-index: 500;
+    /* 弹层就地渲染在触发器旁：页面里的低于对话框遮罩；对话框里的落在遮罩的
+       层叠上下文内，自然高于对话框内容。因此不需要、也不要挪到 body 下或抬高到 dialog 之上 */
+    z-index: var(--z-flyout);
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 4px;

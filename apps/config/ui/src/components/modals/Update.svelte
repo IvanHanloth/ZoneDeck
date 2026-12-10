@@ -87,6 +87,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     background: var(--accent);
     color: var(--on-accent);
     font-size: 12px;
+    line-height: 16px;
     font-weight: 600;
   }
   .tag.preview {
@@ -95,6 +96,7 @@ import {toast} from "../../lib/stores/toast.svelte.js";
   }
   .muted {
     font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
   }
   .notes {
@@ -102,7 +104,6 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     background: var(--card-2);
     border: 1px solid var(--stroke);
     border-radius: var(--r-card);
-    font-size: 12.5px;
     max-height: 240px;
     overflow-y: auto;
   }

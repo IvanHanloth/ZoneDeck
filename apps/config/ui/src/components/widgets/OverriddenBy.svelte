@@ -11,7 +11,8 @@
 
     const api = useOverrides();
     const list = $derived(api?.overriddenBy && fields.length > 0 ? api.overriddenBy(fields) : []);
-    // 标记要挤进控件列，显示用短写法，读屏名与弹层标题仍是完整那句。
+    // 标记要挤进控件列，显示用短写法（仍得说清「几个工作区」），放不下时截断；
+    // 读屏名、悬停提示与弹层标题是完整那句。
     const label = $derived(t("override.byDecks", {n: list.length}));
     const short = $derived(t("override.byDecksShort", {n: list.length}));
     const globalValue = $derived(api?.globalValue ? t("override.globalValue", {value: api.globalValue(fields)}) : null);
@@ -35,10 +36,11 @@
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-label={label}
+                title={label}
                 onclick={() => (open = !open)}
         >
-            {short}
-            <IconChevronDown height="10" width="10"/>
+            <span class="pill-text">{short}</span>
+            <IconChevronDown aria-hidden="true" height="10" width="10"/>
         </button>
         <Flyout bind:open anchor={trigger} minWidth={220} role="dialog" ariaLabel={label}>
             <ul class="list">
@@ -62,8 +64,11 @@
 {/if}
 
 <style>
+    /* 可收缩：控件列换行后仍排不下时，文字截断而不是把行撑出窗口 */
     .by {
-        flex: none;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
         display: inline-flex;
         font-weight: 400;
         pointer-events: auto;
@@ -73,6 +78,8 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        min-width: 0;
+        max-width: 100%;
         padding-inline-end: 6px;
         transition: background var(--dur-fast) var(--ease-standard);
     }
@@ -86,6 +93,16 @@
         background: var(--subtle-pressed);
     }
 
+    .pill-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .pill :global(svg) {
+        flex: none;
+    }
+
     /* 弹层里的「改回全局」一直显示 */
     .list {
         display: flex;
@@ -95,8 +112,8 @@
         padding: 0;
         list-style: none;
         color: var(--text);
-        font-size: 13px;
-        line-height: 18px;
+        font-size: 14px;
+        line-height: 20px;
         --override-reveal: 1;
     }
 

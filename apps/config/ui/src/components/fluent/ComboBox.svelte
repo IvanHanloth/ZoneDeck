@@ -119,7 +119,8 @@
     min-height: 26px;
     padding: 2px 8px;
     gap: 5px;
-    font-size: 11.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
   }
   .trigger.compact:hover:not(:disabled) {

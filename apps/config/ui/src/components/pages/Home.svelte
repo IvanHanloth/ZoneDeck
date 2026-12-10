@@ -1,5 +1,5 @@
 <script>
-  // 工作区首页：堆叠卡片轮播，每次聚焦一个工作区；底栏是它的状态与「启用 / 打开」。
+  // 工作区首页：堆叠卡片轮播，每次聚焦一个工作区；它的状态与「配置 / 启用」放在卡片页脚里。
   import { onMount, tick } from "svelte";
   import IconChevronLeft from "~icons/lucide/chevron-left";
   import IconChevronRight from "~icons/lucide/chevron-right";
@@ -53,16 +53,13 @@
   let menuBtn = $state(null);
   let menu = $state(null);
 
-  let openBtn = $state(null);
+  /** 卡片舞台；启用后靠它找回当前卡的「配置」按钮。 */
+  let viewport = $state(null);
 
   const list = $derived(decks());
   const count = $derived(list.length);
   const current = $derived(list[selected] ?? null);
-  const isActive = $derived(!!current && current.id === activeDeckId());
-  const rules = $derived(current ? deckRules(current) : { windows: [], processes: [] });
-  const overrideTotal = $derived(
-    current ? overriddenCount(effectiveScope(current), current.overrides, t) : 0,
-  );
+  const hideHotkey = $derived(app.config?.hotkey?.hide_hotkey ?? "");
 
   // 列表缩短（删除）后聚焦位置回夹到合法范围。
   $effect(() => {
@@ -91,12 +88,11 @@
     else if (e.key === "ArrowRight") next();
   }
 
-  /** 启用后「启用」按钮随即卸载，焦点移到「打开」上。 */
-  async function activate() {
-    if (!current) return;
-    switchDeck(current.id);
+  /** 启用后「启用」按钮随即卸载，焦点移到同一张卡的「配置」上。 */
+  async function activate(deck) {
+    switchDeck(deck.id);
     await tick();
-    openBtn?.focus();
+    viewport?.querySelector(".deck-card.front .configure")?.focus();
   }
 
   /** 打开这个工作区的配置页，不启用它。 */
@@ -221,10 +217,13 @@
       <IconChevronLeft width="20" height="20" />
     </button>
 
-    <div class="viewport">
+    <div bind:this={viewport} class="viewport">
       {#each list as deck, i (deck.id)}
         {@const k = i - selected}
         {@const ak = Math.abs(k)}
+        {@const active = deck.id === activeDeckId()}
+        {@const rules = deckRules(deck)}
+        {@const overrideTotal = overriddenCount(effectiveScope(deck), deck.overrides, t)}
         <article
           class="deck-card"
           class:front={k === 0}
@@ -241,6 +240,50 @@
           <div class="preview-slot">
             <DeckPreview {deck} onbind={k === 0 ? () => openDeck(deck, "binding") : null} />
           </div>
+
+          <!-- 状态与主操作跟着卡片走；非当前卡的页脚看不见，inert 让它也不进 Tab 序列 -->
+          <footer class="deck-foot" inert={k !== 0}>
+            <!-- 把「按哪个键 → 藏什么」说成一句话：隐藏热键只作用于当前这一组，
+                 其余工作区的窗口不受影响，所以只挂在当前卡上 -->
+            {#if active}
+              <p class="hide-hint">
+                {#if !hideHotkey}
+                  {t("home.hideHintUnset", { page: t("tab.globalHotkeys") })}
+                {:else if effectiveScope(deck).hide_current}
+                  {t("home.hideHintWithCurrent", { key: hideHotkey })}
+                {:else}
+                  {t("home.hideHint", { key: hideHotkey })}
+                {/if}
+              </p>
+            {/if}
+            <div class="badges">
+              {#if active}
+                <span class="chip on"><IconCheck width="12" height="12" />{t("home.active")}</span>
+              {/if}
+              <span class="chip" title={t("home.deckHotkey")}>
+                <IconKeyboard width="12" height="12" />
+                {deck.hotkey || t("home.hotkeyUnset")}
+              </span>
+              <span class="chip">
+                <IconAppWindow width="12" height="12" />
+                {t("deckHome.counts", { w: rules.windows.length, p: rules.processes.length })}
+              </span>
+              {#if overrideTotal > 0}
+                <span class="chip">
+                  <IconSlidersHorizontal width="12" height="12" />
+                  {t("home.overriddenCount", { n: overrideTotal })}
+                </span>
+              {/if}
+            </div>
+            <div class="actions">
+              <button class="btn configure" class:primary={active} onclick={() => openDeck(deck)}>
+                {t("home.configure")}
+              </button>
+              {#if !active}
+                <button class="btn primary" onclick={() => activate(deck)}>{t("deck.activate")}</button>
+              {/if}
+            </div>
+          </footer>
         </article>
       {/each}
     </div>
@@ -263,43 +306,12 @@
         class:sel={i === selected}
         role="tab"
         aria-selected={i === selected}
+        aria-label={deckName(deck)}
         title={deckName(deck)}
         onclick={() => (selected = i)}
       ></button>
     {/each}
   </div>
-
-  {#if current}
-    <footer class="bar">
-      <div class="badges">
-        {#if isActive}
-          <span class="chip on"><IconCheck width="12" height="12" />{t("home.active")}</span>
-        {/if}
-        <span class="chip" title={t("home.deckHotkey")}>
-          <IconKeyboard width="12" height="12" />
-          {current.hotkey || t("home.hotkeyUnset")}
-        </span>
-        <span class="chip">
-          <IconAppWindow width="12" height="12" />
-          {t("deckHome.counts", { w: rules.windows.length, p: rules.processes.length })}
-        </span>
-        {#if overrideTotal > 0}
-          <span class="chip">
-            <IconSlidersHorizontal width="12" height="12" />
-            {t("home.overriddenCount", { n: overrideTotal })}
-          </span>
-        {/if}
-      </div>
-      <div class="actions">
-        <button bind:this={openBtn} class="btn" class:primary={isActive} onclick={() => openDeck()}>
-          {t("common.open")}
-        </button>
-        {#if !isActive}
-          <button class="btn primary" onclick={activate}>{t("deck.activate")}</button>
-        {/if}
-      </div>
-    </footer>
-  {/if}
 </div>
 
 <DeckManagerDialog bind:open={manageOpen}/>
@@ -361,9 +373,9 @@
     color: var(--text-2);
   }
 
-  /* 上 5/6：卡片舞台。可压缩，把空间让给徽章换行后变高的底栏。 */
+  /* 卡片舞台吃掉工具条与指示点之外的全部高度 */
   .stage {
-    flex: 5 1 0;
+    flex: 1 1 0;
     min-height: 0;
     position: relative;
     display: flex;
@@ -382,13 +394,18 @@
   .deck-card {
     position: absolute;
     width: min(620px, 78%);
-    height: 86%;
+    height: 90%;
     display: flex;
     flex-direction: column;
-    background: var(--card);
+    /* 底色必须不透明：--card 是半透明的，叠在一起时后面卡片的投影会透过前面的卡面，
+       深色下糊成一团黑。用 --solid-bg 垫底，再罩一层 --card 保留卡片的色调。 */
+    background:
+      linear-gradient(var(--card), var(--card)),
+      var(--solid-bg);
     border: 1px solid var(--stroke);
     border-radius: var(--r-overlay);
-    box-shadow: var(--shadow-flyout);
+    /* 后排卡片只给贴身的浅投影，重的那一档留给当前卡 */
+    box-shadow: var(--shadow-card);
     transform: translateX(calc(var(--k) * 60px)) scale(calc(1 - var(--ak) * 0.07));
     transition:
       transform var(--dur-slow) var(--ease-standard),
@@ -398,15 +415,17 @@
   }
   .deck-card.front {
     cursor: default;
-    background: var(--solid-bg);
+    box-shadow: var(--shadow-flyout);
   }
   /* 只有当前卡露出内容，否则最外侧漏出的会是隔位卡片的标题 */
   .deck-card:not(.front) .deck-head,
-  .deck-card:not(.front) .preview-slot {
+  .deck-card:not(.front) .preview-slot,
+  .deck-card:not(.front) .deck-foot {
     opacity: 0;
   }
   .deck-head,
-  .preview-slot {
+  .preview-slot,
+  .deck-foot {
     transition: opacity var(--dur-slow) var(--ease-standard);
   }
 
@@ -415,7 +434,19 @@
     flex: 1;
     display: flex;
     min-height: 0;
-    margin: 0 18px 16px;
+    margin: 0 18px 12px;
+  }
+
+  /* 卡片页脚：状态徽章在左，「配置 / 启用」在右；窄了就各自换行，按钮始终靠右 */
+  .deck-foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+    padding: 10px 18px 12px;
+    border-top: 1px solid var(--divider);
   }
 
   .deck-head {
@@ -456,7 +487,7 @@
     border-radius: 50%;
     color: var(--text-2);
     transition: background var(--dur-fast) var(--ease-standard);
-    z-index: 30;
+    z-index: var(--z-raised);
   }
   .arrow:hover:not(:disabled) {
     background: var(--subtle-hover);
@@ -469,45 +500,49 @@
     opacity: 0.35;
   }
 
-  /* 指示点 */
+  /* 指示点：按钮本身是 24px 的点击区，看得见的 8px 圆点由 ::before 画 */
   .dots {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 8px 0;
+    padding: 4px 0 0;
   }
   .dot {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--text-3);
+  }
+  .dot::before {
+    content: "";
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--stroke);
+    background: currentColor;
     transition:
       background var(--dur-fast) var(--ease-standard),
       scale var(--dur-fast) var(--ease-standard);
   }
   .dot:hover {
-    background: var(--text-2);
+    color: var(--text-2);
   }
   .dot.sel {
-    background: var(--accent);
+    color: var(--accent);
+  }
+  .dot.sel::before {
     scale: 1.25;
   }
 
-  /* 下 1/6：状态与操作。与 .stage 同取 0 基准才是 5:1；换行变高时由 min-content 顶开。 */
-  .bar {
-    flex: 1 1 0;
-    min-height: min-content;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding: 8px 4px 4px;
+  .hide-hint {
+    flex: 1 0 100%;
+    color: var(--text-2);
   }
   .badges {
-    flex: 1 1 320px;
+    flex: 1 1 200px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

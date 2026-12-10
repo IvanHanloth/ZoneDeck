@@ -1,6 +1,7 @@
 <script>
     // 工作区层的页头：面包屑「工作区 › 名称 ▾ › 页名」，后接启用状态。
     import {tick} from "svelte";
+    import IconArrowLeft from "~icons/lucide/arrow-left";
     import IconCheck from "~icons/lucide/check";
     import IconChevronDown from "~icons/lucide/chevron-down";
     import IconChevronRight from "~icons/lucide/chevron-right";
@@ -48,6 +49,10 @@
 </script>
 
 <div class="bar">
+    <!-- 面包屑第一段也能返回，但导航折叠成窄条后不显眼，另给一个明确的返回键 -->
+    <button class="btn ghost icon back" title={t("deck.back")} aria-label={t("deck.back")} onclick={() => exitDeck()}>
+        <IconArrowLeft height="16" width="16"/>
+    </button>
     <h1 class="type-subtitle crumbs" tabindex="-1">
         <button class="crumb" onclick={() => exitDeck()}>{t("tab.home")}</button>
         <span class="sep" aria-hidden="true"><IconChevronRight height="14" width="14"/></span>
@@ -100,6 +105,11 @@
         flex-wrap: nowrap;
         align-items: center;
         column-gap: 10px;
+    }
+
+    .back {
+        flex: none;
+        margin-right: -4px;
     }
 
     .crumbs {

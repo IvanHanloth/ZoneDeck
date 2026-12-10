@@ -20,7 +20,7 @@
         <div class="empty">
             <p class="hint">{t("home.empty")}</p>
             {#if onbind}
-                <button class="btn primary" onclick={onbind}>{t("home.goBind")}</button>
+                <button class="btn" onclick={onbind}>{t("home.goBind")}</button>
             {/if}
         </div>
     {:else}
@@ -86,8 +86,8 @@
         flex-direction: column;
         background: var(--solid-bg);
         border: 1px solid var(--stroke);
-        border-radius: 6px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        border-radius: var(--r-control);
+        box-shadow: var(--shadow-card);
     }
 
     .mw-bar {
@@ -98,7 +98,7 @@
         padding: 4px 8px;
         border-bottom: 1px solid var(--divider);
         color: var(--text-2);
-        font-size: 11px;
+        font-size: 12px;
         line-height: 16px;
     }
 
@@ -163,7 +163,7 @@
         position: absolute;
         right: 10px;
         bottom: 10px;
-        z-index: 30;
+        z-index: var(--z-raised);
         display: inline-flex;
         align-items: center;
         padding: 3px 10px;

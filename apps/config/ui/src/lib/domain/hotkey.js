@@ -4,7 +4,8 @@ import IconRepeat from "~icons/lucide/repeat";
 import IconEyeOff from "~icons/lucide/eye-off";
 import IconEye from "~icons/lucide/eye";
 import IconAppWindow from "~icons/lucide/app-window";
-import IconLayers from "~icons/lucide/layers";
+import IconArrowLeftRight from "~icons/lucide/arrow-left-right";
+import IconLayersPlus from "~icons/lucide/layers-plus";
 import IconCrosshair from "~icons/lucide/crosshair";
 import IconPower from "~icons/lucide/power";
 import {deckName} from "./decks.js";
@@ -37,7 +38,7 @@ export const GLOBAL_HOTKEYS = [
     labelKey: "hotkeys.deckCycle",
     descKey: "hotkeys.deckCycleDesc",
     groupKey: "globalHotkeys.deckCard",
-    icon: IconLayers,
+    icon: IconArrowLeftRight,
   },
   {
     field: "capture_windows",
@@ -51,7 +52,7 @@ export const GLOBAL_HOTKEYS = [
     labelKey: "hotkeys.captureDeck",
     descKey: "hotkeys.captureDeckDesc",
     groupKey: "globalHotkeys.deckCard",
-    icon: IconLayers,
+    icon: IconLayersPlus,
   },
   { field: "close", labelKey: "hotkeys.closeApp", groupKey: "globalHotkeys.appCard", icon: IconPower },
 ];

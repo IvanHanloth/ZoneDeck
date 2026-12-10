@@ -100,6 +100,7 @@
     border-color: var(--accent);
     border-bottom-color: var(--accent);
     color: var(--accent);
+    /* 循环的「正在录制」呼吸提示，不是状态过渡：周期按呼吸节奏定，--dur-* 最长 333ms 会变成闪烁。 */
     animation: pulse 1.2s ease-in-out infinite;
   }
   @keyframes pulse {

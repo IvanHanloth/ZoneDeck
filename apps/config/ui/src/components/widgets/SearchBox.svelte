@@ -216,14 +216,18 @@
     border-radius: var(--r-control);
     background: var(--control);
     color: var(--text-3);
-    transition: background var(--dur-fast) var(--ease-standard);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-normal) var(--ease-standard);
   }
   .box:hover {
     background: var(--control-hover);
   }
+  /* 聚焦提示与 TextBox / 列表搜索栏同款：底色变实 + 2px accent 底边 */
   .box:focus-within {
     background: var(--control-focus);
     color: var(--text-2);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   /* 结果展开时压平下缘，和弹层连成一体 */
   .box.open {
@@ -235,15 +239,16 @@
     flex: 1;
     min-width: 0;
     font: inherit;
-    font-size: 13px;
     color: var(--text);
     background: none;
     border: none;
     user-select: text;
     cursor: text;
   }
+  /* 全局 :focus-visible 还带一圈 1px 内环阴影，一并去掉，焦点由外框的底边表达 */
   input:focus {
     outline: none;
+    box-shadow: none;
   }
   input::placeholder {
     color: var(--text-2);

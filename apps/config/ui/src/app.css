@@ -49,6 +49,9 @@
   --danger: #c42b1c;
   --ok: #0e7490;
   --warn: #9d5d00;
+  /* 中性提示（如状态栏的「管理员」盾牌）。取靛蓝而非天蓝：要和 accent 的翡翠、
+     ok 的青都拉开色相。白底 6.7 ✓ AA。 */
+  --info: #1d4ed8;
 
   /* 焦点环：外深内浅的双环，Win11 在任何底色上都能看清 */
   --focus-outer: rgba(0, 0, 0, 0.8956);
@@ -63,6 +66,8 @@
   --shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.14);
   --shadow-dialog:
     0 32px 64px rgba(0, 0, 0, 0.19), 0 2px 21px rgba(0, 0, 0, 0.15);
+  /* 贴着底面的小块（预览图里的迷你窗口）：比 flyout 浅一档 */
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.12);
 
   color-scheme: light;
 }
@@ -103,6 +108,7 @@
   --danger: #ff99a4;
   --ok: #22d3ee;
   --warn: #fce100;
+  --info: #7cacf8;
 
   --focus-outer: #ffffff;
   --focus-inner: rgba(0, 0, 0, 0.7);
@@ -114,6 +120,8 @@
   --shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.26);
   --shadow-dialog:
     0 32px 64px rgba(0, 0, 0, 0.37), 0 2px 21px rgba(0, 0, 0, 0.37);
+  /* 暗底本身就黑，亮主题的 0.12 在这里等于没有，得把不透明度提上去才读得出层次 */
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.45);
 
   color-scheme: dark;
 }
@@ -147,11 +155,21 @@
   --dur-fast: 83ms;
   --dur-normal: 167ms;
   --dur-slow: 333ms;
-  /* 换页进场：Win11 设置在旧页退场后留一小段空档，新页才慢慢滑上来。
+  /* 换页进场：Win11 设置在旧页退场后留一小段空档，新页才滑上来，
+     整段大约 250–300ms；再长就会觉得每次点导航都在等。
      位移距离没有做成令牌：关键帧里的 var() 是 pending-substitution 值，
      浏览器插值不了，会退化成中途硬跳一下，所以距离必须写死在 @keyframes 里。 */
-  --dur-page: 600ms;
-  --delay-page: 90ms;
+  --dur-page: 300ms;
+  --delay-page: 40ms;
+
+  /* 叠放次序，自下而上：页内浮起的小控件 → 下拉/弹出 → 对话框 → 窗口缩放热区 → Toast。
+     缩放热区要压过对话框的遮罩，否则弹窗开着时窗口边缘拖不动；
+     Toast 在最上，对话框里触发的操作结果才不会被遮罩盖住。 */
+  --z-raised: 30;
+  --z-flyout: 500;
+  --z-dialog: 1000;
+  --z-resize: 1050;
+  --z-toast: 1100;
 
   --font-ui:
     "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui,
@@ -191,6 +209,16 @@ html.backdrop-mica body {
 }
 html.backdrop-solid body {
   background: var(--solid-bg);
+}
+
+/* 暗色 + Mica：窗口是透明的，半透明像素不是叠在不透明页面上，而是直接和 DWM 的
+   背景材质混合。深色 Mica 带壁纸色且明暗不匀，半透明黑的投影在纯色底上几乎看不见，
+   到了这里却成了一圈清楚的暗晕（只在编译版出现，浏览器预览是纯色底看不到）。
+   所以这一组合下不画投影，弹层与卡片改靠描边和实色底区分层次。
+   排查时可设环境变量 ZONEDECK_BACKDROP=solid 启动，强制走下面的纯色底作对照。 */
+html.backdrop-mica[data-theme="dark"] {
+  --shadow-flyout: 0 0 0 1px var(--stroke-strong);
+  --shadow-card: none;
 }
 
 #app {
@@ -322,6 +350,56 @@ button {
   border-bottom-color: transparent;
 }
 
+/* ---- 文本输入 ----
+   直接挂在 <input> / <textarea> 上，外观与 fluent/TextBox 一致；需要单位后缀时仍用 TextBox。
+   TextBox 的聚焦下划线是 ::after 盖出来的，可替换元素没有伪元素，
+   这里改用「底边框换色 + 1px 内阴影」凑出同样的 2px accent 底边。 */
+.input {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--stroke);
+  border-bottom-color: var(--stroke-strong);
+  border-radius: var(--r-control);
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+  cursor: text;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-normal) var(--ease-standard),
+    box-shadow var(--dur-normal) var(--ease-standard);
+}
+.input::placeholder {
+  color: var(--text-3);
+}
+.input:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+/* 输入框聚焦一律算 :focus-visible，得把全局双环换成下划线；
+   写在 invalid 之后，聚焦时底边仍是 accent，与 TextBox 相同 */
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  background: var(--control-focus);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+.input:disabled {
+  background: var(--control-pressed);
+  border-bottom-color: var(--stroke);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+.input.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 /* 纯图标按钮：正方，无内边距撑宽 */
 .btn.icon {
   width: 32px;
@@ -358,7 +436,7 @@ button {
   border: 1px solid var(--accent);
   border-radius: 999px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 16px;
   white-space: nowrap;
@@ -528,19 +606,31 @@ button {
   width: 28px;
   padding: 3px;
 }
+/* 激活态（搜索已展开 / 菜单已打开 / 正在捕获）只是状态提示，用 accent 淡染；
+   实心 accent 留给主操作 .mini.primary */
 .mini.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
-/* 特异性要压过 .mini:hover:not(:disabled)，否则一悬停就把 accent 底盖成灰的，
+/* 特异性要压过 .mini:hover:not(:disabled)，否则一悬停就把淡染底盖成灰的，
    激活态和悬停反馈一起丢失。同 .mini.primary 的处理。 */
 .mini.active:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .mini.active:active:not(:disabled) {
-  background: var(--accent-pressed);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+/* 只给读屏器的文字 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 列表行：hover 浮出，选中态带 Win11 的 accent 竖条 */

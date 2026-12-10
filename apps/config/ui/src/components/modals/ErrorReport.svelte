@@ -91,20 +91,24 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     flex-direction: column;
     gap: 10px;
   }
+  .msg :global(svg) {
+    flex: none;
+  }
   .msg {
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 13.5px;
     color: var(--danger);
   }
   .detail {
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
     word-break: break-word;
   }
   summary {
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-2);
     cursor: pointer;
   }
@@ -115,16 +119,12 @@ import {toast} from "../../lib/stores/toast.svelte.js";
     border: 1px solid var(--stroke);
     border-radius: var(--r-card);
     font-family: var(--font-mono);
-    font-size: 11.5px;
-    line-height: 1.55;
+    font-size: 12px;
+    line-height: 16px;
     white-space: pre-wrap;
     word-break: break-word;
     max-height: 200px;
     overflow-y: auto;
     user-select: text;
-  }
-  .hint {
-    font-size: 12px;
-    color: var(--text-2);
   }
 </style>

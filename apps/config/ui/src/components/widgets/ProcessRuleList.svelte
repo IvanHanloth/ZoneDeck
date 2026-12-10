@@ -1,3 +1,8 @@
+<script module>
+  // 每个实例一个 id 前缀，供正则输入框的 aria-describedby 指向说明文字。
+  let seq = 0;
+</script>
+
 <script>
   // 「进程隐藏」规则：按可执行文件路径隐藏该程序的所有窗口。
   import IconPlus from "~icons/lucide/plus";
@@ -5,6 +10,7 @@
   import IconRegex from "~icons/lucide/regex";
   import IconCrosshair from "~icons/lucide/crosshair";
   import IconBox from "~icons/lucide/box";
+  import IconAlert from "~icons/lucide/triangle-alert";
   import ScopeSelect from "./ScopeSelect.svelte";
   import CheckBox from "../fluent/CheckBox.svelte";
   import ComboBox from "../fluent/ComboBox.svelte";
@@ -14,6 +20,7 @@
 
   let { rules = $bindable([]), onadd, onaddregex, onpick, picking = false } = $props();
   let selected = $state([]);
+  const uid = `pr-${++seq}`;
 
   // 行内的正则输入框、匹配方式与范围下拉自己处理点击，不参与选中
   const CONTROLS = "input, select, button, textarea, label, a, [role='group']";
@@ -52,7 +59,8 @@
     <span class="title-text"><IconBox width="15" height="15" /> {t("processRules.title")}</span>
     <span class="count">{rules.length}</span>
     <div class="tools">
-      <button class="mini primary" title={t("processRules.addTitle")} onclick={() => onadd?.()}>
+      <!-- 不用 primary：同一页的主操作只留给上方「窗口隐藏」的添加按钮 -->
+      <button class="mini" title={t("processRules.addTitle")} onclick={() => onadd?.()}>
         <IconPlus width="14" height="14" /> {t("processRules.add")}
       </button>
       {#if onpick}
@@ -101,14 +109,17 @@
             ariaLabel={t("windowRules.selectRule")}
           />
           {#if isRegexRule(rule)}
-            <span class="regex-tag">
+            {@const broad = app.broadPatterns.has(rule.regex)}
+            {@const tag = t(rule.by_name ? "processRules.nameRegexTag" : "processRules.pathRegexTag")}
+            <span class="regex-tag" title={tag}>
               <IconRegex width="12" height="12" />
-              {t(rule.by_name ? "processRules.nameRegexTag" : "processRules.pathRegexTag")}
+              <span class="tag-text">{tag}</span>
             </span>
             <input
-              class="regex-input"
-              class:broad={app.broadPatterns.has(rule.regex)}
-              title={app.broadPatterns.has(rule.regex) ? t("broadRegex.inputTitle") : ""}
+              class="input mono regex-input"
+              aria-label={tag}
+              aria-invalid={broad ? "true" : undefined}
+              aria-describedby={broad ? `${uid}-broad-${i}` : undefined}
               placeholder={t(
                 rule.by_name
                   ? "processRules.nameRegexPlaceholder"
@@ -117,24 +128,33 @@
               bind:value={rule.regex}
               spellcheck="false"
             />
+            {#if broad}
+              <span class="broad-mark" title={t("broadRegex.inputTitle")}>
+                <IconAlert width="14" height="14" aria-hidden="true" />
+                <span class="sr-only" id="{uid}-broad-{i}">{t("broadRegex.inputTitle")}</span>
+              </span>
+            {/if}
           {:else}
             {#if app.icons[rule.path]}
               <img class="ic" src={app.icons[rule.path]} alt="" />
             {:else}
               <span class="ic fallback"><IconBox width="14" height="14" /></span>
             {/if}
-            <span class="rproc">{rule.process || t("common.unknownProcess")}</span>
             {@const rpath = rule.by_name ? t("processRules.anyDirectory") : rule.path}
+            <!-- 窄到路径被收掉时，完整路径仍能从名称的 title 里看到 -->
+            <span class="rproc" title={rpath}>{rule.process || t("common.unknownProcess")}</span>
             <span class="rpath" class:ltr={rule.by_name} title={rpath}>{rpath}</span>
           {/if}
 
-          <ComboBox
-            compact
-            bind:value={rule.by_name}
-            options={byOptions}
-            title={t("processRules.byTitle")}
-            ariaLabel={t("processRules.byAria")}
-          />
+          <span class="by">
+            <ComboBox
+              compact
+              bind:value={rule.by_name}
+              options={byOptions}
+              title={t("processRules.byTitle")}
+              ariaLabel={t("processRules.byAria")}
+            />
+          </span>
           <ScopeSelect
             bind:includeUntitled={rule.include_untitled}
             bind:includeBackground={rule.include_background}
@@ -146,6 +166,17 @@
 </div>
 
 <style>
+  /* 按列表自身宽度收放行内元素：双栏时它只有内容区的一部分，按整窗算会切错 */
+  .list-box {
+    container-type: inline-size;
+  }
+  .tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .lv-body {
+    overflow-x: hidden;
+  }
   .rule-row {
     cursor: default;
   }
@@ -164,13 +195,28 @@
     justify-content: center;
     opacity: 0.55;
   }
+  /* 名称优先：它只在路径已经让完之后才开始省略 */
   .rproc {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* 匹配方式下拉定宽，不随「文件名 / 路径」变宽，也不会被挤成一个字 */
+  .by {
+    display: inline-flex;
+    flex: none;
+    width: 88px;
+  }
+  .by :global(.trigger) {
+    width: 100%;
   }
   /* 路径从右往左省略：末段的文件名比盘符更值钱 */
   .rpath {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     color: var(--text-2);
     font-size: 12px;
     overflow: hidden;
@@ -188,31 +234,39 @@
     align-items: center;
     gap: 4px;
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--accent);
   }
+  /* 外观走全局 .input；这里只把高度压进 34px 的列表行 */
+  /* 基准和下限都比范围胶囊（ScopeSelect，收缩系数 4）硬：挤的时候先让胶囊省略，正则得看得见 */
   .regex-input {
-    flex: 1;
-    min-width: 0;
-    border: 1px solid var(--stroke);
-    border-bottom-color: var(--stroke-strong);
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--text);
-    padding: 4px 8px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    user-select: text;
-    cursor: text;
-  }
-  .regex-input:focus {
-    outline: none;
-    background: var(--control-focus);
-    border-bottom-color: var(--accent);
+    flex: 1 1 120px;
+    min-width: 96px;
+    min-height: 26px;
+    padding: 2px 8px;
   }
   /* 保存时判定为「可能过宽」，见 BroadRegexModal */
-  .regex-input.broad {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 8%, var(--control));
+  .broad-mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--danger);
+  }
+
+  /* 正则行先一步把标签收成图标，宽度留给输入框（title 与输入框的 aria-label 仍是全文） */
+  @container (max-width: 520px) {
+    .tag-text {
+      display: none;
+    }
+  }
+
+  /* 窄列表：路径与标签文字让位给名称和行尾控件 */
+  @container (max-width: 440px) {
+    .rpath,
+    .tag-text {
+      display: none;
+    }
+    .rproc {
+      flex: 1 1 0;
+    }
   }
 </style>

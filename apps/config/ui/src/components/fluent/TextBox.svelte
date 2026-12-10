@@ -107,8 +107,11 @@
     user-select: text;
     cursor: text;
   }
+  /* 焦点由外框的 accent 下划线表达；全局 :focus-visible 的内圈 box-shadow 也要一并去掉，
+     否则深色下框里会多出一圈暗线 */
   input:focus {
     outline: none;
+    box-shadow: none;
   }
   input::placeholder {
     color: var(--text-3);
