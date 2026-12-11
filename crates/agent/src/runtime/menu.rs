@@ -14,7 +14,7 @@ use zonedeck_platform::wide::{append_menu_item, append_menu_text};
 use super::commands::autostart_method_name;
 use super::{
     AgentState, MENU_ABOUT, MENU_AUTO_HIDE, MENU_AUTOSTART, MENU_DECK_BASE, MENU_QUIT,
-    MENU_RESTORE, MENU_SETTINGS, MENU_TOGGLE,
+    MENU_RESTORE, MENU_SET_BASE, MENU_SETTINGS, MENU_TOGGLE,
 };
 
 /// 托盘菜单切换自动隐藏：只改启用工作区的这一项，落盘后生效。
@@ -98,6 +98,12 @@ pub(super) struct DeckEntry {
     pub active: bool,
 }
 
+/// 托盘菜单里的一条程序集：「显示「名字」」，显示着就打勾。
+pub(super) struct SetEntry {
+    pub label: String,
+    pub visible: bool,
+}
+
 /// 托盘菜单「自动隐藏」一项的文字，带上启用工作区的名字。
 fn auto_hide_label(decks: &[DeckEntry], lang: Lang) -> String {
     let active = decks.iter().find(|d| d.active).map_or("", |d| &d.name);
@@ -109,6 +115,7 @@ pub(super) fn show_tray_menu(
     hidden: bool,
     auto_hide_on: bool,
     decks: &[DeckEntry],
+    sets: &[SetEntry],
 ) -> bool {
     let autostart_on = zonedeck_platform::autostart::Autostart::standard()
         .map(|a| a.status().is_some())
@@ -143,6 +150,13 @@ pub(super) fn show_tray_menu(
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             for (i, deck) in decks.iter().enumerate() {
                 append_menu_text(menu, checked(deck.active), MENU_DECK_BASE + i, &deck.name);
+            }
+        }
+        // 程序集各自独立，勾选项表示「显示着」，点一下切换。
+        if !sets.is_empty() {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            for (i, set) in sets.iter().enumerate() {
+                append_menu_text(menu, checked(set.visible), MENU_SET_BASE + i, &set.label);
             }
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());

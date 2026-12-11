@@ -6,7 +6,6 @@
 <script>
   // 「白名单」：按进程声明在哪些模式下跳过；行尾是隐藏 / 冻结 / 静音三个开关。
   import IconPlus from "~icons/lucide/plus";
-  import IconTrash from "~icons/lucide/trash-2";
   import IconRegex from "~icons/lucide/regex";
   import IconShieldCheck from "~icons/lucide/shield-check";
   import IconBox from "~icons/lucide/box";
@@ -16,6 +15,7 @@
   import IconVolumeOff from "~icons/lucide/volume-off";
   import IconAlert from "~icons/lucide/triangle-alert";
   import CheckBox from "../fluent/CheckBox.svelte";
+  import SelectionTools from "./SelectionTools.svelte";
   import ComboBox from "../fluent/ComboBox.svelte";
   import { isRegexRule } from "../../lib/domain/grouping.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
@@ -73,17 +73,18 @@
   <div class="list-title">
     <span class="title-text"><IconShieldCheck width="15" height="15" /> {t("whitelist.title")}</span>
     <span class="count">{rules.length + app.whitelistBuiltins.length}</span>
-    <div class="tools">
-      <button class="mini primary" title={t("whitelist.addTitle")} onclick={() => onadd?.()}>
-        <IconPlus width="14" height="14" /> {t("whitelist.add")}
-      </button>
-      <button class="mini" title={t("whitelist.addRegexTitle")} onclick={() => onaddregex?.()}>
-        <IconRegex width="14" height="14" /> {t("windowRules.regex")}
-      </button>
-      <button class="mini" title={t("windowRules.removeTitle")} onclick={remove} disabled={!selected.length}>
-        <IconTrash width="14" height="14" /> {t("windowRules.remove")}
-      </button>
-    </div>
+    {#if selected.length}
+      <SelectionTools count={selected.length} onremove={remove} onclear={() => (selected = [])} />
+    {:else}
+      <div class="tools">
+        <button class="mini primary" title={t("whitelist.addTitle")} onclick={() => onadd?.()}>
+          <IconPlus width="14" height="14" /> {t("whitelist.add")}
+        </button>
+        <button class="mini" title={t("whitelist.addRegexTitle")} onclick={() => onaddregex?.()}>
+          <IconRegex width="14" height="14" /> {t("windowRules.regex")}
+        </button>
+      </div>
+    {/if}
   </div>
 
   <!-- 列头只给看的人用：每个开关自带完整的 aria-label，读屏不需要再念一遍。 -->

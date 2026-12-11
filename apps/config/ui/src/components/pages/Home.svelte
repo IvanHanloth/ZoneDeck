@@ -10,7 +10,11 @@
   import IconCheck from "~icons/lucide/check";
   import IconSettings2 from "~icons/lucide/settings-2";
   import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
+  import IconEyeOff from "~icons/lucide/eye-off";
+  import IconHourglass from "~icons/lucide/hourglass";
+  import IconPin from "~icons/lucide/pin";
   import DeckManagerDialog from "../modals/DeckManager.svelte";
+  import PinnedWindowsDialog from "../modals/PinnedWindows.svelte";
   import DeckPreview from "../widgets/DeckPreview.svelte";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import Flyout from "../fluent/Flyout.svelte";
@@ -29,10 +33,12 @@
     decks,
     effectiveScope,
     ensureDecks,
+    rulesCoveredByHiddenSets,
     switchDeck,
   } from "../../lib/stores/decks.svelte.js";
   import {setEditingDeck} from "../../lib/stores/editing.svelte.js";
   import {refreshWindows} from "../../lib/stores/windows.svelte.js";
+  import {pinnedWindows, refreshTemporary, temporaryOf} from "../../lib/stores/temporary.svelte.js";
   import {capturable, nextDeckName} from "../../lib/domain/decks.js";
   import {overriddenCount} from "../../lib/domain/scopeView.js";
   import {moveActive} from "../../lib/ui/listbox.js";
@@ -47,6 +53,9 @@
   let newHotkey = $state("");
   /** 工作区管理弹窗：排序与删除都在里面。 */
   let manageOpen = $state(false);
+  /** 常驻窗口弹窗。 */
+  let pinnedOpen = $state(false);
+  const pinnedCount = $derived(pinnedWindows().length);
 
   /** 「新建工作区 ▾」菜单。 */
   let menuOpen = $state(false);
@@ -71,6 +80,7 @@
     ensureDecks();
     const i = list.findIndex((d) => d.id === activeDeckId());
     if (i >= 0) selected = i;
+    refreshTemporary();
   });
 
   function prev() {
@@ -82,7 +92,7 @@
 
   /** 方向键切换；输入框内或弹窗、菜单打开时不抢键。 */
   function onKey(e) {
-    if (app.tab !== "home" || createOpen || manageOpen || menuOpen) return;
+    if (app.tab !== "home" || createOpen || manageOpen || pinnedOpen || menuOpen) return;
     if (e.target.closest?.("input, textarea, [contenteditable]")) return;
     if (e.key === "ArrowLeft") prev();
     else if (e.key === "ArrowRight") next();
@@ -200,6 +210,11 @@
         </div>
       </Flyout>
     </span>
+    <button class="mini" aria-haspopup="dialog" onclick={() => (pinnedOpen = true)}>
+      <IconPin width="14" height="14" />
+      {t("pinned.title")}
+      {#if pinnedCount > 0}<span class="mini-count">{pinnedCount}</span>{/if}
+    </button>
     <button class="mini" onclick={() => (manageOpen = true)}>
       <IconSettings2 width="14" height="14" />
       {t("home.manage")}
@@ -224,6 +239,8 @@
         {@const active = deck.id === activeDeckId()}
         {@const rules = deckRules(deck)}
         {@const overrideTotal = overriddenCount(effectiveScope(deck), deck.overrides, t)}
+        {@const covered = rulesCoveredByHiddenSets(deck)}
+        {@const temps = temporaryOf(deck.id).length}
         <article
           class="deck-card"
           class:front={k === 0}
@@ -268,6 +285,20 @@
                 <IconAppWindow width="12" height="12" />
                 {t("deckHome.counts", { w: rules.windows.length, p: rules.processes.length })}
               </span>
+              {#if covered > 0}
+                <!-- 这些窗口属于这个工作区，但所在的程序集隐藏着，切过来也不会出现 -->
+                <button class="chip link" onclick={() => (app.tab = "sets")} title={t("home.coveredBySetsTitle")}>
+                  <IconEyeOff width="12" height="12" />
+                  {t("home.coveredBySets", { n: covered })}
+                </button>
+              {/if}
+              {#if temps > 0}
+                <!-- 启用期间新开、还没绑定的窗口；在概览里逐个决定去留 -->
+                <button class="chip link" onclick={() => openDeck(deck)}>
+                  <IconHourglass width="12" height="12" />
+                  {t("home.temporaryCount", { n: temps })}
+                </button>
+              {/if}
               {#if overrideTotal > 0}
                 <span class="chip">
                   <IconSlidersHorizontal width="12" height="12" />
@@ -315,6 +346,7 @@
 </div>
 
 <DeckManagerDialog bind:open={manageOpen}/>
+<PinnedWindowsDialog bind:open={pinnedOpen}/>
 
 <ContentDialog bind:open={createOpen} title={t("home.createTitle")}>
   <div class="create">
@@ -561,6 +593,23 @@
     font-size: 12px;
     line-height: 18px;
     white-space: nowrap;
+  }
+  .chip.link {
+    border-style: dashed;
+    border-color: var(--stroke-control-strong);
+    cursor: pointer;
+  }
+  .chip.link:hover {
+    background: var(--subtle-hover);
+    color: var(--text);
+  }
+  .mini-count {
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--control-alt);
+    color: var(--text-2);
+    font-size: 11px;
+    line-height: 16px;
   }
   .chip.on {
     border-color: transparent;

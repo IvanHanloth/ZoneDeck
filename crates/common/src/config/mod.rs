@@ -6,6 +6,7 @@
 
 pub mod deck;
 pub mod hotkey;
+pub mod onboarding;
 pub mod setting;
 pub mod store;
 pub mod tray;
@@ -15,6 +16,7 @@ pub use hotkey::{
     DEFAULT_CLOSE_HOTKEY, DEFAULT_HIDE_HOTKEY, DEFAULT_MULTI_CLICK_MS, Hotkey, MAX_CLICKS,
     MAX_MULTI_CLICK_MS, MIN_MULTI_CLICK_MS, MouseButton, MouseSetting,
 };
+pub use onboarding::{ONBOARDING_FRESH, ONBOARDING_UPGRADE, ONBOARDING_VERSION, Onboarding};
 pub use setting::{
     DEFAULT_AUTO_HIDE_TIME, DEFAULT_DECK_ID, DEFAULT_LOG_LEVEL, DEFAULT_LOG_RETENTION_DAYS,
     LOG_LEVEL_DEBUG, LOG_LEVEL_ERROR, LOG_LEVEL_INFO, LOG_LEVEL_WARN, LOG_LEVELS,
@@ -22,6 +24,9 @@ pub use setting::{
     POWER_SCOPE_TREE, POWER_SCOPES, Setting, Verhub, normalize_log_level, normalize_power_scope,
 };
 pub use store::{ConfigError, LoadNote, ScopeMigration};
+
+/// 从 v3.2.0 迁移来的程序集的 id。
+pub const LEGACY_SET_ID: &str = "set-legacy";
 pub use tray::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE, TRAY_ACTIONS,
     TRAY_STATUS_AUTO_HIDE, TRAY_STATUS_ELEVATED, TRAY_STATUS_FREEZE, TRAY_STATUS_HIDDEN,
@@ -80,6 +85,15 @@ pub struct Config {
     /// 工作区列表；[`Config::normalize`] 保证至少含一个（默认工作区）。
     #[serde(default)]
     pub decks: Vec<Deck>,
+    /// 程序集列表：各自独立地显示或隐藏一组窗口，不参与工作区切换，也没有「当前」之分。
+    /// 结构与工作区相同（规则、热键、覆盖项、次序），热键的含义是「显示 / 隐藏这一组」。
+    /// id 与 `decks` 共用一个命名空间，[`Config::normalize`] 保证两边不撞。
+    #[serde(default)]
+    pub sets: Vec<Deck>,
+    /// 常驻窗口：在所有工作区都显示，切换工作区不藏它们，也不会临时归入哪个工作区。
+    /// 只管切换；隐藏热键与程序集照常作用于它们。
+    #[serde(default)]
+    pub pinned_windows: Vec<WindowRule>,
     /// 当前启用的工作区 id；[`Config::normalize`] 保证指向 `decks` 中的有效条目。
     #[serde(default)]
     pub active_deck: String,
@@ -94,6 +108,9 @@ pub struct Config {
     /// 仅用于反序列化迁移，迁移后清空、不再序列化。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide_binding: Vec<WindowInfo>,
+    /// 新手引导待办，见 [`Onboarding`]。文件里没有这个键视为已走完。
+    #[serde(default = "Onboarding::done")]
+    pub onboarding: Onboarding,
 }
 
 impl Default for Config {
@@ -113,10 +130,13 @@ impl Default for Config {
                 id: DEFAULT_DECK_ID.to_string(),
                 ..Deck::default()
             }],
+            sets: Vec::new(),
+            pinned_windows: Vec::new(),
             active_deck: DEFAULT_DECK_ID.to_string(),
             global_scope: DeckScope::default(),
             whitelist: Some(default_whitelist()),
             hide_binding: Vec::new(),
+            onboarding: Onboarding::default(),
         }
     }
 }
@@ -217,43 +237,59 @@ impl Config {
         self.hotkey.normalize();
         self.setting.normalize();
         self.notifications.normalize();
+        self.onboarding.normalize();
         self.normalize_decks();
     }
 
     /// 工作区归一：旧配置迁移出默认工作区，保证 id 非空唯一、`active_deck` 有效，
     /// 并以工作区的规则为准回写顶层。幂等。
     fn normalize_decks(&mut self) {
-        // 旧配置迁移：顶层设置作为全局配置，规则收进不带覆盖项的默认工作区。
+        // v3.2.0 迁移：顶层设置作为全局配置。旧版那一组绑定的用法是「按一下藏、再按一下出来」，
+        // 正是程序集，所以规则收进一个跟随主隐藏的程序集，隐藏热键、鼠标、角落、空闲照旧藏它。
+        // 默认工作区留空，也不收新窗口，免得升级后一切换就有窗口跟着消失。
         if self.decks.is_empty() {
             self.global_scope = DeckScope::capture(&self.setting);
             self.decks.push(Deck {
                 id: DEFAULT_DECK_ID.to_string(),
-                window_rules: self.window_rules.clone(),
-                process_rules: self.process_rules.clone(),
+                adopt_new_windows: false,
                 ..Deck::default()
             });
             self.active_deck = DEFAULT_DECK_ID.to_string();
+            if !self.window_rules.is_empty() || !self.process_rules.is_empty() {
+                self.sets.push(Deck {
+                    id: LEGACY_SET_ID.to_string(),
+                    window_rules: std::mem::take(&mut self.window_rules),
+                    process_rules: std::mem::take(&mut self.process_rules),
+                    follow_main_hide: true,
+                    ..Deck::default()
+                });
+            }
+            // 没有工作区的文件要么是全新的，要么来自 v3.2.0：有旧绑定的走升级引导。
+            self.onboarding.pending = if self.sets.iter().any(|s| s.id == LEGACY_SET_ID) {
+                ONBOARDING_UPGRADE
+            } else {
+                ONBOARDING_FRESH
+            }
+            .to_string();
         }
         // id 缺失或重复时补发；顺序稳定，不受既有 id 影响。
+        // 工作区与程序集共用一个命名空间：界面按 id 找要编辑的那一组，不能撞。
         let mut seen = std::collections::HashSet::new();
-        for (i, deck) in self.decks.iter_mut().enumerate() {
-            if deck.id.is_empty() || !seen.insert(deck.id.clone()) {
-                let mut n = i;
-                deck.id = loop {
-                    let candidate = format!("deck-{n}");
-                    if seen.insert(candidate.clone()) {
-                        break candidate;
-                    }
-                    n += 1;
-                };
-            }
-        }
+        repair_ids(&mut self.decks, "deck", &mut seen);
+        repair_ids(&mut self.sets, "set", &mut seen);
 
         // 按 order 排好并重排成 0,1,2…；文件里的空隙与重复到此为止。
-        // 排序稳定，order 相同的保持原有先后。
-        self.decks.sort_by_key(|d| d.order);
-        for (i, deck) in self.decks.iter_mut().enumerate() {
-            deck.order = i as i32;
+        // 排序稳定，order 相同的保持原有先后。两种组各排各的。
+        renumber(&mut self.decks);
+        renumber(&mut self.sets);
+        // 程序集只管自己绑定的窗口，不捎带前台窗口，这一项对它没有意义；
+        // 也没有「启用期间」，收不了新窗口。跟随主隐藏反过来只对程序集有意义。
+        for set in &mut self.sets {
+            set.overrides.hide_current = None;
+            set.adopt_new_windows = false;
+        }
+        for deck in &mut self.decks {
+            deck.follow_main_hide = false;
         }
 
         // 排序之后再回落，指不到时取 order 最小的那个。
@@ -289,10 +325,11 @@ impl Config {
         }
     }
 
-    /// 某个工作区实际生效的那一套配置：全局叠上它自己的覆盖项。
+    /// 某个工作区或程序集实际生效的那一套配置：全局叠上它自己的覆盖项。
     pub fn effective_scope(&self, deck_id: &str) -> DeckScope {
         self.decks
             .iter()
+            .chain(&self.sets)
             .find(|d| d.id == deck_id)
             .map(|d| d.overrides.resolve(&self.global_scope))
             .unwrap_or_else(|| self.global_scope.clone())
@@ -324,5 +361,29 @@ impl Config {
             let _ = std::fs::remove_file(&tmp);
             ConfigError::io(path, e)
         })
+    }
+}
+
+/// 补发缺失或重复的 id，形如 `{prefix}-{n}`；`seen` 跨两种组共用。
+fn repair_ids(groups: &mut [Deck], prefix: &str, seen: &mut std::collections::HashSet<String>) {
+    for (i, group) in groups.iter_mut().enumerate() {
+        if group.id.is_empty() || !seen.insert(group.id.clone()) {
+            let mut n = i;
+            group.id = loop {
+                let candidate = format!("{prefix}-{n}");
+                if seen.insert(candidate.clone()) {
+                    break candidate;
+                }
+                n += 1;
+            };
+        }
+    }
+}
+
+/// 按 order 稳定排序，再重排成 0,1,2…。
+fn renumber(groups: &mut [Deck]) {
+    groups.sort_by_key(|d| d.order);
+    for (i, group) in groups.iter_mut().enumerate() {
+        group.order = i as i32;
     }
 }

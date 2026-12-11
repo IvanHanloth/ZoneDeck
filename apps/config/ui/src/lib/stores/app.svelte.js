@@ -25,6 +25,8 @@ export const app = $state({
     monitoring: true,
     auto_hide_enabled: false,
     active_deck: "",
+    /** 此刻处于隐藏状态的程序集 id。 */
+    hidden_sets: [],
   },
   autostart: false,
   /** 当前自启注册方式："task"｜"registry"｜null。 */
@@ -81,7 +83,7 @@ export function enterDeck(tab = DECK_HOME) {
     app.tab = tab;
 }
 
-/** 返回根层。`tab` 省略时回到工作区管理。 */
+/** 返回根层。`tab` 省略时回到工作区列表；程序集的二级页返回程序集列表。 */
 export function exitDeck(tab = ROOT_HOME) {
     app.navDir = "out";
     app.level = "root";

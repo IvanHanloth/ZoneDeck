@@ -103,10 +103,7 @@
 </script>
 
 <ContentDialog title={t("restore.title")} bind:open>
-  <p class="hint">
-    {t("restore.hintLine1")}<br />
-    {t("restore.hintLine2")}
-  </p>
+  <p class="hint">{t("restore.hint")}</p>
   <div class="list-wrap">
     <WindowList
       title={t("restore.allWindows")}

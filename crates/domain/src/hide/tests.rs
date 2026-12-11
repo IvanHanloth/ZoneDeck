@@ -821,6 +821,7 @@ fn hide_current_appends_foreground_and_dedups() {
 fn the_config_window_joins_the_hide_only_while_it_is_on_screen() {
     let mut config = Config::default();
     config.setting.hide_current = false;
+    config.setting.hide_config_after_hide = true;
     config.window_rules = vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")];
 
     let open = vec![
@@ -3284,4 +3285,79 @@ fn hide_whitelist_can_skip_a_process_known_only_by_name() {
         Restore::Skip,
         "查不到路径时白名单仍应按映像名放过它"
     );
+}
+
+/// 程序集：恢复某一组前，把也属于另一个隐藏着的程序集的窗口摘出来交给它。
+#[test]
+fn split_off_moves_only_the_named_windows_and_their_lone_processes() {
+    let mut config = Config {
+        window_rules: vec![
+            wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe"),
+            wrule("文件传输助手", 11, "WeChat.exe", "C:\\WeChat.exe"),
+            wrule("音乐", 20, "music.exe", "C:\\music.exe"),
+        ],
+        ..Default::default()
+    };
+    config.setting.mute_after_hide = true;
+    let wm = MockWm::new(
+        vec![
+            win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe"),
+            win_pid("文件传输助手", 11, "WeChat.exe", 500, "C:\\WeChat.exe"),
+            win_pid("音乐", 20, "music.exe", 600, "C:\\music.exe"),
+        ],
+        0,
+    );
+    let mut controller = HideController::new(wm, MockEffects::default());
+    do_hide(&mut controller, &mut config);
+    let mut state = controller.detach();
+
+    let mut moved = state.split_off(&[10, 20]);
+
+    assert_eq!(moved.hidden_hwnds(), [10, 20]);
+    assert_eq!(state.hidden_hwnds(), [11]);
+    assert!(
+        moved.snapshot().muted.iter().all(|r| r.pid == 600),
+        "微信还有窗口留在原记录里，它的静音跟着原记录走"
+    );
+    assert!(state.snapshot().muted.iter().any(|r| r.pid == 500));
+
+    // 并回去后一次恢复全部。
+    state.absorb(std::mem::take(&mut moved));
+    let outcome = controller.attach(state);
+    assert_eq!(outcome.shown, 3);
+    assert!(
+        controller.wm.is_visible(10)
+            && controller.wm.is_visible(11)
+            && controller.wm.is_visible(20)
+    );
+}
+
+/// 只剩 Skip 记录的寄存记录不算藏着东西，口径与控制器的 `is_hidden` 一致。
+#[test]
+fn a_stash_of_skip_records_only_is_not_hiding_anything() {
+    let mut config = Config {
+        window_rules: vec![
+            wrule("资源管理器", 10, "explorer.exe", "C:\\explorer.exe"),
+            wrule("微信", 20, "WeChat.exe", "C:\\WeChat.exe"),
+        ],
+        whitelist: Some(vec![allow("explorer.exe", IgnoreMode::Hide)]),
+        ..Default::default()
+    };
+    let wm = MockWm::new(
+        vec![
+            win_pid("资源管理器", 10, "explorer.exe", 400, "C:\\explorer.exe"),
+            win_pid("微信", 20, "WeChat.exe", 500, "C:\\WeChat.exe"),
+        ],
+        0,
+    );
+    let mut controller = HideController::new(wm, MockEffects::default());
+    do_hide(&mut controller, &mut config);
+    let mut state = controller.detach();
+    assert!(state.is_hiding());
+
+    let skipped = state.split_off(&[10]);
+    assert!(!skipped.is_empty(), "Skip 记录还在，记录本身不空");
+    assert!(!skipped.is_hiding(), "但它什么都没藏");
+    assert!(state.is_hiding());
+    assert!(!DormantState::default().is_hiding());
 }

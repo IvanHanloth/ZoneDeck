@@ -9,6 +9,11 @@
     title = "",
     disabled = false,
     onchange = undefined,
+    /** 状态字换成自己的说法，如「显示着 / 已隐藏」；不传用「开 / 关」。 */
+    onLabel = "",
+    offLabel = "",
+    /** 不在设置行里时给读屏的名字。 */
+    ariaLabel = "",
   } = $props();
 
   // 带自定义 label 时不再重复显示开/关状态字。
@@ -21,13 +26,13 @@
   <input
     type="checkbox"
     role="switch"
-    aria-label={label ? null : rowName || null}
+    aria-label={label ? null : ariaLabel || rowName || null}
     bind:checked
     {disabled}
     {onchange}
   />
   {#if showState}
-    <span class="state">{t(checked ? "common.on" : "common.off")}</span>
+    <span class="state">{checked ? onLabel || t("common.on") : offLabel || t("common.off")}</span>
   {/if}
   <span class="track"><span class="thumb"></span></span>
   {#if label}<span class="text">{label}</span>{/if}

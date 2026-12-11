@@ -1,4 +1,4 @@
-// 工作区（Deck）的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
+// 工作区（Deck）与程序集的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
 
 import {NO_TITLE} from "./grouping.js";
 
@@ -18,22 +18,37 @@ const WIN_H = 55;
 /** 线框窗口标题栏的高度（px），与 .mw-bar 一致。 */
 const BAR_H = 25;
 
-/** 名称留空时的显示名：默认工作区有专名，其余为「工作区 {n}」，n 为序号，与核心一致。 */
-export function fallbackName(deck, t) {
-  if (deck?.id === DEFAULT_DECK_ID) return t("home.defaultDeck");
-  return t("home.unnamed", { n: (deck?.order ?? 0) + 1 });
+/** 两种组：工作区（同一时刻只有一个当前）与程序集（各自显示或隐藏）。 */
+export const WORKSPACE = "workspace";
+export const SET = "set";
+
+/** 名称留空时「{种类} {n}」用的文案键。 */
+const UNNAMED_KEY = { [WORKSPACE]: "home.unnamed", [SET]: "sets.unnamed" };
+
+/** 从 v3.2.0 迁移来的程序集的 id，与核心 `LEGACY_SET_ID` 一致。 */
+export const LEGACY_SET_ID = "set-legacy";
+
+/**
+ * 名称留空时的显示名：默认工作区有专名，其余为「工作区 {n}」或「程序集 {n}」，
+ * n 为序号，与核心一致。
+ */
+export function fallbackName(deck, t, kind = WORKSPACE) {
+  if (kind === WORKSPACE && deck?.id === DEFAULT_DECK_ID) return t("home.defaultDeck");
+  // 从 v3.2.0 迁移来的程序集：用户的旧绑定都在这里，起个认得出的名字（与核心一致）
+  if (kind === SET && deck?.id === LEGACY_SET_ID) return t("sets.legacyName");
+  return t(UNNAMED_KEY[kind], { n: (deck?.order ?? 0) + 1 });
 }
 
-/** 工作区的显示名；`t` 为取文案的函数。 */
-export function deckName(deck, t) {
-  return deck?.name || fallbackName(deck, t);
+/** 工作区或程序集的显示名；`t` 为取文案的函数。 */
+export function deckName(deck, t, kind = WORKSPACE) {
+  return deck?.name || fallbackName(deck, t, kind);
 }
 
 /** 名称留空时写入的「工作区 {n}」：n 从现有数量加 1 起，与已有名称重复就继续递增。 */
-export function nextDeckName(decks, t) {
-  const taken = new Set(decks.map((d) => deckName(d, t)));
+export function nextDeckName(decks, t, kind = WORKSPACE) {
+  const taken = new Set(decks.map((d) => deckName(d, t, kind)));
   for (let n = decks.length + 1; ; n++) {
-    const name = t("home.unnamed", { n });
+    const name = t(UNNAMED_KEY[kind], { n });
     if (!taken.has(name)) return name;
   }
 }
@@ -68,9 +83,9 @@ export function cascadeStyle(i, n, height = 0) {
   return `left: ${left}%; top: ${top}%; z-index: ${i + 1};`;
 }
 
-/** 新工作区的 id；`rand` 可注入以便测试。 */
-export function newDeckId(rand = Math.random) {
-  return `deck-${Date.now().toString(36)}${rand().toString(36).slice(2, 6)}`;
+/** 新工作区的 id；程序集换成 `set-` 前缀。`rand` 可注入以便测试。 */
+export function newDeckId(rand = Math.random, prefix = "deck") {
+  return `${prefix}-${Date.now().toString(36)}${rand().toString(36).slice(2, 6)}`;
 }
 
 /** 用当前窗口替换绑定时将移除的窗口规则数与进程规则数。 */
@@ -85,10 +100,10 @@ export function replaceSummary(deck) {
  * 改名落定后存进配置的名称：留空则写入「工作区 {n}」，默认工作区例外，它有专名。
  * 重名判定不算它自己，改回原名不会被挤到下一个序号。
  */
-export function settleDeckName(deck, name, decks, t) {
+export function settleDeckName(deck, name, decks, t, kind = WORKSPACE) {
   const trimmed = (name ?? "").trim();
-  if (trimmed || deck?.id === DEFAULT_DECK_ID) return trimmed;
-  return nextDeckName(decks.filter((d) => d !== deck), t);
+  if (trimmed || (kind === WORKSPACE && deck?.id === DEFAULT_DECK_ID)) return trimmed;
+  return nextDeckName(decks.filter((d) => d !== deck), t, kind);
 }
 
 /**
@@ -105,4 +120,63 @@ export function capturable(windows) {
         seen.add(w.hwnd);
         return true;
     });
+}
+
+/**
+ * 规则的身份：用来判断两个组是不是绑着同一样东西。
+ * 正则按模式串；窗口按「标题 + 进程名」；进程按名字（按名匹配时）或完整路径。
+ * `kind` 为 "window" 或 "process"。
+ */
+export function ruleKey(kind, rule) {
+  if (rule?.regex != null) return `${kind}:re:${rule.regex}`;
+  if (kind === "window") {
+    return `window:${rule?.title ?? ""}|${(rule?.process ?? "").toLowerCase()}`;
+  }
+  const id = rule?.by_name || !rule?.path ? rule?.process : rule.path;
+  return `process:${(id ?? "").toLowerCase()}`;
+}
+
+/** 一个组绑着的全部规则身份。 */
+function groupKeys(group) {
+  return new Set([
+    ...(group?.window_rules ?? []).map((r) => ruleKey("window", r)),
+    ...(group?.process_rules ?? []).map((r) => ruleKey("process", r)),
+  ]);
+}
+
+/**
+ * 除 `selfId` 之外、也绑着这条规则的组。`groups` 为 `{group, kind}` 列表，
+ * 返回其中命中的那些，次序不变。
+ */
+export function groupsSharing(kind, rule, groups, selfId) {
+  const key = ruleKey(kind, rule);
+  return groups.filter(
+    ({group}) => group.id !== selfId && (groupKeys(group).has(key) || sharesProgram(kind, rule, group)),
+  );
+}
+
+/** 精确规则的程序名（小写），正则规则为空串。 */
+function programOf(rule) {
+  return rule?.regex == null ? (rule?.process ?? "").toLowerCase() : "";
+}
+
+/**
+ * 整个程序与它的单个窗口也算重叠：一边绑着微信整个程序，另一边绑着微信的某个窗口，
+ * 那个窗口两边都管。
+ */
+function sharesProgram(kind, rule, group) {
+  const name = programOf(rule);
+  if (!name) return false;
+  if (kind === "process") return (group.window_rules ?? []).some((r) => programOf(r) === name);
+  return (group.process_rules ?? []).some((r) => programOf(r) === name);
+}
+
+/** `group` 的规则里，有几条也绑在 `others` 任一组上（含整个程序与其窗口的重叠）。 */
+export function sharedRuleCount(group, others) {
+  const wrapped = others.map((g) => ({group: g}));
+  const hits = (kind, rule) => groupsSharing(kind, rule, wrapped, group.id).length > 0;
+  return (
+    (group.window_rules ?? []).filter((r) => hits("window", r)).length +
+    (group.process_rules ?? []).filter((r) => hits("process", r)).length
+  );
 }

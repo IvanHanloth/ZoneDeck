@@ -26,6 +26,7 @@ The settings window reads and writes the configuration automatically. This page 
 | `window_rules` | object[] | Window rules (fine-grained); a mirror of the active workspace's rules, so hand edits have no effect |
 | `process_rules` | object[] | Process rules (coarse-grained); same as above |
 | `whitelist` | object[] | Whitelist: per-process opt-out of hiding / freezing / muting |
+| `onboarding` | object | Pending onboarding; see below |
 | `history` | number[] | Deprecated: cleared on load and never written |
 | `frozen_pids` | number[] | Deprecated: same as above |
 | `hide_binding` | object[] | *v2* flat bindings, used only for migration; cleared afterwards and never written back |
@@ -107,7 +108,7 @@ The 15 fields marked ✓ can be customized per workspace: their top-level values
 | `minimize_before_hide` | bool | `false` | ✓ | [Minimise windows before hiding](/en/guide/hiding#minimise-windows-before-hiding) |
 | `hide_current` | bool | `true` | ✓ | [Also hide the active window](/en/guide/hiding#also-hide-the-active-window); does not apply when switching workspaces |
 | `hide_icon_after_hide` | bool | `false` | | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) |
-| `hide_config_after_hide` | bool | `true` | | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces |
+| `hide_config_after_hide` | bool | `false` (`true` when the key is missing from the file) | | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces |
 | `tray_enabled` | bool | `true` | | [Show the tray icon](/en/guide/notifications#show-the-tray-icon); when false the icon never appears and balloons / badges go with it |
 | `tray_clicks` | object | See below | | [Tray icon click actions](/en/guide/notifications#tray-icon-click-actions) |
 | `tray_badges` | object | See below | | [Tray icon status](/en/guide/notifications#tray-icon-status) |
@@ -202,6 +203,17 @@ Each field accepts `hidden` (windows are hidden) \| `auto_hide` (auto hide is en
 | `seen_announcement_id` | `""` | The id of the newest announcement already read |
 | `analytics` | `null` | Consent for anonymous usage statistics: `null` means the user has not been asked yet and the first run prompts for it; `true` granted, `false` declined |
 | `analytics_consent_sent` | `false` | Whether the "took part" event has already been sent. One per device; toggling the switch again does not resend it |
+
+## `onboarding`
+
+The settings window reads this on start to decide whether to open the onboarding guide. Finishing or skipping the guide writes `{"pending": "", "version": 1}`; it can be reopened from "About & Feedback".
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `pending` | `"fresh"` | Which guide is pending: `"fresh"` the full flow for a new install, `"upgrade"` after upgrading from v3.2.0 (old bindings were migrated into an app set), `""` none. Any other value reads as `""` |
+| `version` | `0` | The guide version last finished or skipped; `0` means never |
+
+A file **without** an `onboarding` key counts as done (`pending` is `""`), so configurations from after v3.2 are not nagged; a file without `decks` (new, or from v3.2.0) is judged by the rule above instead.
 
 ## `window_rules`
 

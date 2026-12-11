@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
-use zonedeck_common::ipc::{Command, PipeClient, Response};
+use zonedeck_common::ipc::{Command, PipeClient, Response, TemporaryGroup};
 
 use crate::blocking;
 use crate::paths::core_exe_path;
@@ -53,6 +53,8 @@ pub(crate) struct CoreStatus {
     active_deck: String,
     /// 核心自行写配置的次数；核心未运行时为 0。
     config_rev: u64,
+    /// 此刻处于隐藏状态的程序集 id。
+    hidden_sets: Vec<String>,
 }
 
 pub(crate) fn core_offline() -> CoreStatus {
@@ -64,6 +66,7 @@ pub(crate) fn core_offline() -> CoreStatus {
         auto_hide_enabled: false,
         active_deck: String::new(),
         config_rev: 0,
+        hidden_sets: Vec::new(),
     }
 }
 
@@ -82,6 +85,7 @@ pub async fn core_status() -> CoreStatus {
                 auto_hide_enabled,
                 active_deck,
                 config_rev,
+                hidden_sets,
             }) => CoreStatus {
                 running: true,
                 hidden,
@@ -90,8 +94,40 @@ pub async fn core_status() -> CoreStatus {
                 auto_hide_enabled,
                 active_deck,
                 config_rev,
+                hidden_sets,
             },
             _ => core_offline(),
+        }
+    })
+    .await
+}
+
+/// 显示或隐藏一个程序集，返回此刻处于隐藏状态的程序集 id。核心没在运行时报错。
+#[tauri::command]
+pub async fn toggle_set(id: String) -> Result<Vec<String>, String> {
+    blocking(move || {
+        match PipeClient::connect_default().send(&Command::ToggleSet { id }) {
+            Ok(Response::HiddenSets { ids }) => Ok(ids),
+            Ok(Response::Error { message }) => Err(message),
+            Ok(other) => Err(format!("unexpected response: {other:?}")),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+    .await
+}
+
+/// 临时归入各工作区的窗口，按工作区分组。核心没在运行或没应答时回空列表：
+/// 临时归属只存在于核心内存里，核心不在就没有。
+#[tauri::command]
+pub async fn temporary_windows() -> Result<Vec<TemporaryGroup>, String> {
+    blocking(|| {
+        match PipeClient::connect_default()
+            .fast()
+            .send(&Command::GetTemporaryWindows)
+        {
+            Ok(Response::TemporaryWindows { groups }) => Ok(groups),
+            // 核心离线，或旧版核心不认这条指令：当作没有临时窗口。
+            _ => Ok(Vec::new()),
         }
     })
     .await

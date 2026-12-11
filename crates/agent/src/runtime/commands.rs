@@ -43,6 +43,10 @@ impl AgentState {
                         self.restore_deck(&id);
                     }
                     self.release_orphan_decks();
+                    self.release_orphan_sets();
+                    // 规则与常驻优先：新认领的临时成员解除归属，常驻窗口不再随切换藏在抽屉里。
+                    self.drop_claimed_temporaries();
+                    self.release_pinned_from_drawers();
                     self.persist_recovery();
                     i18n::set_from_pref(&self.config.setting.language);
                     logging::set_level(logging::Level::from_config(&self.config.setting.log_level));
@@ -66,7 +70,7 @@ impl AgentState {
             },
             Command::GetState => (
                 Response::State {
-                    hidden: self.controller.is_hidden(),
+                    hidden: self.main_hidden(),
                 },
                 false,
             ),
@@ -78,12 +82,13 @@ impl AgentState {
             ),
             Command::GetStatus => (
                 Response::Status {
-                    hidden: self.controller.is_hidden(),
+                    hidden: self.main_hidden(),
                     elevated: zonedeck_platform::process::elevation::is_elevated(),
                     monitoring: self.monitoring,
                     auto_hide_enabled: self.config.setting.auto_hide_enabled,
                     active_deck: self.config.active_deck.clone(),
                     config_rev: self.config_rev,
+                    hidden_sets: self.hidden_set_ids(),
                 },
                 false,
             ),
@@ -99,6 +104,21 @@ impl AgentState {
                 self.apply_toggle(Trigger::Ipc);
                 (Response::Ok, false)
             }
+            Command::ToggleSet { id } => {
+                self.toggle_set(&id, Trigger::Ipc);
+                (
+                    Response::HiddenSets {
+                        ids: self.hidden_set_ids(),
+                    },
+                    false,
+                )
+            }
+            Command::GetTemporaryWindows => (
+                Response::TemporaryWindows {
+                    groups: self.temporary_groups(),
+                },
+                false,
+            ),
             Command::SetAutostart { enabled, admin } => (set_autostart(enabled, admin), false),
             // 停用有状态，期间的 ReloadConfig 不会复活它；由看门狗定时器超时恢复。
             Command::SetHotkeys { enabled } => {
@@ -126,7 +146,13 @@ impl AgentState {
                 (Response::Ok, false)
             }
             Command::ReleaseWindows { hwnds } => {
-                let released = self.controller.release_windows(&hwnds);
+                // 寄存在工作区或程序集抽屉里的同样整进程释放，不能只 ShowWindow 了事：
+                // 进程会一直静音 / 冻着，抽屉也还留着记录。v3.2.0 迁移来的绑定都在程序集里。
+                let (stashed, rest): (Vec<i64>, Vec<i64>) = hwnds.iter().partition(|h| {
+                    !self.controller.tracks_window(**h) && self.tracked_anywhere(**h)
+                });
+                let released =
+                    self.release_from_stashes(&stashed) + self.controller.release_windows(&rest);
                 if released > 0 {
                     logging::debug(&format!("窗口恢复工具释放 {released} 个窗口"));
                     self.persist_recovery();

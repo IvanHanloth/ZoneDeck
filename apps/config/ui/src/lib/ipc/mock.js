@@ -41,7 +41,7 @@ const mockConfig = {
     minimize_before_hide: false,
     hide_current: true,
     hide_icon_after_hide: false,
-    hide_config_after_hide: true,
+    hide_config_after_hide: false,
     tray_enabled: true,
     tray_clicks: { left: "toggle", double: "settings", right: "menu" },
     tray_badges: { red: "hidden", green: "auto_hide", yellow: "hide_current", blue: "freeze" },
@@ -152,6 +152,8 @@ const mockConfig = {
       order: 0,
       // 一项都不覆盖：这个工作区完全用全局配置。
       overrides: {},
+      adopt_new_windows: true,
+      follow_main_hide: false,
     },
     {
       id: "deck-work",
@@ -195,6 +197,8 @@ const mockConfig = {
         auto_hide_enabled: true,
         auto_hide_time: 15,
       },
+      adopt_new_windows: true,
+      follow_main_hide: false,
     },
     {
       id: "deck-empty",
@@ -207,9 +211,89 @@ const mockConfig = {
         mute_after_hide: false,
         mouse_enabled: false,
       },
+      // 会议时新开的窗口不收进来。
+      adopt_new_windows: false,
+      follow_main_hide: false,
+    },
+  ],
+  // 程序集：各自显示或隐藏，不随工作区切换。
+  sets: [
+    {
+      id: "set-chat",
+      name: "聊天",
+      hotkey: "Alt+C",
+      window_rules: [
+        {
+          title: "微信",
+          hwnd: 101,
+          process: "WeChat.exe",
+          PID: 2001,
+          path: "C:\\WeChat.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+      ],
+      process_rules: [
+        {
+          process: "Telegram.exe",
+          path: "C:\\Telegram.exe",
+          by_name: true,
+          include_untitled: false,
+          include_background: false,
+        },
+      ],
+      order: 0,
+      overrides: {},
+      adopt_new_windows: false,
+      // 跟着隐藏热键一起藏，如同从 v3.2.0 升级上来的那组绑定。
+      follow_main_hide: true,
+    },
+    {
+      id: "set-music",
+      name: "音乐",
+      hotkey: "Alt+M",
+      window_rules: [
+        {
+          title: "网易云音乐",
+          hwnd: 502,
+          process: "cloudmusic.exe",
+          PID: 6006,
+          path: "C:\\cloudmusic.exe",
+          include_untitled: false,
+          include_background: false,
+        },
+      ],
+      process_rules: [],
+      order: 1,
+      overrides: { mute_after_hide: false },
+      adopt_new_windows: false,
+      follow_main_hide: false,
+    },
+    {
+      id: "set-market",
+      name: "",
+      hotkey: "",
+      window_rules: [],
+      process_rules: [],
+      order: 2,
+      overrides: {},
+      adopt_new_windows: false,
+      follow_main_hide: false,
     },
   ],
   active_deck: "default",
+  // 常驻窗口：在所有工作区都显示，不随工作区切换收起。
+  pinned_windows: [
+    {
+      title: "此电脑",
+      hwnd: 401,
+      process: "explorer.exe",
+      PID: 0,
+      path: "C:\\Windows\\explorer.exe",
+      include_untitled: false,
+      include_background: false,
+    },
+  ],
   // 全局配置：所有工作区的基准。真实环境由后端写全。
   global_scope: {
     mute_after_hide: true,
@@ -228,7 +312,35 @@ const mockConfig = {
     auto_hide_enabled: false,
     auto_hide_time: 5,
   },
+  // 新手引导：预览默认已走完；地址栏加 ?onboarding=fresh|upgrade 可看两条流程。
+  onboarding: { pending: "", version: 1 },
 };
+
+/** 按地址栏的 ?onboarding= 改写引导待办；upgrade 顺带补一个从 v3.2.0 迁移来的程序集。 */
+function applyOnboardingQuery(config) {
+  const pending = new URLSearchParams(globalThis.location?.search ?? "").get("onboarding");
+  if (pending !== "fresh" && pending !== "upgrade") return;
+  config.onboarding = { pending, version: 0 };
+  if (pending !== "upgrade" || config.sets.some((s) => s.id === "set-legacy")) return;
+  config.sets.unshift({
+    id: "set-legacy",
+    name: "",
+    hotkey: "",
+    window_rules: [
+      { title: "微信", hwnd: 101, process: "WeChat.exe", PID: 2001, path: "C:\\WeChat.exe", include_untitled: false, include_background: false },
+      { title: "记事本", hwnd: 301, process: "notepad.exe", PID: 4003, path: "C:\\Windows\\notepad.exe", include_untitled: false, include_background: false },
+    ],
+    process_rules: [
+      { process: "TiMi.exe", path: "D:\\Games\\TiMi.exe", by_name: true, regex: null, include_untitled: false, include_background: false },
+    ],
+    overrides: {},
+    order: -1,
+    adopt_new_windows: false,
+    follow_main_hide: true,
+  });
+  config.sets.forEach((s, i) => (s.order = i));
+}
+applyOnboardingQuery(mockConfig);
 
 const mockWindows = [
   { title: "微信", hwnd: 101, process: "WeChat.exe", PID: 2001, path: "C:\\WeChat.exe" },
@@ -238,8 +350,49 @@ const mockWindows = [
   { title: "此电脑", hwnd: 401, process: "explorer.exe", PID: 5004, path: "C:\\Windows\\explorer.exe" },
 ];
 
+/** mock 下各工作区的临时窗口：启用期间新开、没被规则认领的窗口。 */
+const mockTemporary = [
+  {
+    deck_id: "default",
+    windows: [
+      { hwnd: 301, title: "记事本", process: "notepad.exe", path: "C:\\Windows\\notepad.exe", visible: true },
+      { hwnd: 302, title: "无标题 - 画图", process: "mspaint.exe", path: "C:\\Windows\\System32\\mspaint.exe", visible: true },
+    ],
+  },
+  {
+    deck_id: "deck-work",
+    windows: [
+      { hwnd: 601, title: "计算器", process: "CalculatorApp.exe", path: "", visible: false },
+    ],
+  },
+];
+
+/** 已被规则认领或已常驻的窗口不再算临时窗口，与核心一致。 */
+function mockTemporaryGroups(config) {
+  const groups = [...(config.decks ?? []), ...(config.sets ?? [])];
+  const claimed = new Set(
+    [
+      ...(config.pinned_windows ?? []),
+      ...groups.flatMap((d) => d.window_rules ?? []),
+    ].map((r) => r.hwnd),
+  );
+  // 进程规则按名字或路径认领同一程序的所有窗口；正则不模拟
+  const procs = groups.flatMap((d) => d.process_rules ?? []).filter((r) => r.regex == null);
+  const byProcess = (w) =>
+    procs.some((r) =>
+      r.by_name || !r.path
+        ? (r.process ?? "").toLowerCase() === (w.process ?? "").toLowerCase()
+        : !!w.path && r.path.toLowerCase() === w.path.toLowerCase(),
+    );
+  return mockTemporary
+    .map((g) => ({ ...g, windows: g.windows.filter((w) => !claimed.has(w.hwnd) && !byProcess(w)) }))
+    .filter((g) => g.windows.length > 0);
+}
+
 /** mock 下的核心监控状态。 */
 let mockMonitoring = true;
+/** mock 下处于隐藏状态的程序集。 */
+let mockHiddenSets = ["set-music"];
 /** mock 下「磁盘上」的配置：save_config 存下，load_config 读回，状态查询据此回报。 */
 let savedConfig = mockConfig;
 
@@ -282,8 +435,16 @@ export function mockInvoke(cmd, args) {
       monitoring: mockMonitoring,
       auto_hide_enabled: activeAutoHide(savedConfig),
       active_deck: savedConfig.active_deck,
+      hidden_sets: [...mockHiddenSets],
       config_rev: 0,
     };
+    case "toggle_set":
+    mockHiddenSets = mockHiddenSets.includes(args?.id)
+      ? mockHiddenSets.filter((x) => x !== args.id)
+      : [...mockHiddenSets, args.id];
+    return [...mockHiddenSets];
+    case "temporary_windows":
+    return structuredClone(mockTemporaryGroups(savedConfig));
     case "save_config":
     if (args?.config) savedConfig = structuredClone(args.config);
     return null;

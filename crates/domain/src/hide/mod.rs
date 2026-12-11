@@ -440,6 +440,19 @@ impl DormantState {
         self.snapshot.is_empty() && self.paused.is_empty()
     }
 
+    /// 这份记录是否真藏着东西：口径同 [`HideController::is_hidden`]——
+    /// 至少藏起了一个窗口，或有进程被冻结 / 静音 / 降到效率模式。
+    /// 只剩 [`Restore::Skip`] 记录（本来就不可见、或白名单声明忽略隐藏的窗口）的不算。
+    pub fn is_hiding(&self) -> bool {
+        self.snapshot
+            .hidden
+            .iter()
+            .any(|t| t.restore != Restore::Skip)
+            || !self.snapshot.frozen.is_empty()
+            || !self.snapshot.muted.is_empty()
+            || !self.snapshot.efficiency.is_empty()
+    }
+
     /// 这份寄存记录里有没有这个窗口。
     pub fn tracks_window(&self, hwnd: i64) -> bool {
         self.snapshot.hidden.iter().any(|t| t.hwnd == hwnd)
@@ -448,6 +461,82 @@ impl DormantState {
     /// 寄存着的隐藏、冻结、静音与效率模式记录。
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
+    }
+
+    /// 这份记录里藏着的窗口句柄。
+    pub fn hidden_hwnds(&self) -> Vec<i64> {
+        self.snapshot.hidden.iter().map(|t| t.hwnd).collect()
+    }
+
+    /// 把另一份寄存记录并进来，窗口与进程都不动。
+    /// 供程序集用：恢复某一组时，也属于另一个仍隐藏着的程序集的窗口转交给它继续藏着。
+    pub fn absorb(&mut self, other: DormantState) {
+        let enhanced = self.snapshot.enhanced || other.snapshot.enhanced;
+        self.snapshot.hidden.extend(other.snapshot.hidden);
+        self.snapshot.frozen.extend(other.snapshot.frozen);
+        self.snapshot.muted.extend(other.snapshot.muted);
+        self.snapshot.efficiency.extend(other.snapshot.efficiency);
+        self.snapshot.enhanced = enhanced;
+        self.paused.extend(other.paused);
+        self.resume_media |= other.resume_media;
+        self.recent_hides.extend(other.recent_hides);
+        self.parked.extend(other.parked);
+    }
+
+    /// 摘出指定窗口，连同只剩这些窗口在用的进程的冻结、静音、效率模式与暂停记录，
+    /// 作为一份新的寄存记录返回；窗口与进程都不动。
+    /// 同一进程还有别的窗口留在本记录里时，进程记录留下，随本记录一起恢复。
+    pub fn split_off(&mut self, hwnds: &[i64]) -> DormantState {
+        let (taken, kept): (Vec<Target>, Vec<Target>) = std::mem::take(&mut self.snapshot.hidden)
+            .into_iter()
+            .partition(|t| hwnds.contains(&t.hwnd));
+        self.snapshot.hidden = kept;
+        let still_used: HashSet<u32> = self.snapshot.hidden.iter().map(|t| t.pid).collect();
+        let moving: HashSet<u32> = taken
+            .iter()
+            .map(|t| t.pid)
+            .filter(|pid| *pid != 0 && !still_used.contains(pid))
+            .collect();
+        let take_procs = |records: &mut Vec<ProcRecord>| {
+            let (out, keep): (Vec<_>, Vec<_>) = std::mem::take(records)
+                .into_iter()
+                .partition(|r| moving.contains(&r.pid));
+            *records = keep;
+            out
+        };
+        let frozen = take_procs(&mut self.snapshot.frozen);
+        let efficiency = take_procs(&mut self.snapshot.efficiency);
+        let (muted, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.snapshot.muted)
+            .into_iter()
+            .partition(|r| moving.contains(&r.pid));
+        self.snapshot.muted = keep;
+        let (paused, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.paused)
+            .into_iter()
+            .partition(|p| moving.contains(&p.pid));
+        self.paused = keep;
+        let recent_hides = taken
+            .iter()
+            .filter_map(|t| self.recent_hides.remove(&t.hwnd).map(|at| (t.hwnd, at)))
+            .collect();
+        let parked = taken
+            .iter()
+            .filter(|t| self.parked.remove(&t.hwnd))
+            .map(|t| t.hwnd)
+            .collect();
+        DormantState {
+            snapshot: Snapshot {
+                hidden: taken,
+                frozen,
+                muted,
+                efficiency,
+                enhanced: self.snapshot.enhanced,
+                ..Default::default()
+            },
+            paused,
+            resume_media: self.resume_media,
+            recent_hides,
+            parked,
+        }
     }
 }
 

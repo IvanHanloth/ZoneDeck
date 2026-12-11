@@ -7,7 +7,8 @@ pub mod model;
 pub mod paths;
 
 pub use config::{
-    Config, ConfigError, DeckOverrides, DeckScope, Hotkey, LoadNote, MouseButton, MouseSetting,
+    Config, ConfigError, DeckOverrides, DeckScope, Hotkey, LEGACY_SET_ID, LoadNote, MouseButton,
+    MouseSetting,
     Notifications, POWER_SCOPE_IMAGE, POWER_SCOPE_SELF, POWER_SCOPE_TREE, POWER_SCOPES,
     ScopeMigration, Setting, TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS,
     TRAY_ACTION_TOGGLE, TRAY_ACTIONS, TrayClicks, Verhub,

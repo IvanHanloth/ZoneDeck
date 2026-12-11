@@ -64,11 +64,13 @@ fn the_tray_icon_follows_hiding_across_deck_switches_and_reloads() {
         Deck {
             id: "a".to_string(),
             window_rules: vec![WindowRule::from_regex(format!("^{BOUND_TITLE}$"))],
+            adopt_new_windows: false,
             ..Deck::default()
         },
         Deck {
             id: "b".to_string(),
             order: 1,
+            adopt_new_windows: false,
             ..Deck::default()
         },
     ];

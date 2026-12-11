@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW,
 };
 use zonedeck_common::WindowInfo;
-use zonedeck_domain::hide::{HidePlan, Target};
+use zonedeck_domain::hide::{DormantState, HidePlan, Target};
 use zonedeck_platform::i18n::Msg;
 use zonedeck_platform::logging;
 
@@ -110,7 +110,15 @@ impl AgentState {
 
     /// 冻结与效率模式各自的目标集合；两者范围设置独立，共用一次进程快照。
     pub(super) fn power_targets(&self, dormant: &[u32]) -> (Vec<u32>, Vec<u32>) {
-        let setting = &self.config.setting;
+        self.power_targets_with(&self.config.setting, dormant)
+    }
+
+    /// 同 [`Self::power_targets`]，按指定设置算；程序集用它自己的那一套。
+    pub(super) fn power_targets_with(
+        &self,
+        setting: &Setting,
+        dormant: &[u32],
+    ) -> (Vec<u32>, Vec<u32>) {
         if !setting.freeze_after_hide && !setting.efficiency_after_hide {
             return (Vec::new(), Vec::new());
         }
@@ -128,26 +136,47 @@ impl AgentState {
         (freeze, efficiency)
     }
 
-    /// 按规则隐藏：枚举 → 解析规则 → 展开能效目标 → 执行并记日志。
+    /// 主隐藏：按规则隐藏（枚举 → 解析规则 → 展开能效目标 → 执行并记日志），
+    /// 再把此刻显示着的「跟随主隐藏」程序集一并藏起来。
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
         let windows = self.controller.enumerate();
-        self.apply_hide_sparing(trigger, &windows, &Spared::default());
+        let plan = self.apply_hide_sparing(trigger, &windows, &Spared::default(), &[]);
+        let followed = self.hide_main_followers(trigger);
+        // 规则什么都没藏、只藏了程序集时，通知由这里补上（从 v3.2.0 升级来的用户就是这样）。
+        if followed && plan.fresh.is_empty() && self.config.notifications.on_hide {
+            self.notify(Msg::HiddenTitle, Msg::HiddenBody);
+        }
+        self.sync_tray();
     }
 
-    /// 同 [`Self::apply_hide`]，但 `spared` 里的窗口不藏、进程不冻结 / 静音 / 降效率模式。
+    /// 主隐藏状态：隐藏热键藏着东西，或有跟随主隐藏的程序集被它一并藏着。
+    /// 切换键的去向、状态回报与托盘显示都以它为准。
+    pub(super) fn main_hidden(&self) -> bool {
+        self.controller.is_hidden()
+            || self
+                .main_followers
+                .iter()
+                .any(|id| self.set_stash.get(id).is_some_and(DormantState::is_hiding))
+    }
+
+    /// 同按规则隐藏，但 `spared` 里的窗口不藏、进程不冻结 / 静音 / 降效率模式；
+    /// `extra` 是规则之外要一并藏起的目标（切换工作区时的临时成员）。
     /// 切换工作区时用它把目标工作区也绑着的东西留在桌面上。
     pub(super) fn apply_hide_sparing(
         &mut self,
         trigger: Trigger,
         windows: &[WindowInfo],
         spared: &Spared,
-    ) {
+        extra: &[Target],
+    ) -> HidePlan {
         let foreground = self.controller.foreground();
         let (mut targets, outcomes) =
             resolve_targets_with(&mut self.config, windows, foreground, target_mode(trigger));
+        targets.extend(extra.iter().cloned());
         targets.retain(|t| !spared.hwnds.contains(&t.hwnd));
         let plan = self.hide_targets_sparing(&targets, windows, &spared.pids);
         log_hide(trigger, &self.config, &outcomes, &plan);
+        plan
     }
 
     /// 只隐藏当前前台窗口，可连续触发逐个隐藏。
@@ -174,7 +203,7 @@ impl AgentState {
 
     /// 同 [`Self::hide_targets`]，`spared_pids` 不受静音、冻结与效率模式波及——
     /// 作用范围展开（进程树 / 同映像）之后再剔，免得被兄弟进程连带。
-    fn hide_targets_sparing(
+    pub(super) fn hide_targets_sparing(
         &mut self,
         targets: &[Target],
         windows: &[WindowInfo],
@@ -198,25 +227,35 @@ impl AgentState {
                     self.persist_recovery();
                     self.sync_tray();
                 } else if self.forget_dormant_window(hwnd) {
-                    self.persist_recovery();
-                }
-            }
-            EVENT_OBJECT_SHOW => match self.controller.on_external_show(hwnd) {
-                ExternalShow::Released => {
+                    // 程序集最后一个窗口关掉了，它就算显示着了；不撤掉的话主隐藏状态
+                    // 一直为真，托盘显示错、空闲自动隐藏不再触发、下次切换键成了空显示。
+                    self.prune_stashes();
                     self.persist_recovery();
                     self.sync_tray();
                 }
-                ExternalShow::Rehidden => {
-                    logging::debug(&format!(
-                        "窗口(hwnd={hwnd})被程序自我显示，已压成最小化继续隐藏"
-                    ));
-                    self.persist_recovery();
+                self.forget_adoption(hwnd);
+            }
+            EVENT_OBJECT_SHOW => {
+                match self.controller.on_external_show(hwnd) {
+                    ExternalShow::Released => {
+                        self.persist_recovery();
+                        self.sync_tray();
+                    }
+                    ExternalShow::Rehidden => {
+                        logging::debug(&format!(
+                            "窗口(hwnd={hwnd})被程序自我显示，已压成最小化继续隐藏"
+                        ));
+                        self.persist_recovery();
+                    }
+                    ExternalShow::KeptMinimized => {}
+                    // 不归当前工作区管的，可能寄存在被切走的工作区里。
+                    ExternalShow::NotTracked => self.on_dormant_show(hwnd),
                 }
-                ExternalShow::KeptMinimized => {}
-                // 不归当前工作区管的，可能寄存在被切走的工作区里。
-                ExternalShow::NotTracked => self.on_dormant_show(hwnd),
-            },
+                // 启动后第一次显示的新窗口，看要不要临时归入启用的工作区。
+                self.on_window_shown(hwnd);
+            }
             EVENT_OBJECT_NAMECHANGE => {
+                self.on_window_renamed(hwnd);
                 let tracked_rule = self
                     .config
                     .window_rules
@@ -237,7 +276,11 @@ impl AgentState {
         }
     }
 
+    /// 主显示：先放出被主隐藏一并藏起来的程序集，再恢复隐藏热键藏起来的窗口。
     pub(super) fn apply_show(&mut self, trigger: Trigger) {
+        self.show_main_followers(trigger);
+        // 也属于隐藏着的程序集的窗口不跟着回来。
+        self.withhold_current_for_hidden_sets();
         let outcome = self.controller.show();
         log_show(trigger, outcome);
         self.persist_recovery();
@@ -248,7 +291,7 @@ impl AgentState {
     }
 
     pub(super) fn apply_toggle(&mut self, trigger: Trigger) {
-        if self.controller.is_hidden() {
+        if self.main_hidden() {
             self.apply_show(trigger);
         } else {
             self.apply_hide(trigger);

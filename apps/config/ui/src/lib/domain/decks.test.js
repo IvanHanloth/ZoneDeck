@@ -4,12 +4,15 @@ import {
   cascadeStyle,
   deckName,
   fallbackName,
+  groupsSharing,
   itemLabel,
   newDeckId,
   nextDeckName,
   previewItems,
   replaceSummary,
+  ruleKey,
   settleDeckName,
+  sharedRuleCount,
 } from "./decks.js";
 import { setLangPref, t as translate } from "../stores/i18n.svelte.js";
 
@@ -256,5 +259,45 @@ describe("settleDeckName", () => {
       { id: "b", name: "工作区 3", order: 1 },
     ];
     expect(settleDeckName(list[0], "", list, translate)).toBe("工作区 2");
+  });
+});
+
+describe("ruleKey / groupsSharing", () => {
+  const chatWin = {title: "微信", process: "WeChat.exe"};
+  const sameWin = {title: "微信", process: "wechat.exe", hwnd: 999};
+  const byName = {process: "Spotify.exe", path: "C:\\Spotify.exe", by_name: true};
+  const byPath = {process: "Spotify.exe", path: "C:\\Spotify.exe", by_name: false};
+
+  it("treats the same window as the same thing whatever its handle", () => {
+    expect(ruleKey("window", chatWin)).toBe(ruleKey("window", sameWin));
+    expect(ruleKey("window", {regex: "微信"})).not.toBe(ruleKey("window", chatWin));
+    expect(ruleKey("process", byName)).not.toBe(ruleKey("process", byPath));
+  });
+
+  it("lists the other groups that bind the rule, never itself", () => {
+    const w1 = {id: "w1", window_rules: [chatWin], process_rules: []};
+    const w2 = {id: "w2", window_rules: [], process_rules: [byName]};
+    const chat = {id: "chat", window_rules: [sameWin], process_rules: []};
+    const groups = [
+      {group: w1, kind: "workspace"},
+      {group: w2, kind: "workspace"},
+      {group: chat, kind: "set"},
+    ];
+    expect(groupsSharing("window", chatWin, groups, "w1").map((g) => g.group.id)).toEqual(["chat"]);
+    expect(groupsSharing("process", byName, groups, "chat")).toEqual([groups[1]]);
+    expect(sharedRuleCount(w1, [chat])).toBe(1);
+    // 一边整个程序、一边单个窗口，也算重叠
+    const wholeChat = {id: "w3", window_rules: [], process_rules: [{process: "wechat.exe", by_name: true}]};
+    expect(groupsSharing("process", wholeChat.process_rules[0], [...groups], "w3").map((g) => g.group.id))
+      .toEqual(["w1", "chat"]);
+    expect(sharedRuleCount(w2, [chat])).toBe(0);
+  });
+});
+
+describe("legacy app set name", () => {
+  it("names the set migrated from v3.2.0 so its old bindings are recognisable", () => {
+    expect(fallbackName({id: "set-legacy", order: 0}, t, "set")).toBe("sets.legacyName");
+    expect(fallbackName({id: "set-legacy", order: 0}, t, "workspace")).toBe("home.unnamed#1");
+    expect(deckName({id: "set-legacy", name: "聊天"}, t, "set")).toBe("聊天");
   });
 });

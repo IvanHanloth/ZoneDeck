@@ -32,7 +32,7 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 tempfile = { workspace = true }
-windows = { workspace = true, features = ["Win32_UI_Shell"] }
+windows = { workspace = true, features = ["Win32_Graphics_Dwm", "Win32_UI_Shell"] }
 
 [build-dependencies]
 tauri-winres = "0.3"

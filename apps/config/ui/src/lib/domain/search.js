@@ -47,6 +47,24 @@ const KEY_TAB = {
     "options.appearance": "options",
     "hotkeys.mouseEnabled": "hotkeys",
     "hotkeys.cornersEnabled": "hotkeys",
+    // 说明已删去、仍需可搜的设置项
+    "tray.enabled": "options",
+    "tray.left": "options",
+    "tray.right": "options",
+    "tray.notify": "options",
+    "notify.onStart": "options",
+    "notify.onQuit": "options",
+    "notify.onAutostart": "options",
+    "notify.onHide": "options",
+    "notify.onShow": "options",
+    "notify.onDeckSwitch": "options",
+    "hide.sendPause": "hide",
+    "hide.resumeMedia": "hide",
+    "hotkeys.idleTime": "hotkeys",
+    "power.scopeEfficiency": "power",
+    "power.statsEfficiency": "stats",
+    "about.checkUpdate": "about",
+    "options.privacyPolicy": "options",
 };
 
 /** 手势定义只在「全局配置」里设置，两层的搜索结果都落到那里。 */

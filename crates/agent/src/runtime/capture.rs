@@ -47,6 +47,8 @@ impl AgentState {
             return;
         }
         self.sync_active_deck();
+        // 收录进规则的窗口不再是临时成员。
+        self.drop_claimed_temporaries();
         self.persist_config("收录当前窗口");
         self.refresh_runtime(hwnd);
         self.notify_with(
@@ -77,9 +79,13 @@ impl AgentState {
             process_rules: Vec::new(),
             overrides: DeckOverrides::default(),
             order: self.config.decks.len() as i32,
+            adopt_new_windows: true,
+            follow_main_hide: false,
         };
         let count = deck.window_rules.len();
         self.config.decks.push(deck);
+        // 收录进新工作区的窗口归它，不再是当前工作区的临时成员，切过去时也就不会被藏掉。
+        self.drop_claimed_temporaries();
         logging::info(&format!(
             "{trigger}：从当前窗口新建工作区 {id}，收录 {count} 个窗口"
         ));

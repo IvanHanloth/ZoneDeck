@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-# 覆盖层窗口拾取器：配置程序的「绑定窗口」与「检查窗口」共用同一份实现。
+# 覆盖层窗口捕获器：配置程序的「绑定窗口」与「检查窗口」共用同一份实现。
 [dependencies]
 zonedeck-common = { path = "../common" }
 zonedeck-platform = { path = "../platform" }

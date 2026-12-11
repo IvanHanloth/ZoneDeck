@@ -5,6 +5,7 @@
   import ResizeHandles from "./components/shell/ResizeHandles.svelte";
   import HomePanel from "./components/pages/Home.svelte";
   import DeckHomePanel from "./components/pages/DeckHome.svelte";
+  import SetsPanel from "./components/pages/Sets.svelte";
   import GlobalHotkeysPanel from "./components/pages/GlobalHotkeys.svelte";
   import GlobalScopePanel from "./components/pages/GlobalScope.svelte";
   import DeckScopePanel from "./components/pages/DeckScope.svelte";
@@ -23,13 +24,15 @@
   import AnalyticsConsentModal from "./components/modals/AnalyticsConsent.svelte";
   import BroadRegexModal from "./components/modals/BroadRegex.svelte";
   import Toast from "./components/shell/Toast.svelte";
+  import Onboarding from "./components/onboarding/Onboarding.svelte";
   import {navItem, navOf} from "./lib/ui/nav.js";
-  import {editingDeck} from "./lib/stores/editing.svelte.js";
+  import {editingDeck, editingKind} from "./lib/stores/editing.svelte.js";
   import { invoke, onAppEvent, win } from "./lib/ipc/index.js";
   import {app, openAboutTab, openRestoreTool} from "./lib/stores/app.svelte.js";
 import {refreshStatus, startCore, startStatusPolling} from "./lib/stores/core.svelte.js";
 import {flushSave, hasUnsavedChanges, scheduleSave} from "./lib/stores/save.svelte.js";
 import {loadAll} from "./lib/stores/session.svelte.js";
+import {maybeOpenOnboarding, onboarding} from "./lib/stores/onboarding.svelte.js";
 import {analyticsUnanswered, trackFeatures} from "./lib/stores/telemetry.svelte.js";
 import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/stores/updates.svelte.js";
   import { flush as flushAnalytics } from "./lib/services/analytics.js";
@@ -100,10 +103,12 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
 
     loadAll().then(() => {
       autoSaveReady = true;
+      // 有待走的新手引导就先走引导；匿名统计的征询与新公告都等引导结束，不叠在它上面。
+      maybeOpenOnboarding();
       // 配置读完才知道用户授权没有，埋点一律排在它后面。
       trackFeatures();
       checkForUpdate();
-      loadAnnouncements({ popNew: !analyticsUnanswered() });
+      loadAnnouncements({ popNew: !analyticsUnanswered() && !onboarding.open });
     });
     const stopPolling = startStatusPolling(2000);
     const stopRestoreEvent = onAppEvent("open-restore", openRestoreTool);
@@ -149,13 +154,16 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
 <svelte:window bind:innerWidth />
 
 <div class="window" class:maximized={app.maximized}>
+  {#if onboarding.open}
+    <Onboarding />
+  {:else}
   <TitleBar />
 
     <!-- key 到层上：换层时导航与正文整块重建，按方向推入，同 Win11 设置的二级页。 -->
     {#key app.level}
         <div class="shell" class:push-in={app.navDir === "in"} class:push-out={app.navDir === "out"}>
     <NavView
-            items={navOf(app.level)}
+            items={navOf(app.level, editingKind())}
       bind:active={app.tab}
       collapsed={navCollapsed}
       ariaLabel={t("app.tabsAria")}
@@ -182,6 +190,8 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
               <p class="hint loading">{t("app.loadingConfig")}</p>
             {:else if app.tab === "home"}
               <HomePanel />
+            {:else if app.tab === "sets"}
+              <SetsPanel />
             {:else if app.tab === "globalHotkeys"}
                 <GlobalHotkeysPanel/>
             {:else if app.tab === "globalScope"}
@@ -213,11 +223,14 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     {/key}
 
   <StatusBar />
+  {/if}
 
   <RestoreWindowsModal bind:open={app.restoreOpen} />
   <AnnouncementModal />
   <DataNoticeModal />
-  <AnalyticsConsentModal />
+  {#if !onboarding.open}
+    <AnalyticsConsentModal />
+  {/if}
   <BroadRegexModal />
   <ErrorReportModal />
   <!-- 放最后，强制更新的遮罩层级最高 -->

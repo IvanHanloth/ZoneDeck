@@ -1,33 +1,32 @@
 <script>
   import { t } from "../../lib/stores/i18n.svelte.js";
   import WindowList from "../widgets/WindowList.svelte";
-  import WindowRuleList from "../widgets/WindowRuleList.svelte";
-  import ProcessRuleList from "../widgets/ProcessRuleList.svelte";
+  import BoundList from "../widgets/BoundList.svelte";
   import {
-    addProcessRules,
-    addWindowRules,
     applyListFilters,
-    hasProcessIdentity,
     newProcessRegexRule,
     newWindowRegexRule,
   } from "../../lib/domain/grouping.js";
+  import { addSelection, programKey } from "../../lib/domain/bindings.js";
   import {app} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
-import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.js";
+  import {toast} from "../../lib/stores/toast.svelte.js";
+  import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.js";
 
   // 编辑哪个工作区的规则由外部指定；不传则回落顶层（当前启用工作区的映像）。
   let {deck = null} = $props();
   const rules = $derived(deck ?? app.config);
 
+  /** 左侧单独勾的窗口（hwnd）与整个勾上的程序（programKey）。 */
   let selectedAvail = $state([]);
-  /** 拾取进行中：期间按钮禁用，避免叠开第二个高亮层。 */
+  let selectedPrograms = $state([]);
+  /** 捕获进行中：期间按钮禁用，避免叠开第二个高亮层。 */
   let picking = $state(false);
 
-  /** 在屏幕上指一个窗口，按 kind 落到窗口规则或进程规则。 */
-  async function capture(kind) {
+  /** 在屏幕上指一个窗口，绑上它；要整个程序时在右侧把它改成整个程序。 */
+  async function capture() {
     picking = true;
     try {
-        await captureIntoRules(kind, rules);
+      await captureIntoRules("window", rules);
     } finally {
       picking = false;
     }
@@ -41,48 +40,44 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
     }),
   );
 
-  function pickedWindows() {
-    return app.available.filter((w) => selectedAvail.includes(w.hwnd));
+  function clearPicks() {
+    selectedAvail = [];
+    selectedPrograms = [];
   }
 
-  function addWindows() {
-    const picked = pickedWindows();
-    if (picked.length === 0) return toast(t("binding.pickWindowsFirst"), true);
-      rules.window_rules = addWindowRules(rules.window_rules, picked);
-    selectedAvail = [];
+  function add() {
+    const windows = app.available.filter((w) => selectedAvail.includes(w.hwnd));
+    // 每个整个勾上的程序取它的一个窗口做样本
+    const programs = selectedPrograms
+      .map((key) => app.available.find((w) => programKey(w) === key))
+      .filter(Boolean);
+    if (!windows.length && !programs.length) return toast(t("binding.pickFirst"), true);
+    const next = addSelection(rules, { programs, windows, live: app.available });
+    rules.window_rules = next.window_rules;
+    rules.process_rules = next.process_rules;
+    clearPicks();
+    if (next.skipped) toast(t("binding.processUnidentified", { count: next.skipped }), true);
   }
 
-  function addProcesses() {
-    const picked = pickedWindows();
-    if (picked.length === 0) return toast(t("binding.pickProcessesFirst"), true);
-    const unknown = picked.filter((w) => !hasProcessIdentity(w)).length;
-      rules.process_rules = addProcessRules(rules.process_rules, picked);
-    selectedAvail = [];
-    if (unknown) toast(t("binding.processUnidentified", { count: unknown }), true);
+  /** 种子取左侧勾的第一个窗口。 */
+  function seedWindow() {
+    return app.available.find((w) => selectedAvail.includes(w.hwnd))
+      ?? app.available.find((w) => selectedPrograms.includes(programKey(w)));
   }
 
-  // 新正则规则预填一条「包含式」正则，种子取自选中窗口。
-  function addWindowRegex() {
-    const seed = pickedWindows()[0];
-      rules.window_rules = [
-          ...rules.window_rules,
-      newWindowRegexRule(seed?.title),
-    ];
-    selectedAvail = [];
+  function addTitlePattern() {
+    rules.window_rules = [...rules.window_rules, newWindowRegexRule(seedWindow()?.title)];
+    clearPicks();
   }
 
-  function addProcessRegex() {
-    const seed = pickedWindows()[0];
-      rules.process_rules = [
-          ...rules.process_rules,
-      newProcessRegexRule(seed?.process),
-    ];
-    selectedAvail = [];
+  function addProcessPattern() {
+    rules.process_rules = [...rules.process_rules, newProcessRegexRule(seedWindow()?.process)];
+    clearPicks();
   }
 
   async function refresh() {
     await refreshWindows();
-    selectedAvail = [];
+    clearPicks();
     toast(t("binding.windowsRefreshed"));
   }
 </script>
@@ -94,6 +89,7 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
         title={t("binding.availableWindows")}
         windows={shownAvailable}
         bind:selected={selectedAvail}
+        bind:programs={selectedPrograms}
         bind:search={app.search}
         bind:showBackground={app.showBackground}
         bind:showUntitled={app.showUntitled}
@@ -102,19 +98,14 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
     </div>
 
     <div class="rules">
-      <WindowRuleList
-              bind:rules={rules.window_rules}
-        onadd={addWindows}
-        onaddregex={addWindowRegex}
-        onpick={() => capture("window")}
+      <BoundList
+        target={rules}
+        onadd={add}
+        onaddtitle={addTitlePattern}
+        onaddprocess={addProcessPattern}
+        onpick={capture}
         {picking}
-      />
-      <ProcessRuleList
-              bind:rules={rules.process_rules}
-        onadd={addProcesses}
-        onaddregex={addProcessRegex}
-        onpick={() => capture("process")}
-        {picking}
+        selfId={deck?.id ?? ""}
       />
     </div>
   </div>
@@ -160,8 +151,7 @@ import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.
   @container (max-width: 720px) {
     .grid {
       grid-template-columns: minmax(0, 1fr);
-      /* 右栏叠着两个列表，最小高度与份额都按两份算 */
-      grid-template-rows: minmax(220px, 1fr) minmax(452px, 2fr);
+      grid-template-rows: minmax(220px, 1fr) minmax(260px, 1fr);
       overflow-y: auto;
     }
   }

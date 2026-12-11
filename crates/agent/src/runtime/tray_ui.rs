@@ -49,7 +49,7 @@ impl AgentState {
 
     /// 开了 `hide_icon_after_hide` 且处于隐藏状态时撤下托盘图标，否则挂上；随后刷新角标。
     pub(super) fn sync_tray(&mut self) {
-        let hide_icon = self.config.setting.hide_icon_after_hide && self.controller.is_hidden();
+        let hide_icon = self.config.setting.hide_icon_after_hide && self.main_hidden();
         if let Some(tray) = &mut self.tray {
             if hide_icon {
                 tray.hide();
@@ -62,11 +62,12 @@ impl AgentState {
 
     /// 让托盘图标的状态角标与悬浮提示对齐当前配置与运行状态。
     pub(super) fn update_tray_icon(&mut self) {
+        let hidden = self.main_hidden();
         let (Some(tray), Some(icons)) = (&mut self.tray, &mut self.tray_icons) else {
             return;
         };
         let status = zonedeck_platform::ui::tray_badge::TrayStatus {
-            hidden: self.controller.is_hidden(),
+            hidden,
             auto_hide: self.config.setting.auto_hide_enabled,
             hide_current: self.config.setting.hide_current,
             freeze: self.config.setting.freeze_after_hide,

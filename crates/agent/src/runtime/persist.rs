@@ -12,11 +12,14 @@ use super::AgentState;
 use zonedeck_common::log_error;
 
 impl AgentState {
-    /// 把快照连同各工作区抽屉里寄存的记录一起落盘；失败不阻断本次隐藏，每次运行提醒用户一次。
+    /// 把快照连同各工作区与各程序集抽屉里寄存的记录一起落盘；失败不阻断本次隐藏，每次运行提醒用户一次。
     pub(super) fn persist_snapshot(&mut self, snapshot: &Snapshot) {
         let snapshot = with_stashed(
             snapshot,
-            self.deck_stash.values().map(DormantState::snapshot),
+            self.deck_stash
+                .values()
+                .chain(self.set_stash.values())
+                .map(DormantState::snapshot),
         );
         if let Err(e) = recovery::save(
             &self.recovery_path,
@@ -53,7 +56,7 @@ impl AgentState {
 }
 
 /// 叠上各工作区抽屉里寄存的记录，崩溃后它们同样找得回来；任一份用过增强冻结就按增强解冻。
-fn with_stashed<'a>(
+pub(super) fn with_stashed<'a>(
     snapshot: &Snapshot,
     stashed: impl IntoIterator<Item = &'a Snapshot>,
 ) -> Snapshot {

@@ -7,6 +7,8 @@
 //! |---------------|----------------------------------------|
 //! | [`hotkeys`]   | 热键的注册、撤销与占用记忆（自带状态） |
 //! | [`decks`]     | 工作区的切换、寄存与取回               |
+//! | [`adopt`]     | 新窗口临时归入启用的工作区             |
+//! | [`sets`]      | 程序集的显示 / 隐藏与跟随主隐藏        |
 //! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
 //! | [`capture`]   | 收录当前窗口                           |
 //! | [`tray_ui`]   | 托盘图标、角标与通知                   |
@@ -16,6 +18,7 @@
 //! | [`click`]     | 托盘单击 / 双击的语义                  |
 //! | [`log_fmt`]   | 日志文案的格式化                       |
 
+mod adopt;
 mod capture;
 mod click;
 mod commands;
@@ -25,6 +28,7 @@ mod hotkeys;
 mod log_fmt;
 mod menu;
 mod persist;
+mod sets;
 mod tray_ui;
 
 use std::cell::RefCell;
@@ -36,7 +40,7 @@ use std::time::Duration;
 use decks::deck_index_from_menu_id;
 use hotkeys::{
     HK_CAPTURE_DECK, HK_CAPTURE_WINDOWS, HK_CLOSE, HK_DECK_BASE, HK_DECK_CYCLE, HK_HIDE,
-    HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SHOW_ONLY, HotkeyConflict, HotkeyRegistry,
+    HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SET_BASE, HK_SHOW_ONLY, HotkeyConflict, HotkeyRegistry,
 };
 use log_fmt::{log_hide, log_show};
 use menu::{toggle_auto_hide, toggle_autostart};
@@ -56,7 +60,7 @@ use windows::core::{PCWSTR, w};
 use zonedeck_common::ipc::{Command, Response};
 use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote, ScopeMigration};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use zonedeck_platform::effects::WinEffects;
 use zonedeck_platform::effects_worker::{AsyncEffects, EffectsWorker};
 use zonedeck_platform::ui::float_window::{FLOAT_MENU, FLOAT_TOGGLE, FloatWindow, WM_APP_FLOAT};
@@ -95,6 +99,9 @@ pub const MENU_AUTO_HIDE: usize = 1007;
 /// 托盘菜单里工作区条目的 ID 起点：第 i 个工作区占 `MENU_DECK_BASE + i`。
 /// 与上面几项留出足够间距，加菜单项时不必回头挪。
 const MENU_DECK_BASE: usize = 1100;
+/// 托盘菜单里程序集条目的 ID 起点：第 i 个程序集占 `MENU_SET_BASE + i`。
+/// 工作区最多也排不到这里，两段不会重叠。
+const MENU_SET_BASE: usize = 3000;
 
 const AUTO_QUIT_TIMER_ID: usize = 10;
 const AUTO_HIDE_TIMER_ID: usize = 11;
@@ -248,6 +255,15 @@ struct AgentState {
     /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
     /// 当前启用的那个不在这里——它的记录就在 `controller` 手上。
     deck_stash: HashMap<String, DormantState>,
+    /// 隐藏着的程序集寄存的记录，键为程序集 id；在这里就是隐藏着。
+    set_stash: HashMap<String, DormantState>,
+    /// 新窗口的临时归属，见 [`adopt`]。
+    adoption: adopt::Adoption,
+    /// 因切换工作区才藏进抽屉的窗口；与隐藏热键藏起来、随工作区一起寄存的区分开。
+    /// 常驻窗口只从抽屉里放出这一类。
+    switch_hidden: HashSet<i64>,
+    /// 主隐藏顺带藏起来的「跟随主隐藏」程序集，主显示时一并放出；手动切换过的移出。
+    main_followers: Vec<String>,
     /// 核心自行写配置的次数，经 `Response::Status` 回报给配置界面。
     config_rev: u64,
 }
@@ -339,9 +355,10 @@ fn state_cell<'a>(hwnd: HWND) -> Option<&'a RefCell<AgentState>> {
 }
 /// 退出核心。`reason` 写进会话结束标记。
 fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
-    // 启用工作区与各工作区抽屉里藏着的窗口都还回来。
+    // 启用工作区、各工作区抽屉与各程序集里藏着的窗口都还回来。
     let parked: Vec<String> = state.deck_stash.keys().cloned().collect();
     let mut outcomes = vec![state.controller.show()];
+    outcomes.extend(state.release_all_sets());
     outcomes.extend(
         state
             .release_stashes(parked)
@@ -408,6 +425,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 HK_DECK_CYCLE => state.cycle_deck(hwnd, Trigger::Hotkey),
                 HK_CAPTURE_WINDOWS => state.apply_capture_windows(hwnd, Trigger::Hotkey),
                 HK_CAPTURE_DECK => state.apply_capture_as_deck(hwnd, Trigger::Hotkey),
+                id if id >= HK_SET_BASE => {
+                    let i = (id - HK_SET_BASE) as usize;
+                    if let Some(set) = state.config.sets.get(i) {
+                        let target = set.id.clone();
+                        state.toggle_set(&target, Trigger::Hotkey);
+                    }
+                }
                 id if id >= HK_DECK_BASE => {
                     // ID 里带着工作区的序号，据此反查是哪一个。
                     let i = (id - HK_DECK_BASE) as usize;
@@ -467,6 +491,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 MENU_AUTO_HIDE => toggle_auto_hide(state, hwnd),
                 MENU_AUTOSTART => toggle_autostart(state),
                 MENU_QUIT => quit(state, hwnd, "托盘菜单"),
+                id if id >= MENU_SET_BASE => {
+                    if let Some(set) = state.config.sets.get(id - MENU_SET_BASE) {
+                        let target = set.id.clone();
+                        state.toggle_set(&target, Trigger::TrayMenu);
+                    }
+                }
                 id => {
                     if let Some(i) = deck_index_from_menu_id(id, state.config.decks.len())
                         && let Some(deck) = state.config.decks.get(i)
@@ -490,7 +520,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             } else {
                 Trigger::MouseButton
             };
-            if state.controller.is_hidden() {
+            if state.main_hidden() {
                 if allow_restore {
                     state.apply_show(trigger);
                 }
@@ -537,7 +567,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if zonedeck_domain::idle::should_auto_hide(
                         idle_ms,
                         state.config.setting.auto_hide_time,
-                        state.controller.tracks_any(),
+                        state.controller.tracks_any() || state.main_hidden(),
                     ) {
                         state.apply_hide(Trigger::Idle);
                     }
@@ -771,6 +801,10 @@ pub fn run(mut options: AgentOptions) {
         recovery_path,
         controller: HideController::new(WindowsWindowManager, effects_worker.effects()),
         deck_stash: HashMap::new(),
+        set_stash: HashMap::new(),
+        adoption: adopt::Adoption::default(),
+        switch_hidden: HashSet::new(),
+        main_followers: Vec::new(),
         effects_worker: Some(effects_worker),
         power_stats,
         persist_warned: false,
@@ -848,8 +882,12 @@ pub fn run(mut options: AgentOptions) {
         let mut state = state.borrow_mut();
         state.win_event_hook = WinEventHook::install(hwnd);
         if state.win_event_hook.is_none() {
-            log_warn!("窗口事件钩子安装失败，隐藏记录仅在触发隐藏 / 恢复时维护");
+            log_warn!(
+                "窗口事件钩子安装失败，隐藏记录仅在触发隐藏 / 恢复时维护，新窗口也不会临时归入工作区"
+            );
         }
+        // 启动时已在的窗口一律算见过，永不临时归入工作区。
+        state.adoption.seed();
         state.sync_monitoring(hwnd);
     }
 

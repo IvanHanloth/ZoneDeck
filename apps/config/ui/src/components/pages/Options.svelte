@@ -264,7 +264,6 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   <SettingsCard
     icon={IconFileText}
     label={t("options.privacyPolicy")}
-    description={t("options.privacyPolicyDesc")}
     external
     onclick={openPrivacy}
   />

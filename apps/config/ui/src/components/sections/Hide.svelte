@@ -11,7 +11,8 @@
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   // 全局配置页传入 global_scope，工作区页传入摊开的生效配置。
-  let {setting: s} = $props();
+  // 程序集只管自己绑定的窗口，没有「同时隐藏前台窗口」这一项。
+  let {setting: s, kind = "workspace"} = $props();
 
   const pauseOff = $derived(!s.send_before_hide);
   // 展开态由 SettingsExpander 的 autoExpand 负责联动，这里只存状态。
@@ -24,18 +25,19 @@
             label={t("hide.muteAfterHide")}>
     {#snippet control()}<ToggleSwitch bind:checked={s.mute_after_hide} />{/snippet}
   </SettingsCard>
+  {#if kind !== "set"}
     <SettingsCard
             description={t("hide.hideCurrentDesc")} field="hide_current" icon={IconAppWindow}
             label={t("hide.hideCurrent")}>
     {#snippet control()}<ToggleSwitch bind:checked={s.hide_current} />{/snippet}
   </SettingsCard>
+  {/if}
   <SettingsExpander
           field="send_before_hide"
     bind:open={pauseExpanded}
     autoExpand={s.send_before_hide}
     icon={IconPause}
     label={t("hide.sendPause")}
-    description={t("hide.sendPauseDesc")}
   >
     {#snippet control()}<ToggleSwitch bind:checked={s.send_before_hide} />{/snippet}
 
@@ -44,7 +46,6 @@
       variant="sub"
       icon={IconPlay}
       label={t("hide.resumeMedia")}
-      description={t("hide.resumeMediaDesc")}
       disabled={pauseOff}
     >
       {#snippet control()}

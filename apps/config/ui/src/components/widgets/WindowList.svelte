@@ -9,7 +9,8 @@
   import Flyout from "../fluent/Flyout.svelte";
   import { groupByProcess, splitByVisibility } from "../../lib/domain/grouping.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
-  import { NO_TITLE } from "../../lib/domain/grouping.js";
+  import { NO_TITLE, hasProcessIdentity } from "../../lib/domain/grouping.js";
+  import { programKey } from "../../lib/domain/bindings.js";
   import {app} from "../../lib/stores/app.svelte.js";
 
   let {
@@ -19,8 +20,14 @@
     search = $bindable(""),
     showBackground = $bindable(false),
     showUntitled = $bindable(false),
+    // 传数组时程序那一行也能勾，勾上表示整个程序（含以后新开的窗口）；为 null 时只能勾窗口。
+    programs = $bindable(null),
     onrefresh,
   } = $props();
+
+  function toggleProgram(key) {
+    programs = programs.includes(key) ? programs.filter((k) => k !== key) : [...programs, key];
+  }
 
   let searchOpen = $state(false);
   let menuOpen = $state(false);
@@ -105,27 +112,52 @@
   </div>
 </div>
 
+{#snippet procHead(group)}
+  {#if app.icons[group.path]}
+    <img class="proc-icon" src={app.icons[group.path]} alt="" />
+  {:else}
+    <span class="proc-icon fallback"><IconAppWindow width="14" height="14" /></span>
+  {/if}
+  <span class="name">{group.process}</span>
+{/snippet}
+
+{#snippet winLine(w)}
+  <span class="wtitle">{w.title === NO_TITLE ? t("common.noTitleWindow") : w.title}</span>
+  <span class="meta">PID {w.PID}</span>
+{/snippet}
+
 {#snippet section(list, label)}
   {#if list.length}
     {#if label}
       <div class="section-label">{label}<span>{list.length}</span></div>
     {/if}
     {#each groupByProcess(list) as group (group.process)}
+      {@const key = programKey(group.windows[0])}
+      {@const pickable = programs !== null && hasProcessIdentity(group.windows[0])}
+      {@const whole = pickable && programs.includes(key)}
       <div class="proc-group">
-        <div class="proc-name">
-          {#if app.icons[group.path]}
-            <img class="proc-icon" src={app.icons[group.path]} alt="" />
-          {:else}
-            <span class="proc-icon fallback"><IconAppWindow width="14" height="14" /></span>
-          {/if}
-          <span class="name">{group.process}</span>
-        </div>
+        {#if pickable}
+          <div class="lv-row proc-name pickable">
+            <CheckBox block small checked={whole} onchange={() => toggleProgram(key)} title={group.path}>
+              {@render procHead(group)}
+              <span class="whole">{t("binding.wholeProgram")}</span>
+            </CheckBox>
+          </div>
+        {:else}
+          <div class="proc-name">{@render procHead(group)}</div>
+        {/if}
         {#each group.windows as w (w.hwnd + "-" + w.process)}
           <div class="lv-row win-item">
-            <CheckBox block small bind:group={selected} value={w.hwnd} title={w.path}>
-              <span class="wtitle">{w.title === NO_TITLE ? t("common.noTitleWindow") : w.title}</span>
-              <span class="meta">PID {w.PID}</span>
-            </CheckBox>
+            {#if whole}
+              <!-- 整个程序已选上，单个窗口跟着算进去 -->
+              <CheckBox block small checked disabled title={w.path}>
+                {@render winLine(w)}
+              </CheckBox>
+            {:else}
+              <CheckBox block small bind:group={selected} value={w.hwnd} title={w.path}>
+                {@render winLine(w)}
+              </CheckBox>
+            {/if}
           </div>
         {/each}
       </div>
@@ -235,6 +267,29 @@
     color: var(--text-2);
     padding: 4px 8px;
     font-size: 12px;
+  }
+  /* 可勾的程序行：与窗口行同高，勾选框对齐窗口行 */
+  .proc-name.pickable {
+    padding: 0;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .proc-name.pickable .name {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  /* 「整个程序」只在指向或勾上时出现，免得每一行都重复一遍 */
+  .whole {
+    flex: none;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 400;
+    visibility: hidden;
+  }
+  .pickable:hover .whole,
+  .pickable:focus-within .whole,
+  .pickable:has(input:checked) .whole {
+    visibility: visible;
   }
   .proc-icon {
     width: 16px;

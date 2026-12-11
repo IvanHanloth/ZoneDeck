@@ -64,7 +64,7 @@ Once the tray icon is hidden you cannot click it to restore or open the settings
 
 When hiding is triggered, the ZoneDeck settings window is **hidden along with everything else** if it happens to be open, and comes back with the rest on restore; if it is not open, it is left alone.
 
-- **On** by default.
+- **Off** by default on a new install; an existing configuration keeps its value after upgrading.
 - [Open the settings window](/en/guide/notifications#tray-icon-click-actions) on the tray releases it first, so the settings window is always one click away while the icon is there.
 - With [process freezing](/en/guide/freeze) enabled, the settings window is frozen once hidden.
 - Switching workspaces never puts the settings window away.

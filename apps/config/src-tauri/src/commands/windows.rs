@@ -1,4 +1,4 @@
-//! 窗口：枚举、拾取、图标、以及经核心隐藏 / 恢复。
+//! 窗口：枚举、捕获、图标、以及经核心隐藏 / 恢复。
 
 use zonedeck_common::ipc::Command;
 use zonedeck_common::model::WindowInfo;
@@ -23,10 +23,10 @@ pub async fn list_windows() -> Vec<WindowInfo> {
     .await
 }
 
-/// 窗口拾取：用户在屏幕上指一个窗口，返回它的完整信息；取消时返回 `None`。
+/// 窗口捕获：用户在屏幕上指一个窗口，返回它的完整信息；取消时返回 `None`。
 ///
-/// 拾取过程自带消息循环并占住整条线程，故走 `blocking`。配置窗口先收起来——
-/// 挡在前面就没法去指别的窗口了——拾取结束再弹回来。返回的是枚举列表里的那一条，
+/// 捕获过程自带消息循环并占住整条线程，故走 `blocking`。配置窗口先收起来——
+/// 挡在前面就没法去指别的窗口了——捕获结束再弹回来。返回的是枚举列表里的那一条，
 /// 字段与「现有窗口」列表完全一致，建规则的路径照常共用。
 #[tauri::command]
 pub async fn pick_window(app: AppHandle) -> Option<WindowInfo> {
@@ -66,7 +66,7 @@ pub(crate) async fn pick_window_blocking() -> Option<WindowInfo> {
         use zonedeck_domain::ports::WindowManager;
         let hwnd = zonedeck_picker::pick_window(zonedeck_picker::PickMode::Bind)?;
         let mgr = zonedeck_platform::manager();
-        // 拾取到的窗口可能没被枚举收录（无标题、后台等），那就现场补一条。
+        // 捕获到的窗口可能没被枚举收录（无标题、后台等），那就现场补一条。
         mgr.enumerate()
             .into_iter()
             .find(|w| w.hwnd == hwnd)

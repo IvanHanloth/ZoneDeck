@@ -49,7 +49,6 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
 </script>
 
 <div class="whitelist">
-  <p class="intro">{t("whitelist.intro")}</p>
   <div class="grid">
     <div class="avail">
       <WindowList
@@ -82,12 +81,6 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
     gap: 10px;
     height: 100%;
     min-height: 0;
-  }
-  .intro {
-    flex: none;
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--text-2);
   }
   .grid {
     flex: 1;

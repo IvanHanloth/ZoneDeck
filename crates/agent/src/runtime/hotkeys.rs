@@ -16,6 +16,7 @@ use zonedeck_platform::input::keyboard;
 use zonedeck_platform::logging;
 
 use super::decks::deck_label;
+use super::sets::set_label;
 use super::log_fmt::{hotkey_duplicate_message, hotkey_failure_message, is_hotkey_taken};
 
 /// 固定功能的热键 ID。工作区直达键另从 [`HK_DECK_BASE`] 起排。
@@ -29,6 +30,8 @@ pub(super) const HK_CAPTURE_WINDOWS: i32 = 7;
 pub(super) const HK_CAPTURE_DECK: i32 = 8;
 /// 工作区直达键的起始 ID，第 n 个工作区占 `HK_DECK_BASE + n`。
 pub(super) const HK_DECK_BASE: i32 = 100;
+/// 程序集切换键的起始 ID，第 n 个程序集占 `HK_SET_BASE + n`；须排在所有工作区之后。
+pub(super) const HK_SET_BASE: i32 = 5000;
 
 /// 一条没能生效的热键。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,6 +344,17 @@ fn hotkey_specs(config: &Config, lang: Lang) -> Vec<HotkeySpec<'_>> {
             label: format!("工作区「{name}」直达"),
             name: i18n::tf_in(lang, Msg::HotkeyNameDeckDirect, &[("name", &name)]),
             raw: &deck.hotkey,
+            hook: false,
+            swallow: false,
+        }
+    }));
+    specs.extend(config.sets.iter().enumerate().map(|(i, set)| {
+        let name = set_label(set, i, lang);
+        HotkeySpec {
+            id: HK_SET_BASE + i as i32,
+            label: format!("程序集「{name}」切换"),
+            name: i18n::tf_in(lang, Msg::HotkeyNameSetToggle, &[("name", &name)]),
+            raw: &set.hotkey,
             hook: false,
             swallow: false,
         }

@@ -365,6 +365,63 @@ impl WindowManager for WindowsWindowManager {
     }
 }
 
+/// DWM 是否把窗口「隐去」（UWP 挂起、不在当前虚拟桌面、输入法宿主等）。
+/// 这类窗口 `IsWindowVisible` 为真，屏幕上却看不见。
+pub fn is_cloaked(hwnd: i64) -> bool {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    let mut value: u32 = 0;
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd_from(hwnd),
+            DWMWA_CLOAKED,
+            (&raw mut value).cast::<c_void>(),
+            size_of::<u32>() as u32,
+        )
+        .is_ok()
+            && value != 0
+    }
+}
+
+/// 桌面、任务栏与系统外壳的顶层窗口类名：它们从来不是用户意义上的「应用窗口」。
+const SHELL_CLASSES: &[&str] = &[
+    "Progman",
+    "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+    "NotifyIconOverflowWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+    "XamlExplorerHostIslandWindow",
+    "MultitaskingViewFrame",
+    "ForegroundStaging",
+    "Shell_InputSwitchTopLevelWindow",
+];
+
+/// 窗口类名；取不到时为空串。
+pub fn class_name(hwnd: i64) -> String {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut buf = [0u16; 256];
+    let len = unsafe { GetClassNameW(hwnd_from(hwnd), &mut buf) };
+    if len <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+/// 是不是桌面、任务栏等系统外壳窗口（按类名，外加桌面窗口与外壳窗口本身）。
+pub fn is_shell_window(hwnd: i64) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetShellWindow};
+    let h = hwnd_from(hwnd);
+    if unsafe { h == GetDesktopWindow() || h == GetShellWindow() } {
+        return true;
+    }
+    is_shell_class(&class_name(hwnd))
+}
+
+fn is_shell_class(class: &str) -> bool {
+    SHELL_CLASSES.contains(&class)
+}
+
 /// 本平台的窗口管理实现。
 pub fn manager() -> impl WindowManager {
     WindowsWindowManager
@@ -373,6 +430,26 @@ pub fn manager() -> impl WindowManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_and_taskbar_classes_are_shell_windows() {
+        for class in [
+            "Progman",
+            "WorkerW",
+            "Shell_TrayWnd",
+            "Windows.UI.Core.CoreWindow",
+        ] {
+            assert!(is_shell_class(class), "{class}");
+        }
+        for class in [
+            "Notepad",
+            "Chrome_WidgetWin_1",
+            "ApplicationFrameWindow",
+            "",
+        ] {
+            assert!(!is_shell_class(class), "{class}");
+        }
+    }
 
     #[test]
     fn process_name_extracts_basename() {

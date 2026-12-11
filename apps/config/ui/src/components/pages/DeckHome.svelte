@@ -1,6 +1,12 @@
 <script>
-    // 工作区概览：预览与改名、直达热键、替换绑定、单独设置的项与删除。
-    import {tick} from "svelte";
+    // 工作区 / 程序集概览：预览与改名、热键、替换绑定、单独设置的项与删除。
+    // 两种组共用这一页，差别只在文案、热键的含义与「最后一个工作区不可删」。
+    // 工作区多一个「新开的窗口归入此工作区」开关和它收下的临时窗口；程序集换成「跟随隐藏热键」。
+    import {onMount, tick} from "svelte";
+    import IconAppWindow from "~icons/lucide/app-window";
+    import IconEyeOff from "~icons/lucide/eye-off";
+    import IconHourglass from "~icons/lucide/hourglass";
+    import IconSquarePlus from "~icons/lucide/square-plus";
     import IconKeyboard from "~icons/lucide/keyboard";
     import IconPencil from "~icons/lucide/pencil";
     import IconReplace from "~icons/lucide/replace";
@@ -8,6 +14,7 @@
     import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
     import IconTrash from "~icons/lucide/trash-2";
     import SettingsCard from "../fluent/SettingsCard.svelte";
+    import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import DeckPreview from "../widgets/DeckPreview.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
@@ -18,6 +25,8 @@
         deckName,
         deckRules,
         decks,
+        groupsOf,
+        kindOf,
         effectiveScope,
         globalScope,
         removeDeck,
@@ -26,16 +35,46 @@
     } from "../../lib/stores/decks.svelte.js";
     import {revertWithUndo} from "../../lib/stores/override.svelte.js";
     import {refreshWindows} from "../../lib/stores/windows.svelte.js";
+    import {bindTemporary, pinTemporary, refreshTemporary, temporaryOf} from "../../lib/stores/temporary.svelte.js";
     import {capturable, fallbackName, replaceSummary, settleDeckName} from "../../lib/domain/decks.js";
     import {formatField, scopeSections} from "../../lib/domain/scopeView.js";
+    import {listTabOf} from "../../lib/ui/nav.js";
 
     /** 正在配置的工作区，由 App 传入。 */
     let {deck} = $props();
 
+    const kind = $derived(kindOf(deck));
+    const isSet = $derived(kind === "set");
     const name = $derived(deckName(deck));
     const rules = $derived(deckRules(deck));
-    /** 只剩一个工作区时不可删，同管理对话框。 */
-    const last = $derived(decks().length < 2);
+    /** 只剩一个工作区时不可删，同管理对话框；程序集可以一个都没有。 */
+    const last = $derived(!isSet && decks().length < 2);
+    /** 这个工作区收下的临时窗口；程序集没有。 */
+    const temps = $derived(isSet ? [] : temporaryOf(deck?.id));
+
+    onMount(() => {
+        if (!isSet) refreshTemporary();
+    });
+
+    /** 临时窗口的显示名：没有标题时退回进程名。 */
+    function tempName(w) {
+        return w.title || w.process || t("common.noTitleWindow");
+    }
+
+    /** 处理完一行，焦点交给下一行的同一个按钮；整块都处理完了就交给「单独设置的项」。 */
+    async function settleTemp(action, w, e) {
+        const act = e.currentTarget.dataset.act;
+        const rows = [...(tempBlock?.querySelectorAll(".temps li") ?? [])];
+        const i = rows.findIndex((r) => r.dataset.hwnd === String(w.hwnd));
+        action();
+        await tick();
+        const next = tempBlock?.querySelectorAll(`.temps li [data-act="${act}"]`) ?? [];
+        (next[Math.min(i, next.length - 1)] ?? (temps.length ? tempBlock : block))?.focus();
+    }
+
+    /** 临时窗口整块；最后一行处理完后焦点落在这里。 */
+    let tempBlock = $state(null);
+
     /** 单独设置的行，按页面顺序排成一列。 */
     const custom = $derived(
         scopeSections(effectiveScope(deck), deck?.overrides, t, true).flatMap((s) => s.rows),
@@ -63,7 +102,7 @@
     function commitRename() {
         if (!renaming) return;
         renaming = false;
-        updateDeck(deck, {name: settleDeckName(deck, draft, decks(), t)});
+        updateDeck(deck, {name: settleDeckName(deck, draft, groupsOf(kind), t, kind)});
     }
 
     /** 回车落定、Esc 放弃，焦点回到名字上。 */
@@ -125,7 +164,7 @@
         const removed = name;
         if (!removeDeck(deck.id)) return;
         toast(t("home.deleted", {name: removed}));
-        exitDeck();
+        exitDeck(listTabOf(kind));
     }
 </script>
 
@@ -139,8 +178,8 @@
             {#if renaming}
                 <input
                         class="input name-input"
-                        aria-label={t("deckHome.renameAria")}
-                        placeholder={fallbackName(deck, t)}
+                        aria-label={t(isSet ? "sets.renameAria" : "deckHome.renameAria")}
+                        placeholder={fallbackName(deck, t, kind)}
                         bind:value={draft}
                         onblur={commitRename}
                         onkeydown={onRenameKey}
@@ -159,12 +198,82 @@
     <div class="stack">
         <HotkeyRecorder
                 icon={IconKeyboard}
-                label={t("home.deckHotkey")}
-                description={t("home.deckHotkeyDesc")}
+                label={t(isSet ? "sets.hotkey" : "home.deckHotkey")}
+                description={t(isSet ? "sets.hotkeyDesc" : "home.deckHotkeyDesc")}
                 bind:value={() => deck.hotkey, (hotkey) => updateDeck(deck, {hotkey})}
                 switches={false}
                 owner={"deck:" + deck.id}
         />
+
+        {#if isSet}
+            <SettingsCard
+                    icon={IconEyeOff}
+                    label={t("sets.followHide")}
+                    description={t("sets.followHideDesc")}
+            >
+                {#snippet control()}
+                    <ToggleSwitch
+                            bind:checked={() => !!deck.follow_main_hide, (v) => updateDeck(deck, {follow_main_hide: v})}
+                    />
+                {/snippet}
+            </SettingsCard>
+        {:else}
+            <SettingsCard
+                    icon={IconSquarePlus}
+                    label={t("deckHome.adoptNew")}
+                    description={t("deckHome.adoptNewDesc")}
+            >
+                {#snippet control()}
+                    <ToggleSwitch
+                            bind:checked={() => deck.adopt_new_windows ?? true, (v) => updateDeck(deck, {adopt_new_windows: v})}
+                    />
+                {/snippet}
+            </SettingsCard>
+
+            {#if temps.length}
+                <div bind:this={tempBlock} tabindex="-1">
+                    <SettingsCard
+                            count={temps.length}
+                            icon={IconHourglass}
+                            label={t("temporary.title")}
+                            description={t("temporary.desc")}
+                    >
+                        <ul class="rows temps" aria-label={t("temporary.title")}>
+                            {#each temps as w (w.hwnd)}
+                                <li class="temp-row row" class:off={!w.visible} data-hwnd={w.hwnd}>
+                                    {#if app.icons[w.path]}
+                                        <img class="ic" src={app.icons[w.path]} alt=""/>
+                                    {:else}
+                                        <span class="ic fallback" aria-hidden="true"><IconAppWindow width="14" height="14"/></span>
+                                    {/if}
+                                    <span class="temp-text">
+                                        <span class="temp-title" title={tempName(w)}>{tempName(w)}</span>
+                                        <span class="temp-proc" title={w.path || w.process}>{w.process || t("common.unknownProcess")}</span>
+                                    </span>
+                                    {#if !w.visible}
+                                        <span class="badge">{t("temporary.hidden")}</span>
+                                    {/if}
+                                    <span class="temp-actions">
+                                        <button
+                                                class="mini"
+                                                data-act="bind"
+                                                aria-label={t("temporary.bindAria", {name: tempName(w)})}
+                                                onclick={(e) => settleTemp(() => bindTemporary(deck, w), w, e)}
+                                        >{t("temporary.bind")}</button>
+                                        <button
+                                                class="mini"
+                                                data-act="pin"
+                                                aria-label={t("temporary.pinAria", {name: tempName(w)})}
+                                                onclick={(e) => settleTemp(() => pinTemporary(deck.id, w), w, e)}
+                                        >{t("temporary.pin")}</button>
+                                    </span>
+                                </li>
+                            {/each}
+                        </ul>
+                    </SettingsCard>
+                </div>
+            {/if}
+        {/if}
 
         <SettingsCard
                 description={t("deckHome.captureDesc")}
@@ -213,7 +322,7 @@
         <!-- 删不了的原因写成说明文字：禁用的按钮不进 Tab 序列，title 谁也读不到 -->
         <SettingsCard
                 icon={IconTrash}
-                label={t("home.delete")}
+                label={t(isSet ? "sets.delete" : "home.delete")}
                 description={last ? t("home.deleteLast") : ""}
         >
             {#snippet control()}
@@ -251,11 +360,11 @@
         {/snippet}
     </ContentDialog>
 
-    <ContentDialog closable={false} bind:open={() => pending === "delete", () => (pending = null)} title={t("home.deleteTitle")}>
+    <ContentDialog closable={false} bind:open={() => pending === "delete", () => (pending = null)} title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}>
         <p class="dialog-body">{t("home.deleteConfirm", {name})}</p>
         {#snippet footer()}
             <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
-            <button class="btn danger" onclick={doDelete}>{t("home.delete")}</button>
+            <button class="btn danger" onclick={doDelete}>{t(isSet ? "sets.delete" : "home.delete")}</button>
         {/snippet}
     </ContentDialog>
 {/if}
@@ -350,5 +459,73 @@
 
     .row + .row {
         border-top: 1px solid var(--divider);
+    }
+
+    /* 临时窗口：图标、标题与进程名、状态，两个动作靠右；窄了动作换到下一行 */
+    .temp-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        min-height: 44px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    .ic {
+        flex: none;
+        width: 16px;
+        height: 16px;
+    }
+
+    .ic.fallback {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-2);
+    }
+
+    .temp-text {
+        flex: 1 1 0;
+        min-width: 96px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .temp-title,
+    .temp-proc {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .temp-proc {
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--text-2);
+    }
+
+    /* 随工作区收起的窗口淡一档，状态另有文字说明 */
+    .temp-row.off .ic,
+    .temp-row.off .temp-title {
+        opacity: 0.6;
+    }
+
+    .badge {
+        flex: none;
+        font-size: 12px;
+        line-height: 16px;
+        padding: 1px 8px;
+        white-space: nowrap;
+        border-radius: 99px;
+        color: var(--text-2);
+        background: var(--control-alt);
+    }
+
+    .temp-actions {
+        flex: none;
+        display: flex;
+        gap: 6px;
+        margin-inline-start: auto;
     }
 </style>

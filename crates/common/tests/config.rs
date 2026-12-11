@@ -51,10 +51,10 @@ fn parses_full_v21_config_and_migrates_binding() {
     assert!(!c.setting.mute_after_hide);
     assert_eq!(c.setting.auto_hide_time, 15);
     assert!(c.hide_binding.is_empty(), "迁移后旧字段应清空");
-    assert_eq!(c.window_rules.len(), 1);
-    assert_eq!(c.window_rules[0].process, "WeChat.exe");
-    assert_eq!(c.window_rules[0].pid, 8888);
-    assert!(!c.window_rules[0].is_regex(), "迁移出的规则应为精确规则");
+    assert_eq!(c.sets[0].window_rules.len(), 1);
+    assert_eq!(c.sets[0].window_rules[0].process, "WeChat.exe");
+    assert_eq!(c.sets[0].window_rules[0].pid, 8888);
+    assert!(!c.sets[0].window_rules[0].is_regex(), "迁移出的规则应为精确规则");
 }
 
 #[test]
@@ -385,7 +385,7 @@ fn null_array_elements_are_dropped() {
         r#"{"process_rules": [null, {"path": "C:\\a.exe"}, null, {"path": "C:\\b.exe"}]}"#,
     )
     .unwrap();
-    let paths: Vec<&str> = c.process_rules.iter().map(|r| r.path.as_str()).collect();
+    let paths: Vec<&str> = c.sets[0].process_rules.iter().map(|r| r.path.as_str()).collect();
     assert_eq!(paths, vec!["C:\\a.exe", "C:\\b.exe"]);
 }
 
@@ -476,8 +476,8 @@ fn tray_clicks_default_bindings() {
     assert_eq!(d.right, TRAY_ACTION_MENU, "右键默认出菜单");
     assert!(Setting::default().tray_enabled, "托盘图标默认显示");
     assert!(
-        Setting::default().hide_config_after_hide,
-        "配置窗口默认跟着一起藏"
+        !Setting::default().hide_config_after_hide,
+        "配置窗口默认不跟着一起藏：新手引导期间按隐藏热键不能把引导藏掉"
     );
 }
 
@@ -659,10 +659,11 @@ fn explicit_power_scope_wins_over_legacy_flag() {
     assert_eq!(c.setting.power_scope, POWER_SCOPE_IMAGE);
 }
 
-/// 「什么都没配」的配置文件：除 mouse 全关外，其余同默认值。
+/// 「什么都没配」的配置文件：除 mouse 全关、配置窗口照旧跟着藏外，其余同默认值。
 fn setting_from_old_file() -> Setting {
     Setting {
         mouse: MouseSetting::all_off(),
+        hide_config_after_hide: true,
         ..Setting::default()
     }
 }
@@ -680,8 +681,8 @@ fn migration_is_idempotent_and_preserves_existing_rules() {
         "hide_binding": [{"title": "旧的", "hwnd": 9, "process": "b.exe", "PID": 8, "path": "C:\\b.exe"}]
     }"#;
     let c = Config::from_json(json).unwrap();
-    assert_eq!(c.window_rules.len(), 1);
-    assert_eq!(c.window_rules[0].title, "已存在");
+    assert_eq!(c.sets[0].window_rules.len(), 1);
+    assert_eq!(c.sets[0].window_rules[0].title, "已存在");
     assert!(c.hide_binding.is_empty());
 }
 
@@ -694,9 +695,9 @@ fn process_rules_round_trip() {
         ]
     }"#;
     let c = Config::from_json(json).unwrap();
-    assert_eq!(c.process_rules.len(), 2);
-    assert!(!c.process_rules[0].is_regex());
-    assert!(c.process_rules[1].is_regex());
+    assert_eq!(c.sets[0].process_rules.len(), 2);
+    assert!(!c.sets[0].process_rules[0].is_regex());
+    assert!(c.sets[0].process_rules[1].is_regex());
 }
 
 /// 没有 `whitelist` 键时播种默认项。
@@ -754,7 +755,10 @@ fn whitelist_is_always_written_as_an_array() {
 #[test]
 fn empty_object_yields_all_defaults() {
     let c = Config::from_json("{}").unwrap();
-    assert_eq!(c, Config::default());
+    // 没有工作区列表的文件一律按 v3.2.0 迁移：默认工作区不收新窗口，其余同全新配置。
+    let mut expected = Config::default();
+    expected.decks[0].adopt_new_windows = false;
+    assert_eq!(c, expected);
 }
 
 #[test]
@@ -1729,4 +1733,154 @@ fn a_current_schema_config_gets_no_migration_note() {
     );
     assert_eq!(note, None);
     assert_eq!(c.hotkey.hide_hotkey, "F12");
+}
+
+/// v3.2.0 写出的配置：没有工作区，规则在顶层，schema 版本 v3.0.0.0。
+fn v320_json() -> &'static str {
+    r#"{
+        "version": "v3.0.0.0",
+        "app_version": "3.2.0",
+        "hotkey": {"hide_hotkey": "Ctrl+Q"},
+        "setting": {"mute_after_hide": false, "hide_current": true},
+        "window_rules": [{"title": "微信", "hwnd": 11, "process": "WeChat.exe"}],
+        "process_rules": [{"process": "Spotify.exe", "path": "C:\\Spotify.exe"}],
+        "whitelist": []
+    }"#
+}
+
+#[test]
+fn v320_rules_become_an_app_set_that_follows_the_main_hide() {
+    let c = Config::from_json(v320_json()).unwrap();
+    assert_eq!(c.decks.len(), 1, "只有一个默认工作区");
+    let deck = &c.decks[0];
+    assert_eq!(deck.id, DEFAULT_DECK_ID);
+    assert!(deck.window_rules.is_empty() && deck.process_rules.is_empty(), "默认工作区留空");
+    assert!(!deck.adopt_new_windows, "升级来的默认工作区不收新窗口");
+    assert!(c.window_rules.is_empty(), "顶层规则是启用工作区的镜像，也空了");
+
+    assert_eq!(c.sets.len(), 1, "旧绑定收进一个程序集");
+    let set = &c.sets[0];
+    assert_eq!(set.id, LEGACY_SET_ID);
+    assert_eq!(set.window_rules[0].title, "微信");
+    assert_eq!(set.process_rules[0].process, "Spotify.exe");
+    assert!(set.follow_main_hide, "隐藏热键与自动隐藏照旧作用于它");
+    assert!(set.overrides.is_empty(), "旧设置成为全局配置，程序集不带覆盖项");
+    assert!(!c.global_scope.mute_after_hide);
+    assert_eq!(c.hotkey.hide_hotkey, "Ctrl+Q", "隐藏热键原样保留");
+
+    let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(c, again, "迁移后再读一遍结果不变");
+}
+
+#[test]
+fn a_fresh_config_wants_the_full_onboarding() {
+    let c = Config::default();
+    assert_eq!(c.onboarding.pending, ONBOARDING_FRESH);
+    assert_eq!(c.onboarding.version, 0);
+    let c = Config::from_json("{}").unwrap();
+    assert_eq!(c.onboarding.pending, ONBOARDING_FRESH, "空文件按全新安装处理");
+}
+
+#[test]
+fn a_v320_config_wants_the_upgrade_onboarding_and_keeps_it() {
+    let c = Config::from_json(v320_json()).unwrap();
+    assert_eq!(c.onboarding.pending, ONBOARDING_UPGRADE);
+    let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(again.onboarding.pending, ONBOARDING_UPGRADE, "写出再读，待办仍在");
+    let bare = Config::from_json(r#"{"version": "v3.0.0.0", "app_version": "3.2.0"}"#).unwrap();
+    assert_eq!(bare.onboarding.pending, ONBOARDING_FRESH, "没有旧绑定的走全新流程");
+}
+
+#[test]
+fn a_config_with_workspaces_but_no_onboarding_key_is_done() {
+    let c = Config::from_json(r#"{"decks": [{"id": "default"}]}"#).unwrap();
+    assert_eq!(c.onboarding.pending, "", "3.2 之后的老配置不再弹引导");
+    assert_eq!(c.onboarding.version, 0);
+}
+
+#[test]
+fn onboarding_round_trips_and_drops_unknown_pending() {
+    let c = Config::from_json(
+        r#"{"decks": [{"id": "default"}], "onboarding": {"pending": "", "version": 1}}"#,
+    )
+    .unwrap();
+    assert_eq!(c.onboarding.pending, "");
+    assert_eq!(c.onboarding.version, ONBOARDING_VERSION);
+    let back = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(c, back);
+    let odd = Config::from_json(
+        r#"{"decks": [{"id": "default"}], "onboarding": {"pending": "later"}}"#,
+    )
+    .unwrap();
+    assert_eq!(odd.onboarding.pending, "", "未知取值归为空");
+}
+
+#[test]
+fn a_v320_config_without_rules_gets_no_empty_set() {
+    let c = Config::from_json(r#"{"version": "v3.0.0.0", "app_version": "3.2.0"}"#).unwrap();
+    assert!(c.sets.is_empty());
+    assert!(!c.decks[0].adopt_new_windows);
+}
+
+#[test]
+fn new_workspaces_take_new_windows_and_only_sets_follow_the_main_hide() {
+    let json = r#"{
+        "decks": [{"id": "default"}, {"id": "b", "follow_main_hide": true}],
+        "sets": [{"id": "s", "adopt_new_windows": true, "follow_main_hide": true}],
+        "pinned_windows": [{"title": "音乐", "process": "music.exe"}]
+    }"#;
+    let c = Config::from_json(json).unwrap();
+    assert!(c.decks.iter().all(|d| d.adopt_new_windows), "工作区缺省收新窗口");
+    assert!(c.decks.iter().all(|d| !d.follow_main_hide), "跟随主隐藏只对程序集有意义");
+    assert!(!c.sets[0].adopt_new_windows, "程序集收不了新窗口");
+    assert!(c.sets[0].follow_main_hide);
+    assert_eq!(c.pinned_windows[0].title, "音乐");
+    assert!(Config::default().decks[0].adopt_new_windows, "全新安装的默认工作区收新窗口");
+}
+
+#[test]
+fn sets_round_trip_and_stay_out_of_the_workspace_list() {
+    let json = r#"{
+        "decks": [{"id": "default"}],
+        "sets": [
+            {"id": "chat", "name": "聊天", "hotkey": "Alt+C", "order": 3,
+             "process_rules": [{"process": "WeChat.exe"}]},
+            {"id": "music", "name": "音乐", "order": 1}
+        ],
+        "active_deck": "chat"
+    }"#;
+    let c = Config::from_json(json).unwrap();
+    assert_eq!(c.active_deck, "default", "程序集不能是当前工作区");
+    let names: Vec<_> = c.sets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["音乐", "聊天"], "程序集按自己的 order 排");
+    assert_eq!(c.sets[0].order, 0);
+    assert_eq!(c.sets[1].order, 1);
+    assert_eq!(c.sets[1].hotkey, "Alt+C");
+    let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(c, again);
+}
+
+#[test]
+fn set_ids_never_collide_with_workspace_ids() {
+    let json = r#"{
+        "decks": [{"id": "default"}, {"id": "a"}],
+        "sets": [{"id": "a"}, {"id": ""}, {"id": "default"}]
+    }"#;
+    let c = Config::from_json(json).unwrap();
+    let mut ids: Vec<_> = c.decks.iter().chain(&c.sets).map(|d| d.id.clone()).collect();
+    assert_eq!(c.decks[1].id, "a", "工作区的 id 优先保留");
+    let n = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), n, "两种组的 id 共用一个命名空间: {ids:?}");
+    assert!(c.sets.iter().all(|s| s.id.starts_with("set-")));
+}
+
+#[test]
+fn a_set_never_carries_the_hide_foreground_override() {
+    let json = r#"{"sets": [{"id": "s", "overrides": {"hide_current": true, "mute_after_hide": false}}]}"#;
+    let c = Config::from_json(json).unwrap();
+    assert_eq!(c.sets[0].overrides.hide_current, None);
+    assert_eq!(c.sets[0].overrides.mute_after_hide, Some(false), "其余覆盖项保留");
+    assert!(!c.effective_scope("s").mute_after_hide, "程序集也能取到生效配置");
 }

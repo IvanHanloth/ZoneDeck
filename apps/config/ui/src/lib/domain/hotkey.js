@@ -8,7 +8,7 @@ import IconArrowLeftRight from "~icons/lucide/arrow-left-right";
 import IconLayersPlus from "~icons/lucide/layers-plus";
 import IconCrosshair from "~icons/lucide/crosshair";
 import IconPower from "~icons/lucide/power";
-import {deckName} from "./decks.js";
+import {SET, deckName} from "./decks.js";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 
@@ -36,7 +36,6 @@ export const GLOBAL_HOTKEYS = [
   {
     field: "deck_cycle",
     labelKey: "hotkeys.deckCycle",
-    descKey: "hotkeys.deckCycleDesc",
     groupKey: "globalHotkeys.deckCard",
     icon: IconArrowLeftRight,
   },
@@ -50,7 +49,6 @@ export const GLOBAL_HOTKEYS = [
   {
     field: "capture_deck",
     labelKey: "hotkeys.captureDeck",
-    descKey: "hotkeys.captureDeckDesc",
     groupKey: "globalHotkeys.deckCard",
     icon: IconLayersPlus,
   },
@@ -168,7 +166,7 @@ export function hotkeyOwner(field) {
 }
 
 /**
- * 同时生效的全部热键：「热键」页 8 条与各工作区的直达热键，未设置的也在内。
+ * 同时生效的全部热键：「热键」页 8 条、各工作区的直达热键与各程序集的切换键，未设置的也在内。
  * 每条为 `{owner, combo, name}`，`owner` 的写法见 {@link hotkeyOwner}。
  */
 export function collectHotkeys(config, t) {
@@ -183,6 +181,12 @@ export function collectHotkeys(config, t) {
       owner: `deck:${deck.id}`,
       combo: deck.hotkey ?? "",
       name: deckName(deck, t),
+    })),
+    // 程序集的热键与工作区的同处一张表，录制时一起查冲突。
+    ...(config?.sets ?? []).map((set) => ({
+      owner: `deck:${set.id}`,
+      combo: set.hotkey ?? "",
+      name: deckName(set, t, SET),
     })),
   ];
 }

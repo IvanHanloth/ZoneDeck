@@ -73,7 +73,7 @@ apps/config      → common, domain, platform, picker    配置程序（zonedeck
 ```
 
 配置程序**不链接 agent**——托盘运行时的消息循环、钩子与状态机不会被编进配置程序。
-反过来 agent 也不链接 picker：窗口拾取是配置界面上的操作，常驻核心用不着。
+反过来 agent 也不链接 picker：窗口捕获是配置界面上的操作，常驻核心用不着。
 
 ```
 ZoneDeck/
@@ -120,7 +120,7 @@ ZoneDeck/
 │   │       logging.rs / i18n.rs             把系统时钟与系统语言接到 common 上
 │   │       single_instance.rs  命名互斥单实例
 │   │
-│   ├── picker/                     覆盖层窗口拾取器
+│   ├── picker/                     覆盖层窗口捕获器
 │   │   └── src/{lib,snapshot}.rs   配置程序的「绑定窗口」（Bind）与
 │   │                               「检查窗口」（Inspect）共用同一份实现
 │   │

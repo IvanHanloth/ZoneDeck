@@ -14,6 +14,7 @@ use zonedeck_platform::i18n;
 use super::commands::launch_settings;
 use super::decks::deck_entries;
 use super::menu::show_tray_menu;
+use super::sets::set_entries;
 use super::{AgentState, TRAY_CLICK_TIMER_ID, Trigger, WM_APP_IPC};
 
 /// 单击是否必须等过双击判定窗口才能执行。
@@ -30,11 +31,13 @@ fn run_tray_action(state: &mut AgentState, hwnd: HWND, action: &str) {
         TRAY_ACTION_TOGGLE => state.apply_toggle(Trigger::TrayClick),
         TRAY_ACTION_MENU => {
             let decks = deck_entries(&state.config, i18n::lang());
+            let sets = set_entries(state, i18n::lang());
             show_tray_menu(
                 hwnd,
-                state.controller.is_hidden(),
+                state.main_hidden(),
                 state.config.setting.auto_hide_enabled,
                 &decks,
+                &sets,
             );
             // 排干菜单模态期间积压的 IPC 命令。
             unsafe {

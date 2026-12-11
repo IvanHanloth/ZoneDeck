@@ -36,9 +36,9 @@
 
   // 三种点击各一行，顺序即界面顺序。
   const CLICKS = [
-    { key: "left", labelKey: "tray.left", descKey: "tray.leftDesc", icon: IconMousePointerClick },
+    { key: "left", labelKey: "tray.left", icon: IconMousePointerClick },
     { key: "double", labelKey: "tray.double", descKey: "tray.doubleDesc", icon: IconMousePointer2 },
-    { key: "right", labelKey: "tray.right", descKey: "tray.rightDesc", icon: IconMenu },
+    { key: "right", labelKey: "tray.right", icon: IconMenu },
   ];
 
   // 四种角标颜色，顺序即优先级；与核心 tray_badge.rs 一致。
@@ -64,15 +64,14 @@
 
   // 可逐项开关的通知事件。
   const EVENTS = [
-    { key: "on_start", labelKey: "notify.onStart", descKey: "notify.onStartDesc", icon: IconPlay },
-    { key: "on_quit", labelKey: "notify.onQuit", descKey: "notify.onQuitDesc", icon: IconCircleStop },
-    { key: "on_autostart", labelKey: "notify.onAutostart", descKey: "notify.onAutostartDesc", icon: IconPower },
-    { key: "on_hide", labelKey: "notify.onHide", descKey: "notify.onHideDesc", icon: IconEyeOff },
-    { key: "on_show", labelKey: "notify.onShow", descKey: "notify.onShowDesc", icon: IconEye },
+    { key: "on_start", labelKey: "notify.onStart", icon: IconPlay },
+    { key: "on_quit", labelKey: "notify.onQuit", icon: IconCircleStop },
+    { key: "on_autostart", labelKey: "notify.onAutostart", icon: IconPower },
+    { key: "on_hide", labelKey: "notify.onHide", icon: IconEyeOff },
+    { key: "on_show", labelKey: "notify.onShow", icon: IconEye },
     {
       key: "on_deck_switch",
       labelKey: "notify.onDeckSwitch",
-      descKey: "notify.onDeckSwitchDesc",
       icon: IconLayers,
     },
     // 屏幕中央的提示不是系统通知，与托盘图标无关，托盘关掉也照样生效。
@@ -113,7 +112,6 @@
   <SettingsExpander
     icon={IconPanelBottom}
     label={t("tray.enabled")}
-    description={t("tray.enabledDesc")}
     bind:open={clicksOpen}
     autoExpand={s.tray_enabled}
   >
@@ -124,7 +122,7 @@
         variant="sub"
         icon={click.icon}
         label={t(click.labelKey)}
-        description={t(click.descKey)}
+        description={click.descKey ? t(click.descKey) : ""}
         disabled={trayOff}
       >
         {#snippet control()}
@@ -183,13 +181,13 @@
     <InfoBar disabled={trayOff}>{t("notify.trayPriorityNote")}</InfoBar>
   </SettingsExpander>
 
-  <SettingsExpander icon={IconBell} label={t("tray.notify")} description={t("tray.notifyDesc")}>
+  <SettingsExpander icon={IconBell} label={t("tray.notify")}>
     {#each EVENTS as ev (ev.key)}
       <SettingsCard
         variant="sub"
         icon={ev.icon}
         label={t(ev.labelKey)}
-        description={t(ev.descKey)}
+        description={ev.descKey ? t(ev.descKey) : ""}
       >
         {#snippet control()}<ToggleSwitch bind:checked={n[ev.key]} />{/snippet}
       </SettingsCard>

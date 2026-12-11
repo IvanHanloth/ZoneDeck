@@ -1,29 +1,38 @@
 <script>
     // 工作区层的页头：面包屑「工作区 › 名称 ▾ › 页名」，后接启用状态。
+    // 编辑程序集时面包屑换成「程序集 › …」，状态换成显示 / 隐藏开关。
     import {tick} from "svelte";
     import IconArrowLeft from "~icons/lucide/arrow-left";
     import IconCheck from "~icons/lucide/check";
     import IconChevronDown from "~icons/lucide/chevron-down";
     import IconChevronRight from "~icons/lucide/chevron-right";
     import ListboxFlyout from "../fluent/ListboxFlyout.svelte";
+    import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {exitDeck} from "../../lib/stores/app.svelte.js";
-    import {activeDeckId, deckName, decks, switchDeck} from "../../lib/stores/decks.svelte.js";
-    import {editingDeck, setEditingDeck} from "../../lib/stores/editing.svelte.js";
+    import {activeDeckId, deckName, groupsOf, isSetHidden, switchDeck, toggleSet} from "../../lib/stores/decks.svelte.js";
+    import {editingDeck, editingKind, setEditingDeck} from "../../lib/stores/editing.svelte.js";
+    import {app} from "../../lib/stores/app.svelte.js";
+    import {listTabOf} from "../../lib/ui/nav.js";
 
     /** 当前页名。 */
     let {page} = $props();
 
     const deck = $derived(editingDeck());
+    const kind = $derived(editingKind());
+    const isSet = $derived(kind === "set");
     const name = $derived(deckName(deck));
-    const isActive = $derived(!!deck && deck.id === activeDeckId());
+    const isActive = $derived(!isSet && !!deck && deck.id === activeDeckId());
     const options = $derived(
-        decks().map((d) => ({
+        groupsOf(kind).map((d) => ({
             value: d.id,
             label: deckName(d),
-            hint: d.id === activeDeckId() ? t("home.active") : "",
+            hint: isSet
+                ? (isSetHidden(d.id) ? t("sets.hidden") : "")
+                : (d.id === activeDeckId() ? t("home.active") : ""),
         })),
     );
+    const back = () => exitDeck(listTabOf(kind));
     const selected = $derived(options.findIndex((o) => o.value === deck?.id));
 
     let trigger = $state(null);
@@ -50,11 +59,12 @@
 
 <div class="bar">
     <!-- 面包屑第一段也能返回，但导航折叠成窄条后不显眼，另给一个明确的返回键 -->
-    <button class="btn ghost icon back" title={t("deck.back")} aria-label={t("deck.back")} onclick={() => exitDeck()}>
+    <button class="btn ghost icon back" title={t(isSet ? "sets.back" : "deck.back")}
+            aria-label={t(isSet ? "sets.back" : "deck.back")} onclick={back}>
         <IconArrowLeft height="16" width="16"/>
     </button>
     <h1 class="type-subtitle crumbs" tabindex="-1">
-        <button class="crumb" onclick={() => exitDeck()}>{t("tab.home")}</button>
+        <button class="crumb" onclick={back}>{t(isSet ? "tab.sets" : "tab.home")}</button>
         <span class="sep" aria-hidden="true"><IconChevronRight height="14" width="14"/></span>
         <button
                 bind:this={trigger}
@@ -76,14 +86,28 @@
         <span class="page">{page}</span>
     </h1>
 
-    {#if isActive}
+    {#if isSet && deck}
+        {#if (deck.window_rules?.length ?? 0) + (deck.process_rules?.length ?? 0) > 0}
+        <!-- 开关的文字就是此刻的状态：显示着 / 已隐藏；没绑定窗口时没什么可切换的 -->
+        <span class="set-state">
+            <ToggleSwitch
+                    checked={!isSetHidden(deck.id)}
+                    disabled={!app.status.running}
+                    onLabel={t("sets.visible")}
+                    offLabel={t("sets.hidden")}
+                    ariaLabel={t("sets.toggleAria", {name})}
+                    onchange={() => toggleSet(deck.id)}
+            />
+        </span>
+        {/if}
+    {:else if isActive}
         <span class="state"><IconCheck height="14" width="14"/>{t("home.active")}</span>
     {:else if deck}
         <button class="mini" onclick={activate}>{t("deck.activate")}</button>
     {/if}
 </div>
 
-<span id="deck-picker-label" hidden>{t("deck.pickerAria")}</span>
+<span id="deck-picker-label" hidden>{t(isSet ? "sets.pickerAria" : "deck.pickerAria")}</span>
 
 <ListboxFlyout
         bind:this={listbox}
@@ -93,7 +117,7 @@
         {options}
         {selected}
         id="deck-picker"
-        ariaLabel={t("deck.pickerAria")}
+        ariaLabel={t(isSet ? "sets.pickerAria" : "deck.pickerAria")}
         minWidth={200}
         onpick={pick}
 />
@@ -177,7 +201,8 @@
     }
 
     .state,
-    .mini {
+    .mini,
+    .set-state {
         flex: none;
     }
 

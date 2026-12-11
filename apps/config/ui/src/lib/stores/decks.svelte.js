@@ -1,4 +1,8 @@
-// 工作区（Deck）状态助手：读取与维护 config.decks。
+// 工作区（Deck）与程序集状态助手：读取与维护 config.decks 与 config.sets。
+//
+// 两种组结构相同、id 共用一个命名空间：
+//   工作区 —— 同一时刻只有一个当前工作区，切换时收起上一个的窗口。
+//   程序集 —— 各自显示或隐藏一组窗口，不随工作区切换，也没有「当前」。
 //
 // 两条约定，与后端 `Config::normalize` 一致：
 //   规则   —— 各工作区存自己的一份；顶层 window_rules / process_rules 是
@@ -10,9 +14,11 @@ import {app} from "./app.svelte.js";
 import {scheduleSave} from "./save.svelte.js";
 import {toast} from "./toast.svelte.js";
 import { t } from "./i18n.svelte.js";
+import {invoke} from "../ipc/index.js";
 import * as pure from "../domain/decks.js";
 import {resolveScope} from "../domain/scope.js";
 import {windowRuleFromWindow} from "../domain/grouping.js";
+import {refreshTemporary} from "./temporary.svelte.js";
 
 export function decks() {
   return app.config?.decks ?? [];
@@ -22,14 +28,55 @@ export function activeDeckId() {
   return app.config?.active_deck ?? "";
 }
 
-/** 按 id 取工作区；找不到时返回 null。 */
-export function deckById(id) {
-  return decks().find((d) => d.id === id) ?? null;
+export function sets() {
+  return app.config?.sets ?? [];
 }
 
-/** 显示名：名称留空时按当前语言回退。 */
+/** 某种组的列表。 */
+export function groupsOf(kind) {
+  return kind === pure.SET ? sets() : decks();
+}
+
+/** 按 id 取工作区或程序集；找不到时返回 null。 */
+export function deckById(id) {
+  return decks().find((d) => d.id === id) ?? sets().find((d) => d.id === id) ?? null;
+}
+
+/** 这一组是工作区还是程序集。 */
+export function kindOf(group) {
+  return group && sets().some((s) => s.id === group.id) ? pure.SET : pure.WORKSPACE;
+}
+
+/** 显示名：名称留空时按当前语言与种类回退。 */
 export function deckName(deck) {
-  return pure.deckName(deck, t);
+  return pure.deckName(deck, t, kindOf(deck));
+}
+
+/** 核心报告的、此刻处于隐藏状态的程序集 id。 */
+export function hiddenSets() {
+  return app.status?.hidden_sets ?? [];
+}
+
+export function isSetHidden(id) {
+  return hiddenSets().includes(id);
+}
+
+/**
+ * 显示或隐藏一个程序集。这是运行时状态，不写进配置；
+ * 先就地翻转让开关立即响应，核心回报后以它为准。
+ */
+export async function toggleSet(id) {
+  const was = isSetHidden(id);
+  const set = deckById(id);
+  app.status.hidden_sets = was ? hiddenSets().filter((x) => x !== id) : [...hiddenSets(), id];
+  try {
+    const next = await invoke("toggle_set", {id});
+    if (Array.isArray(next)) app.status.hidden_sets = next;
+    toast(t(was ? "sets.shown" : "sets.hid", {name: deckName(set)}));
+  } catch (e) {
+    app.status.hidden_sets = was ? [...hiddenSets(), id] : hiddenSets().filter((x) => x !== id);
+    toast(t("sets.toggleFailed", {name: deckName(set)}), true);
+  }
 }
 
 /** 全局配置：所有工作区的基准。 */
@@ -56,6 +103,7 @@ export function ensureDecks() {
   if (!cfg) return;
   cfg.global_scope ??= {};
   if (!Array.isArray(cfg.decks)) cfg.decks = [];
+  if (!Array.isArray(cfg.sets)) cfg.sets = [];
   if (cfg.decks.length === 0) {
     cfg.decks.push({
         id: pure.DEFAULT_DECK_ID,
@@ -65,12 +113,16 @@ export function ensureDecks() {
         window_rules: structuredClone($state.snapshot(cfg.window_rules ?? [])),
         process_rules: structuredClone($state.snapshot(cfg.process_rules ?? [])),
         overrides: {},
+        adopt_new_windows: true,
+        follow_main_hide: false,
     });
     cfg.active_deck = pure.DEFAULT_DECK_ID;
   }
-  for (const [i, deck] of cfg.decks.entries()) {
-    deck.overrides ??= {};
-    if (typeof deck.order !== "number") deck.order = i;
+  for (const list of [cfg.decks, cfg.sets]) {
+    for (const [i, deck] of list.entries()) {
+      deck.overrides ??= {};
+      if (typeof deck.order !== "number") deck.order = i;
+    }
   }
   if (!cfg.decks.some((d) => d.id === cfg.active_deck)) {
     cfg.active_deck = cfg.decks[0].id;
@@ -90,23 +142,39 @@ export function switchDeck(id) {
   cfg.active_deck = id;
   // 立即落盘，核心据此重载并交换窗口。
   scheduleSave(0);
+  // 核心交换完窗口后，临时窗口的显示状态也跟着变了。
+  setTimeout(refreshTemporary, 800);
   toast(t("home.switched", { name: deckName(target) }));
   return true;
 }
 
 /** 新建工作区，返回其 id；名称留空时写入「工作区 {n}」。新工作区不带覆盖项，从全局配置起步。 */
 export function addDeck(name = "", hotkey = "") {
+  return addGroup(pure.WORKSPACE, name, hotkey);
+}
+
+/** 新建程序集，返回其 id；名称留空时写入「程序集 {n}」。 */
+export function addSet(name = "", hotkey = "") {
+  return addGroup(pure.SET, name, hotkey);
+}
+
+function addGroup(kind, name, hotkey) {
   const cfg = app.config;
   if (!cfg) return null;
-  const id = pure.newDeckId();
-  cfg.decks.push({
+  ensureDecks();
+  const list = kind === pure.SET ? cfg.sets : cfg.decks;
+  const id = pure.newDeckId(Math.random, kind === pure.SET ? "set" : "deck");
+  list.push({
       id,
-      name: name || pure.nextDeckName(cfg.decks, t),
+      name: name || pure.nextDeckName(list, t, kind),
       hotkey,
-      order: cfg.decks.length,
+      order: list.length,
       window_rules: [],
       process_rules: [],
       overrides: {},
+      // 新工作区默认收下启用期间新开的窗口；程序集不参与工作区切换，不收。
+      adopt_new_windows: kind !== pure.SET,
+      follow_main_hide: false,
   });
   return id;
 }
@@ -133,10 +201,17 @@ export function updateDeck(deck, fields) {
   if (deck) Object.assign(deck, fields);
 }
 
-/** 删除工作区；最后一个不可删。删的是启用中的则先切到相邻一个。 */
+/** 删除工作区或程序集；工作区最后一个不可删，删的是启用中的则先切到相邻一个。 */
 export function removeDeck(id) {
   const cfg = app.config;
-  if (!cfg || (cfg.decks?.length ?? 0) <= 1) return false;
+  if (!cfg) return false;
+  const setIndex = cfg.sets?.findIndex((d) => d.id === id) ?? -1;
+  if (setIndex >= 0) {
+    cfg.sets.splice(setIndex, 1);
+    renumber(cfg.sets);
+    return true;
+  }
+  if ((cfg.decks?.length ?? 0) <= 1) return false;
   const index = cfg.decks.findIndex((d) => d.id === id);
   if (index < 0) return false;
   // 删的是启用中的那个，先把相邻工作区装载到顶层，顶层才不会悬空。
@@ -144,24 +219,51 @@ export function removeDeck(id) {
     switchDeck(cfg.decks[(index + 1) % cfg.decks.length].id);
   }
   cfg.decks.splice(index, 1);
-  renumber();
+  renumber(cfg.decks);
   return true;
 }
 
-/** 把某个工作区挪到指定位置（0 起）；越界就不动。返回是否真的挪了。 */
+/** 把某个工作区或程序集挪到同类中的指定位置（0 起）；越界就不动。返回是否真的挪了。 */
 export function moveDeckTo(id, to) {
-  const list = app.config?.decks ?? [];
+  const list = groupsOf(kindOf(deckById(id)));
   const from = list.findIndex((d) => d.id === id);
   if (from < 0 || to < 0 || to >= list.length || to === from) return false;
   const [deck] = list.splice(from, 1);
   list.splice(to, 0, deck);
-  renumber();
+  renumber(list);
   return true;
 }
 
-/** order 重排成 0,1,2…，与后端归一的做法一致。 */
-function renumber() {
-  for (const [i, deck] of (app.config?.decks ?? []).entries()) {
+/** order 重排成 0,1,2…，与后端归一的做法一致。两种组各排各的。 */
+function renumber(list) {
+  for (const [i, deck] of list.entries()) {
     deck.order = i;
   }
 }
+
+/** 两种组合在一起的清单，供「这条规则还在哪些组里」查询。 */
+function allGroups() {
+  return [
+    ...decks().map((group) => ({group, kind: pure.WORKSPACE})),
+    ...sets().map((group) => ({group, kind: pure.SET})),
+  ];
+}
+
+/**
+ * 除 `selfId` 之外也绑着这条规则的组：`[{id, name, kind, hidden}]`。
+ * `ruleKind` 为 "window" 或 "process"。
+ */
+export function alsoBoundIn(ruleKind, rule, selfId) {
+  return pure.groupsSharing(ruleKind, rule, allGroups(), selfId).map(({group, kind}) => ({
+    id: group.id,
+    name: deckName(group),
+    kind,
+    hidden: kind === pure.SET && isSetHidden(group.id),
+  }));
+}
+
+/** 这个工作区有几条绑定也在隐藏着的程序集里——那些窗口此刻不会出现。 */
+export function rulesCoveredByHiddenSets(deck) {
+  return pure.sharedRuleCount(deck, sets().filter((s) => isSetHidden(s.id)));
+}
+

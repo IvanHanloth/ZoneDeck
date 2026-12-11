@@ -201,7 +201,7 @@ impl Default for Setting {
             hide_current: true,
             click_to_hide: false,
             hide_icon_after_hide: false,
-            hide_config_after_hide: true,
+            hide_config_after_hide: false,
             tray_enabled: true,
             tray_clicks: TrayClicks::default(),
             tray_badges: TrayBadges::default(),

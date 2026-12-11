@@ -42,6 +42,12 @@ pub enum Command {
     },
     /// 循环切换到下一个工作区。
     CycleDeck,
+    /// 显示或隐藏指定程序集；回 [`Response::HiddenSets`]。
+    ToggleSet {
+        id: String,
+    },
+    /// 列出临时归入各工作区的窗口；回 [`Response::TemporaryWindows`]。
+    GetTemporaryWindows,
     /// 打开配置界面。
     OpenSettings,
     /// 把能效统计清零。核心在运行时必须走这里，否则它内存里的旧值会覆盖回文件。
@@ -73,10 +79,39 @@ pub enum Response {
         /// 核心自行写配置的次数，启动时为 0；配置界面据此判断手里的副本是否过期。
         #[serde(default)]
         config_rev: u64,
+        /// 此刻处于隐藏状态的程序集 id，按配置里的次序。
+        #[serde(default)]
+        hidden_sets: Vec<String>,
+    },
+    /// 切换程序集之后，此刻处于隐藏状态的程序集 id。
+    HiddenSets {
+        ids: Vec<String>,
+    },
+    /// 临时归入各工作区的窗口，只列有临时窗口的工作区，按配置里的次序。
+    TemporaryWindows {
+        groups: Vec<TemporaryGroup>,
     },
     Error {
         message: String,
     },
+}
+
+/// 临时归入某个工作区的一组窗口：工作区启用期间新打开、没被任何规则认领的窗口。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporaryGroup {
+    pub deck_id: String,
+    pub windows: Vec<TemporaryWindow>,
+}
+
+/// 一个临时归属的窗口。`visible` 为假时它正随所属工作区藏着。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporaryWindow {
+    pub hwnd: i64,
+    pub title: String,
+    pub process: String,
+    #[serde(default)]
+    pub path: String,
+    pub visible: bool,
 }
 
 impl Command {
@@ -235,6 +270,7 @@ mod tests {
                 auto_hide_enabled: false,
                 active_deck: "default".to_string(),
                 config_rev: 7,
+                hidden_sets: vec!["set-chat".to_string()],
             },
             Response::Status {
                 hidden: false,
@@ -243,6 +279,10 @@ mod tests {
                 auto_hide_enabled: true,
                 active_deck: String::new(),
                 config_rev: 0,
+                hidden_sets: Vec::new(),
+            },
+            Response::HiddenSets {
+                ids: vec!["set-a".to_string(), "set-b".to_string()],
             },
             Response::Error {
                 message: "出错了".to_string(),
@@ -269,8 +309,40 @@ mod tests {
                 auto_hide_enabled: false,
                 active_deck: String::new(),
                 config_rev: 0,
+                hidden_sets: Vec::new(),
             }
         );
+    }
+
+    #[test]
+    fn toggle_set_round_trips() {
+        let cmd = Command::ToggleSet {
+            id: "set-chat".to_string(),
+        };
+        let line = cmd.to_line().unwrap();
+        assert_eq!(line, r#"{"cmd":"toggle_set","id":"set-chat"}"#);
+        assert_eq!(Command::from_line(&line).unwrap(), cmd);
+    }
+
+    #[test]
+    fn temporary_windows_round_trip() {
+        let cmd = Command::GetTemporaryWindows;
+        assert_eq!(cmd.to_line().unwrap(), r#"{"cmd":"get_temporary_windows"}"#);
+        let resp = Response::TemporaryWindows {
+            groups: vec![TemporaryGroup {
+                deck_id: "default".to_string(),
+                windows: vec![TemporaryWindow {
+                    hwnd: 42,
+                    title: "记事本".to_string(),
+                    process: "notepad.exe".to_string(),
+                    path: String::new(),
+                    visible: false,
+                }],
+            }],
+        };
+        let line = resp.to_line().unwrap();
+        assert!(line.starts_with(r#"{"type":"temporary_windows","groups":"#));
+        assert_eq!(Response::from_line(&line).unwrap(), resp);
     }
 
     #[test]

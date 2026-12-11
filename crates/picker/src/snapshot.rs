@@ -3,7 +3,6 @@
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromRect,
 };
@@ -92,17 +91,7 @@ fn rect_text(r: RECT) -> String {
 
 /// DWM 是否把窗口「隐去」（UWP 挂起、不在当前虚拟桌面等）；可见性判断绕不开它。
 fn cloaked(hwnd: HWND) -> bool {
-    let mut value: u32 = 0;
-    unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            (&raw mut value).cast::<c_void>(),
-            size_of::<u32>() as u32,
-        )
-        .is_ok()
-            && value != 0
-    }
+    zonedeck_platform::window::is_cloaked(hwnd.0 as i64)
 }
 
 fn state_text(hwnd: HWND, ex_style: u32) -> String {

@@ -30,11 +30,13 @@ fn deck_config() -> Config {
         Deck {
             id: "a".to_string(),
             window_rules: vec![WindowRule::from_regex(format!("^{BOUND_TITLE}$"))],
+            adopt_new_windows: false,
             ..Deck::default()
         },
         Deck {
             id: "b".to_string(),
             order: 1,
+            adopt_new_windows: false,
             ..Deck::default()
         },
     ];
@@ -120,12 +122,14 @@ fn overlap_config() -> Config {
                 WindowRule::from_regex(format!("^{SHARED_TITLE}$")),
                 WindowRule::from_regex(format!("^{ONLY_A_TITLE}$")),
             ],
+            adopt_new_windows: false,
             ..Deck::default()
         },
         Deck {
             id: "b".to_string(),
             window_rules: vec![WindowRule::from_regex(format!("^{SHARED_TITLE}$"))],
             order: 1,
+            adopt_new_windows: false,
             ..Deck::default()
         },
     ];

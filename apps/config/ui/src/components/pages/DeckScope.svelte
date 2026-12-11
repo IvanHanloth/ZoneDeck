@@ -4,7 +4,7 @@
     import HidePanel from "../sections/Hide.svelte";
     import PowerPanel from "../sections/Power.svelte";
     import {globalScope} from "../../lib/stores/decks.svelte.js";
-    import {editingDeck} from "../../lib/stores/editing.svelte.js";
+    import {editingDeck, editingKind} from "../../lib/stores/editing.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {provideOverrides, revertWithUndo} from "../../lib/stores/override.svelte.js";
     import {isRowOverridden, syncScope} from "../../lib/domain/scope.js";
@@ -48,7 +48,7 @@
     {#if which === "hotkeys"}
         <HotkeysPanel setting={editing} level="deck"/>
     {:else if which === "hide"}
-        <HidePanel setting={editing}/>
+        <HidePanel setting={editing} kind={editingKind()}/>
     {:else}
         <PowerPanel setting={editing}/>
     {/if}

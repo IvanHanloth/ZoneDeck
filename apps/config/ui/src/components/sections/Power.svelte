@@ -95,7 +95,6 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
       icon={IconLeaf}
       label={t("power.scopeEfficiency")}
       disabled={efficiencyOff}
-      description={t("power.scopeEfficiencyDesc")}
     >
       {#snippet control()}
         <ComboBox

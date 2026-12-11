@@ -26,6 +26,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `window_rules` | object[] | 視窗規則（細粒度）；啟用工作區規則的鏡像，手動修改無效 |
 | `process_rules` | object[] | 處理程序規則（粗粒度）；同上 |
 | `whitelist` | object[] | 白名單：逐處理程序宣告略過隱藏／凍結／靜音 |
+| `onboarding` | object | 新手引導待辦，見下 |
 | `history` | number[] | 已淘汰：讀入後清空，不再寫出 |
 | `frozen_pids` | number[] | 已淘汰：同上 |
 | `hide_binding` | object[] | *v2 版*扁平綁定，僅用於移轉，移轉後清空、不再寫回 |
@@ -107,7 +108,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `minimize_before_hide` | bool | `false` | ✓ | [隱藏前先最小化視窗](/zh-tw/guide/hiding#隱藏前先最小化視窗) |
 | `hide_current` | bool | `true` | ✓ | [同時隱藏目前使用中的視窗](/zh-tw/guide/hiding#同時隱藏目前使用中的視窗)；切換工作區時不生效 |
 | `hide_icon_after_hide` | bool | `false` | | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示) |
-| `hide_config_after_hide` | bool | `true` | | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效 |
+| `hide_config_after_hide` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效 |
 | `tray_enabled` | bool | `true` | | [顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；為假時圖示一直不顯示，氣泡與角標一併失效 |
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications#圖示狀態提示) |
@@ -202,6 +203,17 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `seen_announcement_id` | `""` | 已讀的最新公告 id |
 | `analytics` | `null` | 匿名使用統計的授權：`null` 表示還沒問過使用者，首次啟動時會跳出視窗徵求同意；`true` 同意，`false` 拒絕 |
 | `analytics_consent_sent` | `false` | 「同意參與」是否已回報過。同一台裝置只回報一次，反覆開關不再重複 |
+
+## `onboarding`
+
+設定介面啟動時據此決定要不要開啟新手引導。走完或略過引導後寫成 `{"pending": "", "version": 1}`；可在「關於與意見回饋」裡重新開啟。
+
+| 欄位 | 預設 | 說明 |
+| --- | --- | --- |
+| `pending` | `"fresh"` | 待走的引導：`"fresh"` 全新安裝的完整流程，`"upgrade"` 從 v3.2.0 升級（移轉出了舊綁定的程式集），`""` 無需引導。其餘取值讀入時歸為 `""` |
+| `version` | `0` | 最近一次走完或略過的引導版本，`0` 表示從未走過 |
+
+檔案裡**沒有** `onboarding` 鍵時按已走完處理（`pending` 為 `""`），v3.2 之後的舊設定不會被打擾；沒有 `decks` 的檔案（全新或 v3.2.0）則按上面的規則重新判定。
 
 ## `window_rules`（視窗規則）
 

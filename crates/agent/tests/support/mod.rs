@@ -9,16 +9,18 @@ use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, CreateWindowExW, DestroyWindow, DispatchMessageW, EnumThreadWindows,
-    GetClassNameW, GetMessageW, IsWindowVisible, MSG, PostMessageW, PostThreadMessageW,
-    SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_QUIT, WS_OVERLAPPEDWINDOW,
+    CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    EnumThreadWindows, GetClassNameW, GetMessageW, IsWindowVisible, MSG, PostMessageW,
+    PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage,
+    WINDOW_EX_STYLE, WM_QUIT, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{BOOL, PCWSTR, w};
 use zonedeck_agent::{AgentOptions, run};
-use zonedeck_common::ipc::{Command, PipeClient, Response};
+use zonedeck_common::ipc::{Command, PipeClient, Response, TemporaryGroup};
 use zonedeck_common::{Config, DeckScope, MouseSetting};
 
 /// 代理窗口的类名，见 `create_agent_window`。
@@ -32,8 +34,15 @@ const AUTO_QUIT_MS: u32 = 60_000;
 
 /// 不注册热键、不装鼠标钩子；隐藏时不捎带前台窗口与配置窗口，不静音、不冻结、不降效率模式。
 /// 工作区级字段须写进全局配置，归一之后才留得住。
+///
+/// 默认工作区不收新窗口：测试并行跑在同一个进程里，别的测试随后开的窗口
+/// 会被临时归入这个核心的工作区，一切换就被藏掉。自己建工作区的测试同样须关掉它，
+/// 只有专测临时归属的用例（串行执行）才打开。
 pub fn quiet_config() -> Config {
     let mut config = Config::default();
+    for deck in &mut config.decks {
+        deck.adopt_new_windows = false;
+    }
     config.hotkey.hide_hotkey.clear();
     config.hotkey.close_hotkey.clear();
     config.setting.hide_current = false;
@@ -73,14 +82,43 @@ impl TestWindow {
         Self::spawn(title, false)
     }
 
+    /// 开一个可见、但被 DWM 隐去（cloaked）的测试窗口，模拟输入法宿主一类
+    /// `IsWindowVisible` 为真、屏幕上却看不见的窗口。
+    pub fn open_cloaked(title: &str) -> Self {
+        Self::spawn_with(title, None, true, true)
+    }
+
+    /// 用指定窗口类开一个可见的测试窗口，模拟系统外壳窗口。类名在本进程里注册。
+    pub fn open_with_class(title: &str, class: &str) -> Self {
+        Self::spawn_with(title, Some(class.to_string()), true, false)
+    }
+
     fn spawn(title: &str, visible: bool) -> Self {
+        Self::spawn_with(title, None, visible, false)
+    }
+
+    fn spawn_with(title: &str, class: Option<String>, visible: bool, cloaked: bool) -> Self {
         let title = title.to_string();
         let (tx, rx) = channel::<(isize, u32)>();
         let thread = std::thread::spawn(move || unsafe {
             let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            let class_wide: Option<Vec<u16>> =
+                class.map(|c| c.encode_utf16().chain(Some(0)).collect());
+            if let Some(name) = &class_wide {
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(default_proc),
+                    lpszClassName: PCWSTR(name.as_ptr()),
+                    ..Default::default()
+                };
+                // 别的用例已注册过同名类时会失败，照用即可。
+                let _ = RegisterClassW(&wc);
+            }
+            let class_name = class_wide
+                .as_ref()
+                .map_or(w!("Static"), |name| PCWSTR(name.as_ptr()));
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
-                w!("Static"),
+                class_name,
                 PCWSTR(wide.as_ptr()),
                 WS_OVERLAPPEDWINDOW,
                 CW_USEDEFAULT,
@@ -93,6 +131,16 @@ impl TestWindow {
                 None,
             )
             .expect("创建测试窗口失败");
+            if cloaked {
+                let on = BOOL(1);
+                DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_CLOAK,
+                    (&raw const on).cast::<std::ffi::c_void>(),
+                    size_of::<BOOL>() as u32,
+                )
+                .expect("隐去测试窗口失败");
+            }
             if visible {
                 // 只显示不激活，不抢前台。
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -142,9 +190,12 @@ impl TestWindow {
 /// `GetStatus` 应答里测试关心的几项。
 #[derive(Debug)]
 pub struct Status {
+    /// 主隐藏状态：隐藏热键藏着东西，或跟随主隐藏的程序集被一并藏着。
+    pub hidden: bool,
     pub auto_hide_enabled: bool,
     pub active_deck: String,
     pub config_rev: u64,
+    pub hidden_sets: Vec<String>,
 }
 
 /// 本进程里跑着的一个核心。
@@ -205,6 +256,18 @@ impl Agent {
         );
     }
 
+    /// 显示或隐藏一个程序集，返回此刻隐藏着的程序集。
+    pub fn toggle_set(&self, id: &str) -> Vec<String> {
+        match self
+            .client
+            .send(&Command::ToggleSet { id: id.to_string() })
+            .unwrap()
+        {
+            Response::HiddenSets { ids } => ids,
+            other => panic!("ToggleSet 应回 HiddenSets: {other:?}"),
+        }
+    }
+
     /// 核心此刻是不是藏着东西。
     pub fn hidden(&self) -> bool {
         matches!(
@@ -216,17 +279,37 @@ impl Agent {
     pub fn status(&self) -> Status {
         match self.client.send(&Command::GetStatus).unwrap() {
             Response::Status {
+                hidden,
                 auto_hide_enabled,
                 active_deck,
                 config_rev,
+                hidden_sets,
                 ..
             } => Status {
+                hidden,
                 auto_hide_enabled,
                 active_deck,
                 config_rev,
+                hidden_sets,
             },
             other => panic!("GetStatus 应回 Status: {other:?}"),
         }
+    }
+
+    /// 各工作区的临时成员。
+    pub fn temporary_windows(&self) -> Vec<TemporaryGroup> {
+        match self.client.send(&Command::GetTemporaryWindows).unwrap() {
+            Response::TemporaryWindows { groups } => groups,
+            other => panic!("GetTemporaryWindows 应回 TemporaryWindows: {other:?}"),
+        }
+    }
+
+    /// 某个窗口临时归入的工作区；不是临时成员时为 `None`。
+    pub fn temporary_deck_of(&self, hwnd: i64) -> Option<String> {
+        self.temporary_windows()
+            .into_iter()
+            .find(|g| g.windows.iter().any(|w| w.hwnd == hwnd))
+            .map(|g| g.deck_id)
     }
 
     /// 改写配置文件并让核心重载。
@@ -255,6 +338,16 @@ impl Agent {
         }
         self.thread.join().unwrap();
     }
+}
+
+/// 自注册窗口类的窗口过程：全交给系统默认处理。
+unsafe extern "system" fn default_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
 unsafe extern "system" fn collect_agent_window(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {

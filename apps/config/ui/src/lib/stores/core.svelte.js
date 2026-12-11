@@ -10,6 +10,7 @@ import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
 import {syncConfigFromCore} from "./save.svelte.js";
 import {refreshWindows} from "./windows.svelte.js";
+import {refreshTemporaryIfShown} from "./temporary.svelte.js";
 
 // 按「理由」计数暂停核心监控，最后一个理由撤销后才恢复。
 
@@ -136,6 +137,8 @@ export async function refreshStatus() {
     toast(t("state.deckSwitchedByCore"));
     refreshWindows().catch(() => {});
   }
+  // 临时窗口随核心状态一起回读，只在看得到它们的页面上。
+  refreshTemporaryIfShown();
   // 核心在停用期间重启过，重新按下停用。
   if (suspenders.size > 0 && app.status.running && app.status.monitoring) {
     invoke("set_hotkeys_enabled", { enabled: false }).catch(() => {});

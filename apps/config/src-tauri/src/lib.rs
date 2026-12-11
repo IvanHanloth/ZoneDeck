@@ -77,6 +77,8 @@ pub fn run() {
             commands::system::set_autostart,
             commands::system::autostart_status,
             core_proc::core_status,
+            core_proc::toggle_set,
+            core_proc::temporary_windows,
             core_proc::start_core,
             core_proc::restart_core,
             core_proc::quit_core,

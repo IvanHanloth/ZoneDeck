@@ -1,5 +1,5 @@
 <script>
-    // 工作区管理：拖动或输入序号排序，删除工作区。
+    // 工作区 / 程序集管理：拖动或输入序号排序，删除。`kind` 决定管哪一种。
     import {tick} from "svelte";
     import IconGripVertical from "~icons/lucide/grip-vertical";
     import IconTrash from "~icons/lucide/trash-2";
@@ -8,11 +8,15 @@
     import TextBox from "../fluent/TextBox.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {toast} from "../../lib/stores/toast.svelte.js";
-    import {activeDeckId, deckName, decks, moveDeckTo, removeDeck} from "../../lib/stores/decks.svelte.js";
+    import {activeDeckId, deckName, groupsOf, moveDeckTo, removeDeck} from "../../lib/stores/decks.svelte.js";
 
-    let {open = $bindable(false)} = $props();
+    let {open = $bindable(false), kind = "workspace"} = $props();
 
-    const list = $derived(decks());
+    const isSet = $derived(kind === "set");
+    const list = $derived(groupsOf(kind));
+    /** 工作区至少留一个；程序集可以删光。 */
+    const locked = $derived(!isSet && list.length < 2);
+    const deleteLabel = $derived(t(isSet ? "sets.delete" : "home.delete"));
     /** 正在拖的那一条的 id；null 表示没在拖。 */
     let dragging = $state(null);
     /** 待确认删除的工作区；有值即弹出二次确认。 */
@@ -58,8 +62,8 @@
     }
 </script>
 
-<ContentDialog bind:open title={t("manage.title")}>
-    <p class="hint lead">{t("manage.hint")}</p>
+<ContentDialog bind:open title={t(isSet ? "sets.manageTitle" : "manage.title")}>
+    <p class="hint lead">{t(isSet ? "sets.manageHint" : "manage.hint")}</p>
 
     <ul class="list">
         {#each list as deck, i (deck.id)}
@@ -86,7 +90,7 @@
 
                 <span class="name">{deckName(deck)}</span>
 
-                {#if deck.id === activeDeckId()}
+                {#if !isSet && deck.id === activeDeckId()}
                     <span class="chip on"><IconCheck width="12" height="12"/>{t("home.active")}</span>
                 {/if}
 
@@ -99,10 +103,10 @@
 
                 <button
                         class="mini icon danger"
-                        title={list.length < 2 ? t("home.deleteLast") : t("home.delete")}
-                        aria-label={t("home.delete")}
-                        aria-describedby={list.length < 2 ? "deck-delete-hint" : null}
-                        disabled={list.length < 2}
+                        title={locked ? t("home.deleteLast") : deleteLabel}
+                        aria-label={deleteLabel}
+                        aria-describedby={locked ? "deck-delete-hint" : null}
+                        disabled={locked}
                         onclick={() => (pending = deck)}
                 >
                     <IconTrash width="14" height="14"/>
@@ -112,7 +116,7 @@
     </ul>
 
     <!-- 禁用按钮收不到焦点、title 也常看不到，禁用原因得明写出来 -->
-    {#if list.length < 2}
+    {#if locked}
         <p id="deck-delete-hint" class="hint delete-hint">{t("home.deleteLast")}</p>
     {/if}
 
@@ -121,11 +125,11 @@
     {/snippet}
 </ContentDialog>
 
-<ContentDialog closable={false} bind:open={() => !!pending, () => (pending = null)} title={t("home.deleteTitle")}>
+<ContentDialog closable={false} bind:open={() => !!pending, () => (pending = null)} title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}>
     <p>{t("home.deleteConfirm", {name: deckName(pending)})}</p>
     {#snippet footer()}
         <button class="btn" data-autofocus onclick={() => (pending = null)}>{t("common.cancel")}</button>
-        <button class="btn danger" onclick={confirmDelete}>{t("home.delete")}</button>
+        <button class="btn danger" onclick={confirmDelete}>{deleteLabel}</button>
     {/snippet}
 </ContentDialog>
 

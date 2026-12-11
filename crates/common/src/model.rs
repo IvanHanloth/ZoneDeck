@@ -303,7 +303,8 @@ impl WhitelistRule {
 }
 
 /// 工作区（Deck）：一组窗口 / 进程规则、直达热键，以及对全局配置的覆盖项。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// 程序集（`Config::sets`）沿用同一结构，热键的含义换成「显示 / 隐藏这一组」。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
     /// 稳定标识，供 `Config::active_deck` 引用；`Config::normalize` 保证非空且唯一。
     #[serde(default)]
@@ -326,6 +327,32 @@ pub struct Deck {
     /// `Config::normalize` 会按它排序并重排为 0,1,2…，故文件里的空隙无所谓。
     #[serde(default)]
     pub order: i32,
+    /// 仅工作区：它启用期间新打开、没被任何规则认领的窗口临时归入它，窗口关掉为止；
+    /// 切走时跟着它藏起来，切回来再出现。缺省开启；从 v3.2.0 迁移来的默认工作区关闭。
+    /// 程序集恒为 `false`（[`crate::Config::normalize`] 保证）。
+    #[serde(default = "crate::config::default_true")]
+    pub adopt_new_windows: bool,
+    /// 仅程序集：隐藏热键、鼠标、屏幕角落与空闲自动隐藏把它一并隐藏，显示时一并放出。
+    /// 从 v3.2.0 迁移来的那个程序集开启，好让升级用户的触发方式照旧。
+    /// 工作区恒为 `false`。
+    #[serde(default)]
+    pub follow_main_hide: bool,
+}
+
+impl Default for Deck {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            hotkey: String::new(),
+            window_rules: Vec::new(),
+            process_rules: Vec::new(),
+            overrides: DeckOverrides::default(),
+            order: 0,
+            adopt_new_windows: true,
+            follow_main_hide: false,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! 窗口拾取：鼠标指到哪个窗口就标出哪个，并显示它是谁。
+//! 窗口捕获：鼠标指到哪个窗口就标出哪个，并显示它是谁。
 //!
 //! 两种用法共用同一套交互（鼠标穿透的分层窗口、低级钩子吞掉选定的那一下），
 //! 但呈现方式不同：
@@ -9,7 +9,7 @@
 //!   属性（窗口、进程、显示器、ZoneDeck 自身处境）；窗口内容得留着看，不能盖住。
 //!   点一下是锁定而非退出，锁定后可按 C 把内容复制走。
 //!
-//! 选定的那一下左键由一个临时的低级鼠标钩子吞掉——拾取是「选窗口」，
+//! 选定的那一下左键由一个临时的低级鼠标钩子吞掉——捕获是「选窗口」，
 //! 不该顺带点进目标程序里去。
 
 pub mod snapshot;
@@ -40,7 +40,7 @@ use windows::core::{PCWSTR, w};
 use snapshot::Line;
 use zonedeck_common::logging;
 
-/// 拾取的用途。
+/// 捕获的用途。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickMode {
     /// 绑定：面板从简，点一下就选定退出。
@@ -84,7 +84,7 @@ thread_local! {
     static CANCELLED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// 某个窗口能不能作为拾取目标。
+/// 某个窗口能不能作为捕获目标。
 ///
 /// 高亮层自己当然不算；`excluded` 用来排除桌面与任务栏这类壳窗口——
 /// 把它们绑进隐藏列表只会把整个桌面藏掉。
@@ -130,7 +130,7 @@ pub fn pick_window(mode: PickMode) -> Option<i64> {
     let hook = install_mouse_hook();
     if hook.is_none() {
         // 钩子装不上也能用，只是选定的那一下会传给目标程序。
-        logging::debug("窗口拾取：鼠标钩子安装失败，选定时的左键会传给目标程序");
+        logging::debug("窗口捕获：鼠标钩子安装失败，选定时的左键会传给目标程序");
     }
 
     let excluded = shell_windows();
@@ -145,7 +145,7 @@ pub fn pick_window(mode: PickMode) -> Option<i64> {
     result
 }
 
-/// 拾取主循环：跟随鼠标挪高亮框与面板，等一个选定 / 锁定 / 取消。
+/// 捕获主循环：跟随鼠标挪高亮框与面板，等一个选定 / 锁定 / 取消。
 fn run_loop(overlay: HWND, mode: PickMode, excluded: &[i64]) -> Option<i64> {
     let mut target: i64 = 0;
     let mut locked = false;
@@ -203,9 +203,9 @@ fn run_loop(overlay: HWND, mode: PickMode, excluded: &[i64]) -> Option<i64> {
             let text = snapshot::to_plain_text(&snapshot::collect(HWND(target as *mut _)));
             let ok = set_clipboard_text(&text);
             logging::debug(if ok {
-                "窗口拾取：信息已复制到剪贴板"
+                "窗口捕获：信息已复制到剪贴板"
             } else {
-                "窗口拾取：复制到剪贴板失败"
+                "窗口捕获：复制到剪贴板失败"
             });
             render(overlay, target, mode, locked, ok);
         }
@@ -504,7 +504,7 @@ fn root_of(hwnd: i64) -> i64 {
     unsafe { GetAncestor(HWND(hwnd as *mut _), GA_ROOT).0 as i64 }
 }
 
-/// 桌面与任务栏：拾取时必须排除，否则一绑就是整个桌面。
+/// 桌面与任务栏：捕获时必须排除，否则一绑就是整个桌面。
 fn shell_windows() -> Vec<i64> {
     unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -920,7 +920,7 @@ fn draw_text(hdc: HDC, x: i32, y: i32, text: &str) {
     }
 }
 
-/// 装一个临时的低级鼠标钩子，把拾取期间的左右键整个吞掉。
+/// 装一个临时的低级鼠标钩子，把捕获期间的左右键整个吞掉。
 fn install_mouse_hook() -> Option<HHOOK> {
     unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0).ok() }
 }

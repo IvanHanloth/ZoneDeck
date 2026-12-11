@@ -173,7 +173,6 @@
         variant="sub"
         icon={IconClock}
         label={t("hotkeys.idleTime")}
-        description={t("hotkeys.idleTimeDesc")}
         disabled={idleTimeOff}
       >
         {#snippet control()}

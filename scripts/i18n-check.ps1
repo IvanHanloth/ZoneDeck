@@ -270,10 +270,10 @@ $termRules = @(
 
 # 收录当前窗口：不借用「捕获」的说法
     @{
-        Lang = "zh-CN"; Pattern = "捕获(窗口|工作区)"; Want = "收录当前窗口"
-        Why = "「捕获」是在屏幕上点一个窗口的按钮名，宾语写成窗口 / 工作区就成了另一个功能"
+        Lang = "zh-CN"; Pattern = "捕获工作区"; Want = "收录当前窗口 / 从当前窗口新建工作区"
+        Why = "「捕获」是在屏幕上点一个窗口的按钮名，「捕获窗口」说的正是它，放行；宾语写成工作区就成了另一个功能"
     }
-    @{ Lang = "zh-TW"; Pattern = "擷取(視窗|工作區)"; Want = "收錄目前視窗"; Why = "同上" }
+    @{ Lang = "zh-TW"; Pattern = "擷取工作區"; Want = "收錄目前視窗 / 從目前視窗新增工作區"; Why = "同上" }
     @{
         Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+(?:windows|workspace)|(?:window|workspace)s?(?:\s+\w+){0,2}\s+captur"; Want = "Add open windows"
         Why = "单数 window 是「捕获」按钮本身，放行；capture the keyboard（录制时独占键盘）与 captured combination（录到的组合）宾语不是窗口，也不会命中"
@@ -522,7 +522,8 @@ $termCases = @(
     @{ Ban = $true; Lang = "zh-CN"; Text = '当前 Deck 的绑定'; Note = "界面不写 Deck" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '全部还原'; Note = "全部改回全局" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '使用全局配置'; Note = "改回全局" }
-    @{ Ban = $true; Lang = "zh-CN"; Text = '捕获窗口'; Note = "收录当前窗口" }
+    @{ Ban = $true; Lang = "zh-CN"; Text = '捕获工作区'; Note = "从当前窗口新建工作区" }
+    @{ Ban = $false; Lang = "zh-CN"; Key = "binding.captureTitle"; Text = '在屏幕上捕获窗口（左键选定，Esc 或右键取消）'; Note = "「捕获」按钮本身" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '指选'; Note = "捕获" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '工作区级'; Note = "单独设置" }
     @{ Ban = $true; Lang = "zh-CN"; Text = '不再跟随全局'; Note = "单独设置" }
@@ -539,7 +540,8 @@ $termCases = @(
     @{ Ban = $true; Lang = "zh-TW"; Text = '綁定視窗與程序'; Note = "裸「程序」" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '繫結'; Note = "綁定" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '系統匣'; Note = "通知區域圖示" }
-    @{ Ban = $true; Lang = "zh-TW"; Text = '擷取視窗'; Note = "收錄目前視窗" }
+    @{ Ban = $true; Lang = "zh-TW"; Text = '擷取工作區'; Note = "從目前視窗新增工作區" }
+    @{ Ban = $false; Lang = "zh-TW"; Key = "binding.captureTitle"; Text = '在螢幕上擷取視窗（左鍵選定，Esc 或右鍵取消）'; Note = "「擷取」按鈕本身" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '指選'; Note = "擷取" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '未命名工作區'; Note = "工作區 {n}" }
     @{ Ban = $true; Lang = "zh-TW"; Text = '視窗版面'; Note = "以目前視窗取代綁定" }

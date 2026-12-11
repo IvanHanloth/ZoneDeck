@@ -90,7 +90,7 @@
 <SettingsGroup title={t("power.statsCard")}>
   <div class="stats">
     <div class="bento">
-      <div class="tile lead" class:blank title={t("power.statsCo2Desc")}>
+      <div class="tile lead" class:blank>
         {#if blank}
           <span class="ico" aria-hidden="true"><IconSprout width="18" height="18" /></span>
           <div class="empty type-subtitle">{t("power.statsEmpty")}</div>
@@ -115,7 +115,7 @@
         )}
       </div>
 
-      <div class="tile" title={t("power.statsEfficiencyDesc")}>
+      <div class="tile">
         {@render tile(
           IconLeaf,
           formatCount(stats.efficiency_count, lang()),

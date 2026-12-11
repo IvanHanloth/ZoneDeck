@@ -26,6 +26,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `window_rules` | object[] | 窗口规则（细粒度）；启用工作区规则的镜像，手改无效 |
 | `process_rules` | object[] | 进程规则（粗粒度）；同上 |
 | `whitelist` | object[] | 白名单：逐进程声明忽略隐藏 / 冻结 / 静音 |
+| `onboarding` | object | 新手引导待办，见下 |
 | `history` | number[] | 已废弃：读入后清空，不再写出 |
 | `frozen_pids` | number[] | 已废弃：同上 |
 | `hide_binding` | object[] | *V2 版*扁平绑定，仅用于迁移，迁移后清空、不再写回 |
@@ -107,7 +108,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `minimize_before_hide` | bool | `false` | ✓ | [隐藏前先最小化窗口](/guide/hiding#隐藏前先最小化窗口) |
 | `hide_current` | bool | `true` | ✓ | [同时隐藏当前活动窗口](/guide/hiding#同时隐藏当前活动窗口)；切换工作区时不生效 |
 | `hide_icon_after_hide` | bool | `false` | | [同时隐藏托盘图标](/guide/options#同时隐藏托盘图标) |
-| `hide_config_after_hide` | bool | `true` | | [同时隐藏配置窗口](/guide/options#同时隐藏配置窗口)：只对触发那一刻可见的配置窗口生效；切换工作区时不生效 |
+| `hide_config_after_hide` | bool | `false`（文件里没有这个键时为 `true`） | | [同时隐藏配置窗口](/guide/options#同时隐藏配置窗口)：只对触发那一刻可见的配置窗口生效；切换工作区时不生效 |
 | `tray_enabled` | bool | `true` | | [显示托盘图标](/guide/notifications#显示托盘图标)；为假时图标一直不显示，气泡与角标一并失效 |
 | `tray_clicks` | object | 见下 | | [托盘图标点击行为](/guide/notifications#托盘图标点击行为) |
 | `tray_badges` | object | 见下 | | [图标状态提示](/guide/notifications#图标状态提示) |
@@ -202,6 +203,17 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `seen_announcement_id` | `""` | 已读的最新公告 id |
 | `analytics` | `null` | 匿名使用统计的授权：`null` 表示还没问过用户，首次启动时弹窗征求同意；`true` 同意，`false` 拒绝 |
 | `analytics_consent_sent` | `false` | 「同意参与」是否已上报过。同一台设备只报一次，反复开关不再重复 |
+
+## `onboarding`
+
+配置界面启动时据此决定要不要打开新手引导。走完或跳过引导后写成 `{"pending": "", "version": 1}`；在「关于与反馈」里可以重新打开。
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `pending` | `"fresh"` | 待走的引导：`"fresh"` 全新安装的完整流程，`"upgrade"` 从 v3.2.0 升级（迁移出了旧绑定的程序集），`""` 无需引导。其余取值读入时归为 `""` |
+| `version` | `0` | 最近一次走完或跳过的引导版本，`0` 表示从未走过 |
+
+文件里**没有** `onboarding` 键时按已走完处理（`pending` 为 `""`），v3.2 之后的老配置不会被打扰；没有 `decks` 的文件（全新或 v3.2.0）则按上面的规则重新判定。
 
 ## `window_rules`（窗口规则）
 
