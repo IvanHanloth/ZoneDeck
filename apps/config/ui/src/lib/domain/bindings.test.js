@@ -3,8 +3,12 @@ import {
   addSelection,
   boundTree,
   programKey,
+  promotableKeys,
   promoteProgram,
+  promotePrograms,
   removeRules,
+  unboundWindows,
+  windowsOutsideWhitelist,
 } from "./bindings.js";
 import {windowRuleFromWindow} from "./grouping.js";
 
@@ -132,5 +136,81 @@ describe("promoteProgram / removeRules", () => {
       window_rules: [1, 3],
       process_rules: ["b"],
     });
+  });
+});
+
+describe("unboundWindows", () => {
+  const empty = {window_rules: [], process_rules: []};
+  const live = [chrome1, chrome2, wechat];
+  const left = (rules, windows = live) => unboundWindows(rules, windows).map((w) => w.hwnd);
+
+  it("leaves out windows bound one by one, and brings them back once removed", () => {
+    const rules = addSelection(empty, {windows: [chrome1], live});
+    expect(left(rules)).toEqual([2, 3]);
+    expect(left(removeRules(rules, ["w:0"]))).toEqual([1, 2, 3]);
+  });
+
+  it("leaves out every window of a whole program, but not what its scope skips", () => {
+    const untitled = win("无标题窗口", 8, "chrome.exe");
+    const rules = addSelection(empty, {programs: [chrome1], live});
+    expect(left(rules, [...live, untitled])).toEqual([3, 8]);
+  });
+
+  it("leaves out a window found again after its handle changed", () => {
+    const rules = addSelection(empty, {windows: [{...chrome1, hwnd: 99}]});
+    expect(left(rules)).toEqual([2, 3]);
+  });
+
+  it("leaves out windows matched by name, and ignores patterns that do not compile", () => {
+    const by = (regex) => ({regex, include_untitled: false, include_background: false});
+    expect(left({window_rules: [by(".*Gmail.*")], process_rules: []})).toEqual([2, 3]);
+    expect(left({window_rules: [], process_rules: [{...by("(?i)^wechat"), by_name: true}]})).toEqual([1, 2]);
+    expect(left({window_rules: [by("("), by("")], process_rules: []})).toEqual([1, 2, 3]);
+  });
+
+  it("lets two windows with the same title be bound separately", () => {
+    const a = win("未命名", 11, "notepad.exe");
+    const b = win("未命名", 12, "notepad.exe");
+    const first = addSelection(empty, {windows: [a], live: [a, b]});
+    expect(left(first, [a, b])).toEqual([12]);
+    const both = addSelection(first, {windows: [b], live: [a, b]});
+    expect(both.window_rules.map((r) => r.hwnd)).toEqual([11, 12]);
+    expect(left(both, [a, b])).toEqual([]);
+  });
+});
+
+describe("batch promote", () => {
+  it("offers only identifiable programs that are not bound whole yet", () => {
+    const anon = win("游戏", 9, "", "");
+    const rules = {
+      window_rules: [chrome1, chrome2, wechat, anon].map(windowRuleFromWindow),
+      process_rules: [{process: "WeChat.exe", path: "", by_name: true}],
+    };
+    expect(promotableKeys(rules, ["w:0", "w:1", "w:2", "w:3", "p:0"])).toEqual(["chrome.exe"]);
+    expect(promotableKeys(rules, ["w:2"])).toEqual([]);
+  });
+
+  it("turns several programs whole at once and reports their new ids", () => {
+    const rules = {window_rules: [chrome1, chrome2, wechat].map(windowRuleFromWindow), process_rules: []};
+    const out = promotePrograms(rules, ["chrome.exe", "wechat.exe"]);
+    expect(out.window_rules).toEqual([]);
+    expect(out.process_rules.map((r) => r.process)).toEqual(["chrome.exe", "WeChat.exe"]);
+    expect(out.ids).toEqual(["p:0", "p:1"]);
+  });
+});
+
+describe("windowsOutsideWhitelist", () => {
+  const live = [chrome1, chrome2, wechat, {...wechat, hwnd: 4, title: "", visible: false}];
+  const left = (rules) => windowsOutsideWhitelist(rules, live).map((w) => w.hwnd);
+
+  it("leaves out every window of a listed program, hidden and untitled ones included", () => {
+    expect(left([])).toEqual([1, 2, 3, 4]);
+    expect(left([{process: "wechat.exe", path: "", by_name: true}])).toEqual([1, 2]);
+  });
+
+  it("follows the entry's own way of matching", () => {
+    expect(left([{process: "chrome.exe", path: "D:\\B\\chrome.exe", by_name: false}])).toEqual([1, 2, 3, 4]);
+    expect(left([{regex: "^chrome", by_name: true}])).toEqual([3, 4]);
+    expect(left([{regex: "(", by_name: true}, {regex: "", by_name: true}])).toEqual([1, 2, 3, 4]);
   });
 });

@@ -8,8 +8,10 @@ title: Binding windows & processes
 
 Open a workspace from the **Workspaces** page in the settings window's navigation pane and go to its **Bindings** page (the header reads "Workspaces › {workspace name} › Bindings"). You are editing that workspace's bindings, whether or not it is active. The page has two columns:
 
-- **Left (Open windows)**: the windows currently present on the system.
-- **Right (Bound rules)**: the hiding rules you have added, split into "Hidden windows" and "Hidden processes".
+- **Left (Open windows)**: windows that are open and not bound yet, grouped by program.
+- **Right (Bound)**: the programs and windows you have bound, plus rules matched by name.
+
+A window appears in only one column: binding it moves it to the right, and deleting the binding moves it back to the left.
 
 ![ZoneDeck window binding page](/static/screenshot-1.png)
 
@@ -30,15 +32,22 @@ ZoneDeck offers two levels of granularity:
 
 ## Adding a binding
 
-1. **Tick** one or more windows in the "Open windows" list on the left.
-2. Click **Add window** or **Add process** on the matching list on the right:
-    - Add to "Hidden windows" → creates a rule targeting that exact window.
-    - Add to "Hidden processes" → creates a rule hiding every window of that program.
+1. **Tick** what you want to hide under "Open windows" on the left:
+    - Tick a **window** → binds that window only (hidden windows).
+    - Tick a **program** → binds the whole program, including windows opened later (hidden processes).
+2. Click **Add**, which appears at the bottom of the list. Everything you ticked moves to the right.
+
+To add a single item, skip the ticking: point at its row and click the **+** at the end.
 
 If a window you just opened is missing from the left-hand list, click the **refresh** button above the list.
 
-You can also click **Capture** on a list and then click a window on screen: in Hidden windows it binds that window, in
-Hidden processes the program it belongs to (left-click to select, Esc or right-click to cancel).
+You can also click **Capture** on the right and then click a window on screen to bind it (left-click to select, Esc or right-click to cancel).
+
+## Switching to the whole program
+
+When only some windows of a program are bound, point at the program's row on the right and click **Bind whole program**.
+
+To change several at once, tick them on the right, then choose **Manage** › **Bind whole program** in the title bar. The matching options (same program in other folders, untitled windows, background windows) can be changed together here too; they apply only to whole programs and rules matched by name.
 
 To build or top up the bindings from the windows that are open right now, see [Creating workspaces and adding windows](/en/guide/workspaces#creating-workspaces-and-adding-windows).
 
@@ -52,7 +61,7 @@ The open-windows list has filters to help you find a target among many:
 
 ## Removing a binding
 
-Tick the rules you no longer need in the right-hand lists and click **Remove**. Those windows will no longer be hidden.
+Tick the bindings you no longer need on the right and click **Delete**. They return to the left-hand list and will no longer be hidden.
 
 ## Advanced: regular-expression matching
 

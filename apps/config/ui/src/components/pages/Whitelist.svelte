@@ -5,45 +5,56 @@
   import {
     addWhitelistRules,
     applyListFilters,
-    hasProcessIdentity,
     newWhitelistRegexRule,
   } from "../../lib/domain/grouping.js";
-  import {app} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
-import {refreshWindows} from "../../lib/stores/windows.svelte.js";
+  import { programKey, windowsOutsideWhitelist } from "../../lib/domain/bindings.js";
+  import { pickedSelection } from "../../lib/domain/onboardingBind.js";
+  import { app } from "../../lib/stores/app.svelte.js";
+  import { toast } from "../../lib/stores/toast.svelte.js";
+  import { refreshWindows } from "../../lib/stores/windows.svelte.js";
 
-  let selectedAvail = $state([]);
+  /** 左侧勾上的程序（programKey）。白名单按程序生效，不单独勾窗口。 */
+  let selectedPrograms = $state([]);
+
+  /** 左侧只列不在白名单里的程序，与右侧互斥；从右侧删掉就回到左侧。 */
+  const outside = $derived(windowsOutsideWhitelist(app.config.whitelist, app.available));
+  const picked = $derived(pickedSelection(outside, [], selectedPrograms).programs);
 
   const shownAvailable = $derived(
-    applyListFilters(app.available, {
+    applyListFilters(outside, {
       showBackground: app.showBackground,
       showUntitled: app.showUntitled,
       search: app.search,
     }),
   );
 
-  function pickedWindows() {
-    return app.available.filter((w) => selectedAvail.includes(w.hwnd));
-  }
+  /** 左侧空着是因为符合筛选的都在白名单里了，而不是没有窗口。 */
+  const allListed = $derived(
+    !app.search
+      && shownAvailable.length === 0
+      && applyListFilters(app.available, {
+        showBackground: app.showBackground,
+        showUntitled: app.showUntitled,
+      }).length > 0,
+  );
 
-  function addProcesses() {
-    const picked = pickedWindows();
-    if (picked.length === 0) return toast(t("whitelist.pickFirst"), true);
-    const unknown = picked.filter((w) => !hasProcessIdentity(w)).length;
-    app.config.whitelist = addWhitelistRules(app.config.whitelist, picked);
-    selectedAvail = [];
-    if (unknown) toast(t("binding.processUnidentified", { count: unknown }), true);
+  /** 加进白名单：带参数时只加那一行，其余勾选保留；不带时加全部勾选的。 */
+  function add(pick) {
+    const programs = pick?.programs ?? picked;
+    if (!programs.length) return;
+    const keys = programs.map(programKey);
+    app.config.whitelist = addWhitelistRules(app.config.whitelist, programs);
+    selectedPrograms = pick ? selectedPrograms.filter((key) => !keys.includes(key)) : [];
   }
 
   function addRegex() {
-    const seed = pickedWindows()[0];
-    app.config.whitelist = [...app.config.whitelist, newWhitelistRegexRule(seed?.process)];
-    selectedAvail = [];
+    app.config.whitelist = [...app.config.whitelist, newWhitelistRegexRule(picked[0]?.process)];
+    selectedPrograms = [];
   }
 
   async function refresh() {
     await refreshWindows();
-    selectedAvail = [];
+    selectedPrograms = [];
     toast(t("binding.windowsRefreshed"));
   }
 </script>
@@ -54,20 +65,22 @@ import {refreshWindows} from "../../lib/stores/windows.svelte.js";
       <WindowList
         title={t("binding.availableWindows")}
         windows={shownAvailable}
-        bind:selected={selectedAvail}
+        bind:programs={selectedPrograms}
         bind:search={app.search}
         bind:showBackground={app.showBackground}
         bind:showUntitled={app.showUntitled}
         onrefresh={refresh}
+        onadd={add}
+        pickedCount={picked.length}
+        programsOnly
+        addTitle={t("whitelist.addTitle")}
+        addProgramTitle={(name) => t("whitelist.addProgramOne", { name })}
+        emptyText={allListed ? t("whitelist.allListed") : ""}
       />
     </div>
 
     <div class="rules">
-      <WhitelistList
-        bind:rules={app.config.whitelist}
-        onadd={addProcesses}
-        onaddregex={addRegex}
-      />
+      <WhitelistList bind:rules={app.config.whitelist} onaddregex={addRegex} />
     </div>
   </div>
 </div>

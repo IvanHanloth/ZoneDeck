@@ -8,7 +8,7 @@ You can give ZoneDeck a process whitelist so it skips certain steps for the wind
 
 When hiding windows, ZoneDeck may do three things to a target — hide its windows, freeze its process, mute its audio. The whitelist lets you turn off any of those three, per program, while the rest keep working.
 
-Open the settings window and switch to the **Whitelist** tab. The layout mirrors [Binding windows & processes](/en/guide/binding): existing windows on the left, whitelist entries on the right.
+Open the settings window and switch to the **Whitelist** tab. The layout mirrors [Binding windows & processes](/en/guide/binding): programs not on the whitelist yet, with their windows, on the left; whitelist entries on the right.
 
 ## The three skip modes
 
@@ -24,8 +24,8 @@ The three switches are **independent**. Whether freezing and muting kick in depe
 
 ## Adding an entry
 
-1. **Tick** the target windows in the "Existing windows" list on the left.
-2. Click **Add process** on the right.
+1. **Tick** the target programs under "Open windows" on the left.
+2. Click **Add**, which appears at the bottom of the list. To add just one, point at its row and click the **+** at the end instead.
 3. Tick the skip modes you want on the new row. New entries start with all three off, which means they do nothing yet.
 
 ## Match on

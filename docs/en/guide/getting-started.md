@@ -111,7 +111,7 @@ A fresh installation also enables **hide on middle mouse button double click** b
 ## Basic workflow
 
 1. Open the settings window: the **Workspaces** page in the navigation pane holds a "Default workspace". Click **Open** to go into it, then switch to **Bindings**; while nothing is bound you can also click "Choose windows to hide" on its card.
-2. Tick the windows to hide on the left, and click "Add window" to bind them on the right.
+2. Tick the programs or windows to hide on the left, and click "Add" at the bottom of the list.
 3. (Optional) Adjust the hide hotkey on the **Hotkeys** page, and mouse buttons, corners and auto-hide under **Global settings › Mouse & idle**.
 4. Close the settings window; the core stands by in the background.
 5. When you need to hide, press the hide hotkey or perform the mouse gesture — the bound windows vanish and are muted instantly. Trigger again to restore them.

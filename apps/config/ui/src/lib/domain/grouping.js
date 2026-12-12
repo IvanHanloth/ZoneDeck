@@ -172,11 +172,19 @@ function windowRuleCoversWindow(rule, w) {
   return !!rule.path && rule.path === w.path && rule.title === w.title;
 }
 
-/** 追加为「窗口」精确规则，跳过已覆盖项，返回新数组。 */
-export function addWindowRules(existing, pickedWindows) {
+/**
+ * 追加为「窗口」精确规则，跳过已覆盖项，返回新数组。
+ *
+ * `live` 为此刻的窗口列表：窗口在列表里时按「规则此刻落在哪个窗口上」去重，
+ * 这样同一程序里两个同名窗口可以各绑一条；不在列表里才退回按句柄或标题比对。
+ */
+export function addWindowRules(existing, pickedWindows, live = []) {
   const result = existing.slice();
   for (const w of pickedWindows) {
-    if (result.some((r) => windowRuleCoversWindow(r, w))) continue;
+    const listed = live.some((x) => x.hwnd === w.hwnd);
+    const covers = (r) =>
+      listed ? resolveWindowRule(r, live).window?.hwnd === w.hwnd : windowRuleCoversWindow(r, w);
+    if (result.some(covers)) continue;
     result.push(windowRuleFromWindow(w));
   }
   return result;
@@ -201,10 +209,15 @@ export function addProcessRules(existing, pickedWindows) {
 
 /** 追溯窗口精确规则的状态：regex / live / reacquired / missing。 */
 export function traceWindowRule(rule, liveWindows) {
-  if (isRegexRule(rule)) return "regex";
+  return resolveWindowRule(rule, liveWindows).state;
+}
+
+/** 窗口精确规则此刻落在哪个窗口上：`{state, window}`，没有对应窗口时 `window` 为 null。 */
+export function resolveWindowRule(rule, liveWindows) {
+  if (isRegexRule(rule)) return { state: "regex", window: null };
 
   const byHwnd = liveWindows.find((w) => w.hwnd === rule.hwnd && rule.hwnd !== 0);
-  if (byHwnd && (!rule.path || byHwnd.path === rule.path)) return "live";
+  if (byHwnd && (!rule.path || byHwnd.path === rule.path)) return { state: "live", window: byHwnd };
 
   const usableTitle = rule.title && rule.title !== NO_TITLE;
   const traced =
@@ -214,7 +227,7 @@ export function traceWindowRule(rule, liveWindows) {
         w.title === rule.title &&
         (rule.path ? w.path === rule.path : rule.process && w.process === rule.process),
     );
-  return traced ? "reacquired" : "missing";
+  return traced ? { state: "reacquired", window: traced } : { state: "missing", window: null };
 }
 
 /** 现有窗口列表过滤：默认只显示有标题的可见窗口。 */

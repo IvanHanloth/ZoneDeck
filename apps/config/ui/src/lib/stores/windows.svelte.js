@@ -84,7 +84,7 @@ export async function captureIntoRules(kind = "window", target = null) {
         return reportCapture("window", false, name);
     }
     const before = rules.window_rules.length;
-    rules.window_rules = addWindowRules(rules.window_rules, [picked]);
+    rules.window_rules = addWindowRules(rules.window_rules, [picked], app.available);
     return reportCapture("window", rules.window_rules.length > before, name);
 }
 

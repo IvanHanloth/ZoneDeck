@@ -7,7 +7,6 @@
   // 「已绑定」：按程序列出这个组绑着的东西。程序整行绑上 = 整个程序（含以后新开的窗口），
   // 程序下面列出的是单独绑上的窗口；按名称匹配的正则规则另列在最后。
   // 底下仍是 window_rules / process_rules 两张表，这里只换一种读写方式。
-  import IconPlus from "~icons/lucide/plus";
   import IconRegex from "~icons/lucide/regex";
   import IconCrosshair from "~icons/lucide/crosshair";
   import IconAppWindow from "~icons/lucide/app-window";
@@ -27,7 +26,8 @@
     boundTree,
     liveWindowCount,
     processRuleId,
-    promoteProgram,
+    promotableKeys,
+    promotePrograms,
     removeRules,
     windowRuleId,
   } from "../../lib/domain/bindings.js";
@@ -38,7 +38,7 @@
    * `target` 为持有 window_rules / process_rules 的对象（工作区、窗口组或顶层配置），直接改它。
    * `selfId` 为正在编辑的组，用来标出规则还绑在哪些别的组上。
    */
-  let { target, onadd, onaddtitle, onaddprocess, onpick, picking = false, selfId = "" } = $props();
+  let { target, onaddtitle, onaddprocess, onpick, picking = false, selfId = "" } = $props();
   let selected = $state([]);
   let moreOpen = $state(false);
   let moreBtn = $state(null);
@@ -126,9 +126,30 @@
     for (const r of rules) r[key] = next;
   }
 
+  /** 选中的单个窗口所属、可以改为「整个程序」的程序。 */
+  const promotable = $derived(promotableKeys(target, selected));
+  const manageable = $derived(picked.scoped.length > 0 || promotable.length > 0);
+
   $effect(() => {
-    if (!picked.scoped.length) manageOpen = false;
+    if (!manageable) manageOpen = false;
   });
+
+  /** 改完接着选中那几个程序，匹配选项可以在同一个弹层里继续改。 */
+  function makeSelectedWhole() {
+    const next = promotePrograms(target, promotable, app.available);
+    const kept = [];
+    // 没动到的选中项换成新位置的 id：窗口规则可能被并掉，下标会变
+    for (const id of selected) {
+      if (id.startsWith("p:")) kept.push(id);
+      else {
+        const at = next.window_rules.indexOf(target.window_rules[+id.slice(2)]);
+        if (at >= 0) kept.push(windowRuleId(at));
+      }
+    }
+    target.window_rules = next.window_rules;
+    target.process_rules = next.process_rules;
+    selected = [...new Set([...kept, ...next.ids])];
+  }
 
   function remove() {
     if (!selected.length) return;
@@ -139,7 +160,7 @@
   }
 
   function makeWhole(program) {
-    const next = promoteProgram(target, program.key, app.available);
+    const next = promotePrograms(target, [program.key], app.available);
     target.window_rules = next.window_rules;
     target.process_rules = next.process_rules;
     selected = [];
@@ -167,8 +188,8 @@
             bind:this={manageBtn}
             class="mini"
             class:active={manageOpen}
-            disabled={!picked.scoped.length}
-            title={picked.scoped.length ? t("binding.manageTitle") : t("binding.manageNothing")}
+            disabled={!manageable}
+            title={manageable ? t("binding.manageTitle") : t("binding.manageNothing")}
             aria-haspopup="true"
             aria-expanded={manageOpen}
             onclick={() => (manageOpen = !manageOpen)}
@@ -179,7 +200,14 @@
             {@const byName = stateOf(picked.named, "by_name")}
             {@const untitled = stateOf(picked.scoped, "include_untitled")}
             {@const background = stateOf(picked.scoped, "include_background")}
+            {@const noScope = !picked.scoped.length}
             <div class="opts">
+              {#if promotable.length}
+                <button class="menu-item" title={t("binding.makeWholeTitle")} onclick={makeSelectedWhole}>
+                  {t("binding.makeWhole")}
+                </button>
+                <div class="opt-divider"></div>
+              {/if}
               <div class="opt">
                 <CheckBox
                   block
@@ -195,6 +223,7 @@
                   block
                   checked={untitled === true}
                   indeterminate={untitled === null}
+                  disabled={noScope}
                   onchange={() => setAll(picked.scoped, "include_untitled")}
                   label={t("scope.matchUntitled")}
                 />
@@ -204,6 +233,7 @@
                   block
                   checked={background === true}
                   indeterminate={background === null}
+                  disabled={noScope}
                   onchange={() => setAll(picked.scoped, "include_background")}
                   label={t("scope.matchBackground")}
                 />
@@ -214,9 +244,6 @@
       </SelectionTools>
     {:else}
       <div class="tools">
-        <button class="mini primary" title={t("binding.addTitle")} onclick={() => onadd?.()}>
-          <IconPlus width="14" height="14" /> {t("binding.add")}
-        </button>
         {#if onpick}
           <button
             class="mini"
@@ -271,6 +298,13 @@
   </div>
 </div>
 
+<!-- 放宽了匹配范围时写在文字里：行尾按钮平时不显示，靠它点亮看不出来 -->
+{#snippet scopeNote(rule)}
+  {#if rule.include_untitled || rule.include_background}
+    {t(rule.include_untitled && rule.include_background ? "scope.all" : rule.include_untitled ? "scope.withUntitled" : "scope.withBackground")}
+  {/if}
+{/snippet}
+
 {#snippet programBlock(program)}
   {@const ids = idsOf(program)}
   {@const picked = ids.filter((id) => selected.includes(id)).length}
@@ -294,18 +328,23 @@
       {/if}
       <span class="pname" title={program.path}>{program.process || t("common.unknownProcess")}</span>
       {#if wholes.length}
-        <span class="extent whole">{t("binding.wholeProgram")}</span>
+        <span class="extent">
+          <span class="whole">{t("binding.wholeProgram")}</span>
+          {#if wholes.length === 1}{@render scopeNote(wholes[0].rule)}{/if}
+        </span>
         <AlsoBoundIn kind="process" rule={wholes[0].rule} {selfId} />
-        {#if live > 0}
-          <span class="dot live" role="img" aria-label={t("windowRules.live")} title={t("windowRules.live")}></span>
-        {:else}
-          <span class="badge">{t("binding.notRunning")}</span>
-        {/if}
-        {#if wholes.length === 1}
-          <span class="trail" class:keep={wholes[0].rule.include_untitled || wholes[0].rule.include_background}>
-            <ProgramOptions rule={wholes[0].rule} />
+        <span class="tail">
+          <span class="status">
+            {#if live > 0}
+              <span class="dot live" role="img" aria-label={t("windowRules.live")} title={t("windowRules.live")}></span>
+            {:else}
+              <span class="badge">{t("binding.notRunning")}</span>
+            {/if}
           </span>
-        {/if}
+          {#if wholes.length === 1}
+            <span class="trail"><ProgramOptions rule={wholes[0].rule} /></span>
+          {/if}
+        </span>
       {:else}
         <span class="extent">
           {live > program.windows.length
@@ -330,8 +369,9 @@
         <div class="lv-row win-row" class:sel={selected.includes(id)} onclick={(e) => onRowClick(e, () => toggle(id))}>
           <CheckBox small checked={selected.includes(id)} onchange={() => toggle(id)} ariaLabel={t("binding.selectRule", { name: where })} />
           <span class="wtitle where" title={where}>{where}</span>
-          <span class="trail" class:keep={whole.rule.include_untitled || whole.rule.include_background}>
-            <ProgramOptions rule={whole.rule} />
+          <span class="scope">{@render scopeNote(whole.rule)}</span>
+          <span class="tail">
+            <span class="trail"><ProgramOptions rule={whole.rule} /></span>
           </span>
         </div>
       {/each}
@@ -349,13 +389,17 @@
         <CheckBox small checked={selected.includes(id)} onchange={() => toggle(id)} ariaLabel={t("binding.selectRule", { name: windowTitle(w.rule) })} />
         <span class="wtitle" title={w.rule.path}>{windowTitle(w.rule)}</span>
         <AlsoBoundIn kind="window" rule={w.rule} {selfId} />
-        {#if wholes.length}
-          <span class="badge">{t("binding.included")}</span>
-        {:else if STATUS[st]}
-          <span class="badge {STATUS[st].cls}">{t(STATUS[st].key)}</span>
-        {:else}
-          <span class="dot live" role="img" aria-label={t("windowRules.live")} title={t("windowRules.live")}></span>
-        {/if}
+        <span class="tail">
+          <span class="status">
+            {#if wholes.length}
+              <span class="badge">{t("binding.included")}</span>
+            {:else if STATUS[st]}
+              <span class="badge {STATUS[st].cls}">{t(STATUS[st].key)}</span>
+            {:else}
+              <span class="dot live" role="img" aria-label={t("windowRules.live")} title={t("windowRules.live")}></span>
+            {/if}
+          </span>
+        </span>
       </div>
     {/each}
   </div>
@@ -431,8 +475,30 @@
     cursor: default;
   }
 
-  /* 行尾按钮平时收起，指针悬停或键盘焦点在行内时才出现；弹层开着、或放宽了匹配范围
-     （按钮点亮，带着信息）时一直显示。用透明度而非 display，出现时不挤动行内文字。 */
+  /* 行尾一格：状态靠右对齐，各行的状态点落在同一条竖线上；按钮叠在同一格里，
+     出现时盖住状态，两者互不占位。 */
+  .tail {
+    display: inline-grid;
+    flex: none;
+    align-items: center;
+    justify-items: end;
+    min-width: 28px;
+  }
+  .tail > * {
+    grid-area: 1 / 1;
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+  }
+  .lv-row:hover .tail:has(.trail) .status,
+  .lv-row:focus-within .tail:has(.trail) .status,
+  .tail:has(:global([aria-expanded="true"])) .status {
+    opacity: 0;
+  }
+
+  /* 行尾按钮平时收起，指针悬停、键盘焦点在行内或弹层开着时才出现。
+     用透明度而非 display，出现时不挤动行内文字。 */
   .trail {
     display: inline-flex;
     flex: none;
@@ -441,8 +507,7 @@
   }
   .lv-row:hover .trail,
   .lv-row:focus-within .trail,
-  .trail.keep,
-  .trail:has([aria-expanded="true"]) {
+  .trail:has(:global([aria-expanded="true"])) {
     opacity: 1;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -464,6 +529,16 @@
   }
   .opt:hover {
     background: var(--subtle-hover);
+  }
+  .opt-divider {
+    height: 1px;
+    margin: 2px 0;
+    background: var(--divider);
+  }
+  .scope {
+    flex: none;
+    color: var(--text-2);
+    font-size: 12px;
   }
   .where {
     color: var(--text-2);
@@ -530,7 +605,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .extent.whole {
+  .extent .whole {
+    margin-right: 6px;
     color: var(--accent);
   }
   .make-whole {

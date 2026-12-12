@@ -5,7 +5,6 @@
 
 <script>
   // 「白名单」：按进程声明在哪些模式下跳过；行尾是隐藏 / 冻结 / 静音三个开关。
-  import IconPlus from "~icons/lucide/plus";
   import IconRegex from "~icons/lucide/regex";
   import IconShieldCheck from "~icons/lucide/shield-check";
   import IconBox from "~icons/lucide/box";
@@ -21,8 +20,13 @@
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {app} from "../../lib/stores/app.svelte.js";
 
-  let { rules = $bindable([]), onadd, onaddregex } = $props();
+  let { rules = $bindable([]), onaddregex } = $props();
   let selected = $state([]);
+
+  // 选中项按位置记；从左侧新增只会追加在末尾，位置不变。换了一份配置或外面删过条目时作废。
+  $effect.pre(() => {
+    if (selected.some((i) => i >= rules.length)) selected = [];
+  });
   const uid = `wl-${++seq}`;
 
   // 行内的正则输入框、匹配方式下拉与三个模式开关自己处理点击，不参与选中
@@ -77,9 +81,6 @@
       <SelectionTools count={selected.length} onremove={remove} onclear={() => (selected = [])} />
     {:else}
       <div class="tools">
-        <button class="mini primary" title={t("whitelist.addTitle")} onclick={() => onadd?.()}>
-          <IconPlus width="14" height="14" /> {t("whitelist.add")}
-        </button>
         <button class="mini" title={t("whitelist.addRegexTitle")} onclick={() => onaddregex?.()}>
           <IconRegex width="14" height="14" /> {t("windowRules.regex")}
         </button>

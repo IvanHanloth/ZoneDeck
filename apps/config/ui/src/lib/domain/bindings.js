@@ -2,7 +2,7 @@
 // 不再挑「窗口规则 / 进程规则」。配置结构不变——程序整个绑上就是一条进程规则，
 // 只绑其中几个窗口就是几条窗口规则；正则规则另列在「按名称匹配」里。
 
-import {NO_TITLE, addWindowRules, hasProcessIdentity, isRegexRule} from "./grouping.js";
+import {NO_TITLE, addWindowRules, hasProcessIdentity, isRegexRule, resolveWindowRule} from "./grouping.js";
 
 /** 取路径里的文件名。 */
 function basename(path) {
@@ -98,6 +98,71 @@ export function coveredByProgram(processRules, item, live = []) {
   );
 }
 
+/** 这个窗口所属的程序是不是已经整个绑上了。 */
+export function programBound(processRules, sample) {
+  return processRules.some((r) => !isRegexRule(r) && sameTarget(r, sample));
+}
+
+/**
+ * 编译一条正则规则。核心用的是 Rust 正则，开头的 `(?i)` 之类在 JS 里是语法错误，
+ * 换成等价的标志；仍编译不了的返回 null，当作没命中。
+ */
+function compilePattern(pattern) {
+  const inline = /^\(\?([ims]+)\)/.exec(pattern);
+  try {
+    return inline
+      ? new RegExp(pattern.slice(inline[0].length), `u${[...new Set(inline[1])].join("")}`)
+      : new RegExp(pattern);
+  } catch {
+    return null;
+  }
+}
+
+/** 规则的匹配范围是否包含这个窗口，与核心的 `in_scope` 一致。 */
+function inScope(rule, w) {
+  const untitled = !w.title || w.title === NO_TITLE;
+  return (!untitled || rule.include_untitled) && (w.visible !== false || rule.include_background);
+}
+
+/**
+ * 还没被这些规则绑上的窗口：「已打开的窗口」只列这些，与「已绑定」互斥。
+ * 单个窗口、整个程序、按名称匹配三种绑定都算。
+ */
+export function unboundWindows(rules, live) {
+  const exact = new Set(
+    rules.window_rules.map((r) => resolveWindowRule(r, live).window?.hwnd).filter(Boolean),
+  );
+  const patterns = [];
+  for (const [list, subject] of [
+    [rules.window_rules, () => (w) => w.title],
+    [rules.process_rules, (r) => (w) => (r.by_name ? w.process : w.path)],
+  ]) {
+    for (const rule of list) {
+      const re = isRegexRule(rule) && rule.regex ? compilePattern(rule.regex) : null;
+      if (re) patterns.push({rule, re, of: subject(rule)});
+    }
+  }
+  return live.filter(
+    (w) =>
+      !exact.has(w.hwnd) &&
+      !coveredByProgram(rules.process_rules, w, live) &&
+      !patterns.some((p) => inScope(p.rule, w) && p.re.test(p.of(w) ?? "")),
+  );
+}
+
+/** 所属程序还不在白名单里的窗口。白名单按程序生效，不看窗口是否可见、有没有标题。 */
+export function windowsOutsideWhitelist(whitelist, live) {
+  const tests = whitelist.map((rule) => {
+    if (!isRegexRule(rule)) return (w) => sameTarget(rule, w);
+    const re = rule.regex ? compilePattern(rule.regex) : null;
+    return (w) => {
+      const subject = rule.by_name ? w.process : w.path;
+      return !!re && !!subject && re.test(subject);
+    };
+  });
+  return live.filter((w) => !tests.some((hit) => hit(w)));
+}
+
 /**
  * 把左侧的选择加进规则。`programs` 为要整个绑上的程序，每项给一个该程序的窗口做样本；
  * `windows` 为单独勾的窗口，已被整个程序管着的会被略过。`live` 为此刻的窗口列表。
@@ -120,7 +185,7 @@ export function addSelection(rules, {programs = [], windows = [], live = []}) {
     added.push(rule);
   }
   const loose = windows.filter((w) => !coveredByProgram(processRules, w, live));
-  const windowRules = addWindowRules(rules.window_rules, loose).filter(
+  const windowRules = addWindowRules(rules.window_rules, loose, live).filter(
     (r) => isRegexRule(r) || !coveredByProgram(added, r, live),
   );
   return {window_rules: windowRules, process_rules: processRules, skipped};
@@ -131,6 +196,26 @@ export function promoteProgram(rules, key, live = []) {
   const sample = rules.window_rules.find((r) => !isRegexRule(r) && programKey(r) === key);
   if (!sample) return rules;
   return addSelection(rules, {programs: [sample], live});
+}
+
+/** 选中的窗口规则里，能改为「整个程序」的那些程序：认得出程序、且还没整个绑上。 */
+export function promotableKeys(rules, ids) {
+  const set = new Set(ids);
+  const keys = rules.window_rules
+    .filter((r, i) => set.has(windowRuleId(i)) && !isRegexRule(r) && !programBound(rules.process_rules, r))
+    .map(programKey)
+    .filter(Boolean);
+  return [...new Set(keys)];
+}
+
+/** 把几个程序一次改为「整个程序」。`ids` 为改完之后它们各自的规则 id。 */
+export function promotePrograms(rules, keys, live = []) {
+  let next = {window_rules: rules.window_rules, process_rules: rules.process_rules};
+  for (const key of keys) next = promoteProgram(next, key, live);
+  const ids = next.process_rules
+    .map((r, i) => (!isRegexRule(r) && keys.includes(programKey(r)) ? processRuleId(i) : null))
+    .filter(Boolean);
+  return {window_rules: next.window_rules, process_rules: next.process_rules, ids};
 }
 
 /** 删掉选中的规则；`ids` 为 `w:序号` / `p:序号`。 */

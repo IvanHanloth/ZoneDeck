@@ -2,9 +2,11 @@
   // 标题栏样式对齐 WindowRuleList。
   import IconAppWindow from "~icons/lucide/app-window";
   import IconSearch from "~icons/lucide/search";
+  import IconPlus from "~icons/lucide/plus";
   import IconX from "~icons/lucide/x";
   import IconRefresh from "~icons/lucide/refresh-cw";
   import IconChevronDown from "~icons/lucide/chevron-down";
+  import { tick } from "svelte";
   import CheckBox from "../fluent/CheckBox.svelte";
   import Flyout from "../fluent/Flyout.svelte";
   import { groupByProcess, splitByVisibility } from "../../lib/domain/grouping.js";
@@ -23,7 +25,32 @@
     // 传数组时程序那一行也能勾，勾上表示整个程序（含以后新开的窗口）；为 null 时只能勾窗口。
     programs = $bindable(null),
     onrefresh,
+    // 传了就能在列表里直接添加：行尾悬停出现「＋」，有勾选时底部出现「添加」。
+    // 单行添加时带上 `{windows}` 或 `{programs}`（各为样本窗口），不带参数表示添加勾选的。
+    onadd = null,
+    pickedCount = 0,
+    /** 这个程序已整个绑上时，程序行不再可勾。 */
+    programLocked = () => false,
+    emptyText = "",
+    /** 只按程序选：窗口只列出来供辨认，不带勾选框。 */
+    programsOnly = false,
+    addTitle = t("binding.addTitle"),
+    addProgramTitle = (name) => t("binding.addProgramOne", { name }),
   } = $props();
+
+  let body = $state(null);
+
+  /** 添加后那一行（或底栏）会消失；焦点还给列表，键盘用户不至于从头再来。 */
+  async function add(pick) {
+    onadd?.(pick);
+    await tick();
+    if (!document.activeElement || document.activeElement === document.body) body?.focus();
+  }
+
+  function clearPicks() {
+    selected = [];
+    if (programs) programs = [];
+  }
 
   function toggleProgram(key) {
     programs = programs.includes(key) ? programs.filter((k) => k !== key) : [...programs, key];
@@ -100,9 +127,9 @@
     </div>
   {/if}
 
-  <div class="lv-body" role="listbox" aria-label={title}>
+  <div class="lv-body" role="group" aria-label={title} tabindex="-1" bind:this={body}>
     {#if windows.length === 0}
-      <p class="hint lv-empty">{t("windowList.empty")}</p>
+      <p class="hint lv-empty">{emptyText || t("windowList.empty")}</p>
     {:else}
       {@render section(parts.visible, null)}
       {#if parts.hidden.length}
@@ -110,7 +137,27 @@
       {/if}
     {/if}
   </div>
+
+  {#if onadd && pickedCount > 0}
+    <div class="pick-bar" role="group" aria-label={t("selection.aria")}>
+      <span class="picked" aria-live="polite">{t("selection.count", { n: pickedCount })}</span>
+      <button class="mini icon" title={t("selection.clear")} aria-label={t("selection.clear")} onclick={clearPicks}>
+        <IconX width="14" height="14" />
+      </button>
+      <button class="mini primary" title={addTitle} onclick={() => add()}>
+        <IconPlus width="14" height="14" /> {t("binding.add")}
+      </button>
+    </div>
+  {/if}
 </div>
+
+{#snippet addOne(label, pick)}
+  {#if onadd}
+    <button class="mini icon add-one" title={label} aria-label={label} onclick={() => add(pick)}>
+      <IconPlus width="14" height="14" />
+    </button>
+  {/if}
+{/snippet}
 
 {#snippet procHead(group)}
   {#if app.icons[group.path]}
@@ -132,32 +179,38 @@
     {/if}
     {#each groupByProcess(list) as group (group.process)}
       {@const key = programKey(group.windows[0])}
-      {@const pickable = programs !== null && hasProcessIdentity(group.windows[0])}
+      {@const pickable = programs !== null && hasProcessIdentity(group.windows[0]) && !programLocked(group.windows[0])}
       {@const whole = pickable && programs.includes(key)}
       <div class="proc-group">
         {#if pickable}
           <div class="lv-row proc-name pickable">
             <CheckBox block small checked={whole} onchange={() => toggleProgram(key)} title={group.path}>
               {@render procHead(group)}
-              <span class="whole">{t("binding.wholeProgram")}</span>
+              {#if !programsOnly}<span class="whole">{t("binding.wholeProgram")}</span>{/if}
             </CheckBox>
+            {@render addOne(addProgramTitle(group.process), { programs: [group.windows[0]] })}
           </div>
         {:else}
           <div class="proc-name">{@render procHead(group)}</div>
         {/if}
         {#each group.windows as w (w.hwnd + "-" + w.process)}
-          <div class="lv-row win-item">
-            {#if whole}
-              <!-- 整个程序已选上，单个窗口跟着算进去 -->
-              <CheckBox block small checked disabled title={w.path}>
-                {@render winLine(w)}
-              </CheckBox>
-            {:else}
-              <CheckBox block small bind:group={selected} value={w.hwnd} title={w.path}>
-                {@render winLine(w)}
-              </CheckBox>
-            {/if}
-          </div>
+          {#if programsOnly}
+            <div class="win-plain" title={w.path}>{@render winLine(w)}</div>
+          {:else}
+            <div class="lv-row win-item">
+              {#if whole}
+                <!-- 整个程序已选上，单个窗口跟着算进去 -->
+                <CheckBox block small checked disabled title={w.path}>
+                  {@render winLine(w)}
+                </CheckBox>
+              {:else}
+                <CheckBox block small bind:group={selected} value={w.hwnd} title={w.path}>
+                  {@render winLine(w)}
+                </CheckBox>
+                {@render addOne(t("binding.addWindowOne"), { windows: [w] })}
+              {/if}
+            </div>
+          {/if}
         {/each}
       </div>
     {/each}
@@ -234,6 +287,40 @@
     color: var(--text);
   }
 
+  .lv-body:focus {
+    outline: none;
+    box-shadow: none;
+  }
+
+  /* 有勾选时出现在列表底部：就在刚勾的内容旁边，也不挤掉标题栏里的搜索 */
+  .pick-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 8px 8px 14px;
+    border-top: 1px solid var(--divider);
+  }
+  .picked {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: 12px;
+  }
+
+  /* 行尾的「＋」：高度压进行高以内，出现时不撑高这一行 */
+  .add-one {
+    flex: none;
+    display: none;
+    width: 24px;
+    min-height: 24px;
+    padding: 0;
+  }
+  .lv-row:hover > .add-one,
+  .lv-row:focus-within > .add-one {
+    display: inline-flex;
+  }
+
   .section-label {
     display: flex;
     align-items: center;
@@ -287,7 +374,7 @@
   }
   .pickable:hover .whole,
   .pickable:focus-within .whole,
-  .pickable:has(input:checked) .whole {
+  .pickable:has(:global(input:checked)) .whole {
     visibility: visible;
   }
   .proc-icon {
@@ -309,6 +396,14 @@
 
   .win-item {
     margin-left: 14px;
+  }
+  /* 只供辨认的窗口标题：与程序名左对齐（勾选框 + 图标 + 两个间距） */
+  .win-plain {
+    display: flex;
+    padding: 2px 10px 4px 49px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--text-2);
   }
   .wtitle {
     flex: 1 1 0;

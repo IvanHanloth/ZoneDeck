@@ -7,7 +7,8 @@
     newProcessRegexRule,
     newWindowRegexRule,
   } from "../../lib/domain/grouping.js";
-  import { addSelection, programKey } from "../../lib/domain/bindings.js";
+  import { addSelection, programBound, programKey, unboundWindows } from "../../lib/domain/bindings.js";
+  import { pickedSelection, selectionCount } from "../../lib/domain/onboardingBind.js";
   import {app} from "../../lib/stores/app.svelte.js";
   import {toast} from "../../lib/stores/toast.svelte.js";
   import {captureIntoRules, refreshWindows} from "../../lib/stores/windows.svelte.js";
@@ -32,12 +33,26 @@
     }
   }
 
+  /** 左侧只列还没绑上的窗口，与右侧互斥；从右侧删掉就回到左侧。 */
+  const unbound = $derived(unboundWindows(rules, app.available));
+  const pickedCount = $derived(selectionCount(unbound, selectedAvail, selectedPrograms));
+
   const shownAvailable = $derived(
-    applyListFilters(app.available, {
+    applyListFilters(unbound, {
       showBackground: app.showBackground,
       showUntitled: app.showUntitled,
       search: app.search,
     }),
+  );
+
+  /** 左侧空着是因为符合筛选的都绑上了，而不是没有窗口。 */
+  const allBound = $derived(
+    !app.search
+      && shownAvailable.length === 0
+      && applyListFilters(app.available, {
+        showBackground: app.showBackground,
+        showUntitled: app.showUntitled,
+      }).length > 0,
   );
 
   function clearPicks() {
@@ -45,24 +60,30 @@
     selectedPrograms = [];
   }
 
-  function add() {
-    const windows = app.available.filter((w) => selectedAvail.includes(w.hwnd));
-    // 每个整个勾上的程序取它的一个窗口做样本
-    const programs = selectedPrograms
-      .map((key) => app.available.find((w) => programKey(w) === key))
-      .filter(Boolean);
-    if (!windows.length && !programs.length) return toast(t("binding.pickFirst"), true);
+  /** 加进右侧：带参数时只加那一行，其余勾选保留；不带时加全部勾选的。 */
+  function add(pick) {
+    const { windows = [], programs = [] } =
+      pick ?? pickedSelection(unbound, selectedAvail, selectedPrograms);
+    if (!windows.length && !programs.length) return;
     const next = addSelection(rules, { programs, windows, live: app.available });
     rules.window_rules = next.window_rules;
     rules.process_rules = next.process_rules;
-    clearPicks();
+    if (pick) {
+      // 加进去的不再算勾选，免得以后从右侧删掉、回到左侧时还勾着
+      const keys = programs.map(programKey);
+      const left = new Set(unboundWindows(next, app.available).map((w) => w.hwnd));
+      selectedAvail = selectedAvail.filter((hwnd) => left.has(hwnd));
+      selectedPrograms = selectedPrograms.filter((key) => !keys.includes(key));
+    } else {
+      clearPicks();
+    }
     if (next.skipped) toast(t("binding.processUnidentified", { count: next.skipped }), true);
   }
 
   /** 种子取左侧勾的第一个窗口。 */
   function seedWindow() {
-    return app.available.find((w) => selectedAvail.includes(w.hwnd))
-      ?? app.available.find((w) => selectedPrograms.includes(programKey(w)));
+    return unbound.find((w) => selectedAvail.includes(w.hwnd))
+      ?? unbound.find((w) => selectedPrograms.includes(programKey(w)));
   }
 
   function addTitlePattern() {
@@ -94,13 +115,16 @@
         bind:showBackground={app.showBackground}
         bind:showUntitled={app.showUntitled}
         onrefresh={refresh}
+        onadd={add}
+        {pickedCount}
+        programLocked={(sample) => programBound(rules.process_rules, sample)}
+        emptyText={allBound ? t("binding.allBound") : ""}
       />
     </div>
 
     <div class="rules">
       <BoundList
         target={rules}
-        onadd={add}
         onaddtitle={addTitlePattern}
         onaddprocess={addProcessPattern}
         onpick={capture}

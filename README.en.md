@@ -87,10 +87,10 @@ For more, see [Workspaces](https://zonedeck.ivan-hanloth.cn/en/guide/workspaces)
 
 Binding several windows lets you hide them all at once, leaving nothing behind when you switch context.
 
-The Bindings page lists the open windows on the left, and that workspace's hidden-window and hidden-process rules on the
-right. Select a window on the left and click "Add window" to bind the window itself, or "Add process" to bind the
-process it belongs to; "Capture" lets you point at a window on screen instead. Select a rule on the right and click "
-Remove" to delete it.
+The Bindings page lists open windows that are not bound yet on the left, and what this workspace has bound on the right.
+Tick windows or whole programs on the left and click "Add" at the bottom of the list, or click the "+" at the end of a
+row to add just that one. "Capture" lets you point at a window on screen instead. Tick items on the right and click
+"Delete" to unbind them.
 
 If a newly opened window is missing on the left, refresh the window list. Rules can also be written as regular expressions over the title, process name or path.
 
