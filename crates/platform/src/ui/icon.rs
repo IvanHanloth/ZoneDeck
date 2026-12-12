@@ -12,6 +12,7 @@ use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetF
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 use windows::core::PCWSTR;
 
+use crate::com::with_sta;
 use crate::wide::to_wide_null;
 
 /// 顶到底、每像素 RGBA 四字节的位图。
@@ -37,7 +38,8 @@ pub fn extract_icon_rgba(path: &str) -> Option<IconRgba> {
     }
     let wide = to_wide_null(path);
     let mut info = SHFILEINFOW::default();
-    let ok = unsafe {
+    // 系统图标缓存是 COM 组件，不经 `com` 模块调用的话，它可能在执行途中被卸载。
+    let ok = with_sta(|| unsafe {
         SHGetFileInfoW(
             PCWSTR(wide.as_ptr()),
             FILE_FLAGS_AND_ATTRIBUTES(0),
@@ -45,7 +47,7 @@ pub fn extract_icon_rgba(path: &str) -> Option<IconRgba> {
             std::mem::size_of::<SHFILEINFOW>() as u32,
             SHGFI_ICON | SHGFI_LARGEICON,
         )
-    };
+    });
     if ok == 0 || info.hIcon.is_invalid() {
         return None;
     }
