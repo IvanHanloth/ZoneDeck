@@ -134,13 +134,13 @@ for (const f of walk(theme, (p) => /\.(vue|ts|js|mts)$/.test(p))) {
 
 for (const lang of ["zh-CN", "en", "zh-TW"]) {
   const src = fs.readFileSync(path.join(root, "apps/config/ui/src/locales", `${lang}.js`), "utf8");
-  const m = src.match(/"options\.helpOtherIconsUrl":\s*"([^"]+)"/);
+  const m = src.match(/"hide\.helpOtherIconsUrl":\s*"([^"]+)"/);
   if (!m) {
-    problems.push(`${lang}.js: 找不到 options.helpOtherIconsUrl`);
+    problems.push(`${lang}.js: 找不到 hide.helpOtherIconsUrl`);
     continue;
   }
   const u = new URL(m[1]);
-  check(decodeURIComponent(u.pathname) + u.hash, "/", `${lang}.js options.helpOtherIconsUrl`);
+  check(decodeURIComponent(u.pathname) + u.hash, "/", `${lang}.js hide.helpOtherIconsUrl`);
 }
 
 console.log(`页面 ${pages.size} 个，md ${mdFiles.length} 个，检查链接 ${checked} 条`);
