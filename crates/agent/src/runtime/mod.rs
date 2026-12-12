@@ -34,6 +34,7 @@ mod menu;
 mod persist;
 mod sets;
 mod tray_ui;
+mod usage;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -74,6 +75,7 @@ use zonedeck_common::{log_error, log_warn};
 use zonedeck_domain::hide::{DormantState, HideController};
 use zonedeck_domain::recovery;
 use zonedeck_domain::stats::{PowerStatsStore, STATS_FILE_NAME};
+use zonedeck_domain::usage::{USAGE_FILE_NAME, UsageStore};
 use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
 use zonedeck_platform::input::keyboard::WM_KEY_TRIGGER;
@@ -224,6 +226,8 @@ struct AgentState {
     effects_worker: Option<EffectsWorker>,
     /// 能效成绩单；与副作用线程共用，退出前须 flush。
     power_stats: Arc<PowerStatsStore>,
+    /// 匿名用量账本；只写本地文件，由配置程序代为上报。退出前须 flush。
+    usage: Arc<UsageStore>,
     /// 恢复文件写入失败是否已提醒过（每次运行只提醒一次）。
     persist_warned: bool,
     /// 窗口事件钩子（销毁 / 显示 / 改标题）。
@@ -370,6 +374,7 @@ fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
     }
     // 队列已排干，末尾那批解冻的时长都结算完了，此时落盘才是完整的。
     state.power_stats.flush();
+    state.usage.flush();
     logging::session_exit(&format!("核心正常退出（{reason}）"));
     if state.config.notifications.on_quit {
         state.notify(Msg::QuitTitle, Msg::QuitBody);
@@ -742,6 +747,11 @@ pub fn run(mut options: AgentOptions) {
 
     let power_stats = PowerStatsStore::load(options.config_path.with_file_name(STATS_FILE_NAME));
     let effects_worker = EffectsWorker::spawn(WinEffects::new(exe_dir, power_stats.clone()));
+    let usage = UsageStore::load(
+        options.config_path.with_file_name(USAGE_FILE_NAME),
+        usage::consented(&config),
+    );
+    usage.add("starts", 1);
 
     // 低级输入钩子挂在专职线程上，代理线程的重活不得拖慢全局输入。
     let input_hooks = InputHooks::spawn(hwnd);
@@ -770,6 +780,7 @@ pub fn run(mut options: AgentOptions) {
         main_followers: Vec::new(),
         effects_worker: Some(effects_worker),
         power_stats,
+        usage,
         persist_warned: false,
         win_event_hook: None,
         tray: None,
@@ -917,6 +928,7 @@ pub fn run(mut options: AgentOptions) {
         worker.shutdown(EFFECTS_SHUTDOWN_TIMEOUT);
     }
     state.borrow().power_stats.flush();
+    state.borrow().usage.flush();
     if let Some(worker) = state.borrow_mut().toast_worker.take() {
         worker.shutdown(TOAST_SHUTDOWN_TIMEOUT);
     }

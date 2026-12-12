@@ -35,6 +35,7 @@ impl AgentState {
         // 手动切换过的窗口组不再随主显示放出，也不再算进主隐藏状态。
         self.main_followers.retain(|f| f != id);
         if self.set_stash.contains_key(id) {
+            self.count_action("set_toggle", trigger);
             self.show_set(id, trigger);
             return false;
         }
@@ -42,6 +43,7 @@ impl AgentState {
             logging::debug(&format!("{trigger}：找不到窗口组 {id}，忽略"));
             return false;
         };
+        self.count_action("set_toggle", trigger);
         self.hide_set(index, trigger)
     }
 

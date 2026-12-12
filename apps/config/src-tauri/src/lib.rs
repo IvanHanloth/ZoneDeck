@@ -7,6 +7,7 @@ mod analytics;
 mod commands;
 mod core_proc;
 mod paths;
+mod report;
 mod verhub;
 
 use tauri::{Emitter, Manager};
@@ -35,6 +36,16 @@ fn init_logging() {
 
 pub fn run() {
     init_logging();
+    // 无窗口上报：不建窗口、不碰单实例，报完即退。须排在 Tauri 启动之前。
+    if std::env::args()
+        .skip(1)
+        .any(|a| a == zonedeck_common::ARG_REPORT)
+    {
+        report::run_headless();
+        return;
+    }
+    // 界面启动时顺手把核心攒下的用量报掉，不等它。
+    report::start_from_ui();
     tauri::Builder::default()
         // 单实例：重复启动时激活已有窗口。必须是注册的第一个插件。
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {

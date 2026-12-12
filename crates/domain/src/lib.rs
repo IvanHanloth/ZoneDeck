@@ -10,6 +10,7 @@ pub mod idle;
 pub mod ports;
 pub mod recovery;
 pub mod stats;
+pub mod usage;
 
 pub use hide::{HideController, HidePlan, Target};
 pub use ports::{Effects, PauseTarget, Placement, Restore, WindowManager};

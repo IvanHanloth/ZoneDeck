@@ -40,6 +40,10 @@ pub const EVENTS: &[&str] = &[
     "analytics_consent",
 ];
 
+/// 核心用量的按日汇总。不在 [`EVENTS`] 里：那张表管的是界面能报什么，
+/// 这一条只由 [`crate::report`] 从本地账本生成，界面报不了。
+pub const USAGE_EVENT: &str = "usage_daily";
+
 /// 采集参数。状态文件跟着程序数据目录走，便携版不往 `%LOCALAPPDATA%` 留东西。
 pub fn options() -> AnalyticsOptions {
     AnalyticsOptions {
@@ -59,6 +63,7 @@ fn state_path() -> PathBuf {
 ///
 /// SDK 只把「已拒绝」落盘，「已同意」是进程内状态，因此每次启动都要调一次。
 pub fn apply_consent(granted: Option<bool>) {
+    sync_login_report(granted == Some(true));
     let Ok(client) = verhub::client() else {
         return;
     };
@@ -77,6 +82,20 @@ pub fn apply_consent(granted: Option<bool>) {
     }
 }
 
+/// 登录时的无窗口上报跟着授权走：同意了才登记启动项，没同意或撤回就删掉。
+/// 每次对齐授权都校一遍，便携版挪了位置后启动项会跟着改到新路径。
+fn sync_login_report(enabled: bool) {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    if !zonedeck_platform::autostart::set_login_report(&exe, zonedeck_common::ARG_REPORT, enabled) {
+        zonedeck_common::log_warn!(
+            "登录时上报用量的启动项未能对齐（期望{}）",
+            if enabled { "登记" } else { "移除" }
+        );
+    }
+}
+
 /// 记一次事件；未获授权时 SDK 直接丢弃，调用方不必自己判断。
 /// 未登记的事件名一律不发，免得改前端就悄悄多出采集项。
 pub async fn track(event: &str, props: Option<Value>) {
@@ -87,6 +106,14 @@ pub async fn track(event: &str, props: Option<Value>) {
         return;
     };
     let _ = client.public().track(event, props.and_then(sanitize)).await;
+}
+
+/// 记一天的核心用量；属性同样过 [`sanitize`]，只留数字与短字符串。
+pub async fn track_usage(props: Value) {
+    let Ok(client) = verhub::client() else {
+        return;
+    };
+    let _ = client.public().track(USAGE_EVENT, sanitize(props)).await;
 }
 
 /// 把攒着的事件发出去；Rust 版 SDK 不起后台任务，退出前须调一次。
@@ -127,7 +154,7 @@ mod tests {
     #[test]
     fn event_names_are_snake_case_and_unique() {
         let mut seen = std::collections::HashSet::new();
-        for name in EVENTS {
+        for name in EVENTS.iter().chain([&USAGE_EVENT]) {
             assert!(seen.insert(name), "事件名重复: {name}");
             assert!(
                 name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),

@@ -33,3 +33,6 @@ pub const ARG_RESTORE: &str = "restore";
 
 /// 命令行参数：让配置程序启动后直达「关于」页。
 pub const ARG_ABOUT: &str = "about";
+
+/// 命令行参数：让配置程序不开窗口，只上报核心攒下的匿名用量后退出。
+pub const ARG_REPORT: &str = "report";

@@ -142,6 +142,10 @@ impl AgentState {
         let windows = self.controller.enumerate();
         let plan = self.apply_hide_sparing(trigger, &windows, &Spared::default(), &[]);
         let followed = self.hide_main_followers(trigger);
+        if followed || !plan.fresh.is_empty() {
+            self.count_action("hide", trigger);
+            self.usage.add("windows_hidden", plan.fresh.len() as u64);
+        }
         // 规则什么都没藏、只藏了窗口组时，通知由这里补上（从 v3.2.0 升级来的用户就是这样）。
         if followed && plan.fresh.is_empty() && self.config.notifications.on_hide {
             self.notify(Msg::HiddenTitle, Msg::HiddenBody);
@@ -191,6 +195,9 @@ impl AgentState {
         };
 
         let plan = self.hide_targets(&[target], &windows);
+        if !plan.fresh.is_empty() {
+            self.count_action("hide_foreground", trigger);
+        }
         if let Some(t) = plan.fresh.first() {
             logging::debug(&format!("{trigger}触发隐藏前台窗口: {}", t.describe()));
         }
@@ -283,6 +290,7 @@ impl AgentState {
         self.withhold_current_for_hidden_sets();
         let outcome = self.controller.show();
         log_show(trigger, outcome);
+        self.count_action("show", trigger);
         self.persist_recovery();
         self.sync_tray();
         if self.config.notifications.on_show {

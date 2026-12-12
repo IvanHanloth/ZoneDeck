@@ -83,7 +83,7 @@ $webViewDirs = @('cn.hanloth.zonedeck.config', 'cn.hanloth.bosskey.config') |
     ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }
 $taskNames = @('ZoneDeckAutostart', 'ZoneDeckElevated', 'BossKeyAutostart')
 $runSubkey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$runValueNames = @('ZoneDeck Application', 'Boss Key Application')
+$runValueNames = @('ZoneDeck Application', 'ZoneDeck Usage Report', 'Boss Key Application')
 # Toast 通知只认注册过 AppUserModelID 的程序，而未打包程序靠开始菜单里的快捷方式携带它，
 # 便携版首次弹通知时会自建一个。安装版的那份在 Programs\ZoneDeck\ 子目录下，由卸载程序
 # 负责，这里只看 Programs\ 根目录。

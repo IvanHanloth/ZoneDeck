@@ -141,6 +141,8 @@ const
   RunSubkey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   RunValueName = 'ZoneDeck Application';
   LegacyRunValueName = 'Boss Key Application';
+  // 登录时上报匿名用量的启动项，须与 autostart.rs 的 REPORT_REG_VALUE_NAME 一致。
+  ReportRunValueName = 'ZoneDeck Usage Report';
   // 自启迁移标记，须与 autostart.rs 的 MIGRATION_MARKER_* 一致：安装前必须删掉旧
   // 看门狗任务，核心首启时旧残留已不在，只能凭此标记得知用户此前开着自启并重建。
   MigrationMarkerSubkey = 'Software\ZoneDeck';
@@ -198,6 +200,7 @@ begin
     '/Delete /F /TN "' + AutostartTaskName + '"', '',
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
   RegDeleteValue(HKEY_CURRENT_USER, RunSubkey, RunValueName);
+  RegDeleteValue(HKEY_CURRENT_USER, RunSubkey, ReportRunValueName);
   RemoveLegacyAutostart;
   // 提权任务指向的 exe 即将被删，留着就是一个指向空位置的最高权限任务。
   Exec(ExpandConstant('{sys}\schtasks.exe'),

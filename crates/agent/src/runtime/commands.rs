@@ -39,6 +39,8 @@ impl AgentState {
                         ));
                     }
                     self.config = config;
+                    self.usage
+                        .set_enabled(super::usage::consented(&self.config));
                     if let Some(id) = switched_to {
                         self.restore_deck(&id);
                     }

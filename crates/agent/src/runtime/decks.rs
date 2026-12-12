@@ -43,6 +43,7 @@ impl AgentState {
             )),
         }
 
+        self.count_action("deck_switch", trigger);
         self.persist_config("切换工作区");
         self.persist_recovery();
         // 先摘掉旧组合，sync_monitoring 再按新配置重新注册。

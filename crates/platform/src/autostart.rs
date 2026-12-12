@@ -103,6 +103,36 @@ impl Autostart {
     }
 }
 
+/// 登录时上报匿名用量的启动项名称。
+pub const REPORT_REG_VALUE_NAME: &str = "ZoneDeck Usage Report";
+
+/// 登录时以普通权限跑一次配置程序的无窗口上报（`"<配置程序>" <arg>`）。
+///
+/// 走当前用户的 Run 启动项而不是计划任务：Run 项一定是普通权限，也不需要提权注册。
+/// 核心不参与——它可能是提权运行的，由它拉起的子进程会继承管理员权限去联网。
+/// `enabled` 为 false 时删除该项。已是期望值时不重写，返回是否处于期望状态。
+pub fn set_login_report(config_exe: &Path, arg: &str, enabled: bool) -> bool {
+    set_login_report_in(RUN_SUBKEY, REPORT_REG_VALUE_NAME, config_exe, arg, enabled)
+}
+
+fn set_login_report_in(
+    subkey: &str,
+    value_name: &str,
+    config_exe: &Path,
+    arg: &str,
+    enabled: bool,
+) -> bool {
+    let current = registry_read(subkey, value_name);
+    if !enabled {
+        return current.is_none() || registry_delete(subkey, value_name);
+    }
+    let Some(exe) = config_exe.to_str() else {
+        return false;
+    };
+    let wanted = format!("\"{exe}\" {arg}");
+    current.as_deref() == Some(wanted.as_str()) || registry_write(subkey, value_name, &wanted)
+}
+
 /// 免确认提权任务的名称。
 pub const ELEVATED_TASK_NAME: &str = "ZoneDeckElevated";
 /// 提权任务拉起核心时带的参数：核心据此等前一个实例交出单实例互斥体，
@@ -754,6 +784,34 @@ mod tests {
         assert_eq!(task.status(), ElevatedTaskStatus::Ready);
         assert!(task.unregister());
         assert_eq!(task.status(), ElevatedTaskStatus::Missing);
+    }
+
+    #[test]
+    fn login_report_entry_is_written_rewritten_and_removed() {
+        // 写在测试专用的子键下，不碰真正的启动项。
+        let subkey = r"Software\ZoneDeckTest\LoginReport";
+        let name = "report";
+        let exe = Path::new(r"C:\Tools & Games\zonedeck-config.exe");
+
+        assert!(set_login_report_in(subkey, name, exe, "report", true));
+        assert_eq!(
+            registry_read(subkey, name).as_deref(),
+            Some(r#""C:\Tools & Games\zonedeck-config.exe" report"#)
+        );
+        // 程序挪了位置：下次对齐时改写成新路径。
+        let moved = Path::new(r"D:\zonedeck-config.exe");
+        assert!(set_login_report_in(subkey, name, moved, "report", true));
+        assert_eq!(
+            registry_read(subkey, name).as_deref(),
+            Some(r#""D:\zonedeck-config.exe" report"#)
+        );
+
+        assert!(set_login_report_in(subkey, name, moved, "report", false));
+        assert_eq!(registry_read(subkey, name), None);
+        assert!(
+            set_login_report_in(subkey, name, moved, "report", false),
+            "本就没有也算到位"
+        );
     }
 
     #[test]
