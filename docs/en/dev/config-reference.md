@@ -143,6 +143,7 @@ The 22 fields marked ✓ can be customized per workspace: their top-level values
 | `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | ✓ | Which corners [corner hiding](/en/guide/hotkeys#hiding-by-moving-to-a-screen-corner) uses |
 | `corner_fast_only` | bool | `true` | | Only trigger on fast movement |
 | `allow_move_restore` | bool | `false` | | Restore from a corner |
+| `distinguish_modifier_sides` | bool | `false` | | [Tell left and right modifiers apart](/en/guide/hotkeys#telling-left-and-right-modifiers-apart). When on, `LCtrl`, `RCtrl`, `LAlt`, `RAlt`, `LShift`, `RShift`, `LWin` and `RWin` in a combination match only that side; when off, the side is ignored |
 | `log_retention_days` | number | `7` | | [Log retention](/en/guide/options#log-retention) (0 = off) |
 | `log_level` | string | `"warn"` | | [Log level](/en/guide/options#log-level): `debug` \| `info` \| `warn` \| `error` |
 | `autostart_admin` | bool | `false` | | [Start as administrator](/en/guide/autostart) (scheduled-task method only) |

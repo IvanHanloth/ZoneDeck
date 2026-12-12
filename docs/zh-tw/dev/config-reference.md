@@ -143,6 +143,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `top_left_hide`／`top_right_hide`／`bottom_left_hide`／`bottom_right_hide` | bool | `false` | ✓ | [四角隱藏](/zh-tw/guide/hotkeys#移動到螢幕四角隱藏)開哪幾個角 |
 | `corner_fast_only` | bool | `true` | | 僅快速移動觸發 |
 | `allow_move_restore` | bool | `false` | | 角落復原 |
+| `distinguish_modifier_sides` | bool | `false` | | [區分左右修飾鍵](/zh-tw/guide/hotkeys#區分左右修飾鍵)。開啟時組合裡的 `LCtrl`、`RCtrl`、`LAlt`、`RAlt`、`LShift`、`RShift`、`LWin`、`RWin` 只認那一側；關閉時按不分左右處理 |
 | `log_retention_days` | number | `7` | | [記錄檔保留天數](/zh-tw/guide/options#記錄檔保留天數)（0 = 關閉） |
 | `log_level` | string | `"warn"` | | [記錄輸出等級](/zh-tw/guide/options#記錄輸出等級)：`debug`｜`info`｜`warn`｜`error` |
 | `autostart_admin` | bool | `false` | | [以系統管理員身分自動啟動](/zh-tw/guide/autostart)（僅排程工作方式生效） |

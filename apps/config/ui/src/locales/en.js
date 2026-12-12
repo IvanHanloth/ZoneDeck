@@ -539,6 +539,12 @@ export default {
   "options.languageDesc": "Also used for the tray menu and notifications.",
   "options.languageAuto": "Follow system",
 
+  "options.keysCard": "Keys",
+  "options.modifierSides": "Tell left and right modifier keys apart",
+  "options.modifierSidesDesc": "Treats the left and right Ctrl, Alt, Shift and Win as different keys, in hotkeys and for mouse buttons. Existing combinations still work with either side until you record them again.",
+  "keys.left": "Left {key}",
+  "keys.right": "Right {key}",
+
   "options.appearanceCard": "Appearance",
   "options.appearance": "Theme",
   "options.mica": "Mica effect",

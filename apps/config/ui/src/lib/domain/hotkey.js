@@ -12,8 +12,27 @@ import {SET, deckName} from "./decks.js";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 
-/** 热键字符串里的修饰键片段。 */
-export const MODIFIER_NAMES = new Set(["Ctrl", "Alt", "Shift", "Win"]);
+const MODIFIER_KINDS = ["Ctrl", "Alt", "Shift", "Win"];
+
+/** 热键字符串里的修饰键片段；`LCtrl` / `RCtrl` 之类指明左右，只在「区分左右修饰键」开着时起作用。 */
+export const MODIFIER_NAMES = new Set(MODIFIER_KINDS.flatMap((k) => [k, `L${k}`, `R${k}`]));
+
+const SIDED = /^([LR])(Ctrl|Alt|Shift|Win)$/;
+
+/** 指明左右的修饰键拆成 `{side: "L"|"R", key}`；不是则为 null。 */
+export function sidedModifier(name) {
+  const m = SIDED.exec(name);
+  return m ? { side: m[1], key: m[2] } : null;
+}
+
+/** 组合实际起作用的各段：没开「区分左右修饰键」时左右归一，重复的只留一个。 */
+export function comboParts(combo, sided = false) {
+  const parts = (combo || "")
+    .split("+")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return sided ? parts : [...new Set(parts.map((p) => sidedModifier(p)?.key ?? p))];
+}
 
 /** 一条热键最多带几个主键；与核心的 hotkey::MAX_KEYS 对齐。 */
 export const MAX_KEYS = 4;
@@ -132,10 +151,11 @@ export function splitCombo(combo) {
 
 /**
  * 该组合是否只有低级键盘钩子能承载。
- * RegisterHotKey 只收「修饰键 + 单个主键」，纯修饰键与多主键都表达不了。
+ * RegisterHotKey 只收「修饰键 + 单个主键」且不分左右，纯修饰键、多主键与指明左右的都表达不了。
  */
-export function requiresHook(combo) {
-  return splitCombo(combo).keys.length !== 1;
+export function requiresHook(combo, sided = false) {
+  const { modifiers, keys } = splitCombo(combo);
+  return keys.length !== 1 || (sided && modifiers.some((m) => sidedModifier(m)));
 }
 
 /** 该组合是不是不带主键的纯修饰键热键。 */
@@ -150,13 +170,30 @@ export function joinCombo(modifiers, keys) {
   return [modifiers, ...list].filter(Boolean).join("+");
 }
 
-/** 事件当下按住的修饰键组合；无修饰键返回空串。 */
-export function modifiersFromEvent(event) {
+const CODE_KIND = { Control: "Ctrl", Alt: "Alt", Shift: "Shift", Meta: "Win" };
+
+/** 修饰键事件按的是哪一侧，如 `LCtrl`；不是修饰键或分不出左右时返回 null。 */
+export function sidedNameFromEvent(event) {
+  const m = /^(Control|Alt|Shift|Meta)(Left|Right)$/.exec(event.code ?? "");
+  return m ? `${m[2][0]}${CODE_KIND[m[1]]}` : null;
+}
+
+/**
+ * 事件当下按住的修饰键组合；无修饰键返回空串。
+ * `sides` 为此刻按住的左右修饰键名（事件本身只说种类），传了就按它写明左右。
+ */
+export function modifiersFromEvent(event, sides = null) {
   const parts = [];
-  if (event.ctrlKey) parts.push("Ctrl");
-  if (event.altKey) parts.push("Alt");
-  if (event.shiftKey) parts.push("Shift");
-  if (event.metaKey) parts.push("Win");
+  for (const [on, kind] of [
+    [event.ctrlKey, "Ctrl"],
+    [event.altKey, "Alt"],
+    [event.shiftKey, "Shift"],
+    [event.metaKey, "Win"],
+  ]) {
+    if (!on) continue;
+    const known = sides ? ["L", "R"].map((s) => s + kind).filter((n) => sides.has(n)) : [];
+    parts.push(...(known.length ? known : [kind]));
+  }
   return parts.join("+");
 }
 
@@ -240,28 +277,44 @@ const KEY_ALIASES = {
   SNAPSHOT: "PRINTSCREEN",
 };
 
-/** 组合的比较键：别名归一后统一大写，修饰键与主键各自排序。 */
-function comboKey(combo) {
-  const modifiers = new Set();
+/**
+ * 拆成便于比较的形状：`modifiers` 为种类 → 左右（空串表示不分左右），`keys` 为归一后的主键。
+ */
+function comboShape(combo, sided) {
+  const modifiers = new Map();
   const keys = new Set();
   for (const part of (combo || "").split("+")) {
     const token = part.trim().toUpperCase();
     if (!token) continue;
-    const modifier = MODIFIER_ALIASES[token];
+    const side = /^([LR])(CTRL|ALT|SHIFT|WIN)$/.exec(token);
+    const modifier = side ? side[2] : MODIFIER_ALIASES[token];
     if (modifier) {
-      modifiers.add(modifier);
+      const sides = modifiers.get(modifier) ?? "";
+      modifiers.set(modifier, side && sided ? [...sides, side[1]].sort().join("") : sides);
       continue;
     }
     // 核心解析主键前会去掉空格与下划线，`OEM_1` 与 `Page Up` 因此同名。
     const key = token.replace(/[\s_]/g, "");
     keys.add(KEY_ALIASES[key] ?? key);
   }
-  return [...[...modifiers].sort(), ...[...keys].sort()].join("+");
+  return { modifiers, keys: [...keys].sort().join("+") };
 }
 
-/** 与 `combo` 重复的那条热键，排除 `owner` 自身；比较时不计大小写与修饰键顺序。没有时返回 null。 */
-export function findDuplicate(combo, entries, owner) {
-  const key = comboKey(combo);
-  if (!key) return null;
-  return entries.find((e) => e.owner !== owner && comboKey(e.combo) === key) ?? null;
+/** 同一次按键会不会同时命中两者；`Ctrl+Q` 与 `LCtrl+Q` 会，`LCtrl+Q` 与 `RCtrl+Q` 不会。 */
+function overlaps(a, b) {
+  if (a.keys !== b.keys || a.modifiers.size !== b.modifiers.size) return false;
+  return [...a.modifiers].every(([kind, sides]) => {
+    const other = b.modifiers.get(kind);
+    return other !== undefined && (!sides || !other || sides === other);
+  });
+}
+
+/**
+ * 与 `combo` 冲突的那条热键，排除 `owner` 自身；比较时不计大小写与修饰键顺序。没有时返回 null。
+ * `sided` 为「区分左右修饰键」是否开着。
+ */
+export function findDuplicate(combo, entries, owner, sided = false) {
+  const shape = comboShape(combo, sided);
+  if (!shape.keys && !shape.modifiers.size) return null;
+  return entries.find((e) => e.owner !== owner && overlaps(comboShape(e.combo, sided), shape)) ?? null;
 }

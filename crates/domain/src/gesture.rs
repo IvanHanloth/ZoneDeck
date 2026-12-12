@@ -9,7 +9,7 @@
 
 use zonedeck_common::{Config, MouseButton, MouseSetting};
 
-use crate::hotkey::parse_modifiers;
+use crate::hotkey::{self, MOD_KINDS, left, parse_modifiers, right};
 
 /// 鼠标按键数，下标顺序同 [`MouseSetting::buttons`]：左、中、右、侧键 1、侧键 2。
 pub const BUTTON_COUNT: usize = 5;
@@ -47,15 +47,29 @@ pub struct ClickDecision {
     pub defer: bool,
 }
 
-/// 此刻按住的修饰键（[`crate::hotkey`] 的 Alt / Ctrl / Shift / Win 四位）共有几种组合。
-pub const MODIFIER_COMBOS: usize = 16;
+/// 此刻按住的修饰键共有几种组合：Alt / Ctrl / Shift / Win 四种，左右各一位。
+pub const MODIFIER_COMBOS: usize = 256;
 
-/// 一颗键在每种修饰键组合下最长能连到几下（下标即修饰键掩码）；0 表示此刻什么都触发不了。
+/// 一颗键在每种修饰键组合下最长能连到几下（下标见 [`reach_index`]）；0 表示此刻什么都触发不了。
 pub type ClickReach = [u8; MODIFIER_COMBOS];
 
-/// 绑定要求的修饰键与此刻按住的是否相符：不要求时什么都行，要求时须完全一致。
+/// 修饰键掩码在 [`ClickReach`] 里的下标：低四位为左侧、高四位为右侧；没带左右信息的按左侧算。
+pub fn reach_index(modifiers: u32) -> usize {
+    let (l, r) = ((modifiers >> 4) & MOD_KINDS, (modifiers >> 8) & MOD_KINDS);
+    let unsided = modifiers & MOD_KINDS & !(l | r);
+    ((l | unsided) | (r << 4)) as usize
+}
+
+/// [`reach_index`] 的逆。
+fn reach_modifiers(index: usize) -> u32 {
+    let index = index as u32;
+    left(index & MOD_KINDS) | right(index >> 4)
+}
+
+/// 绑定要求的修饰键与此刻按住的是否相符：不要求时什么都行，要求时须完全一致
+/// （指明了左右的，左右也须一致）。
 pub fn modifiers_match(required: u32, current: u32) -> bool {
-    required == 0 || required == current
+    required == 0 || hotkey::modifiers_match(required, current)
 }
 
 /// 一颗键的连击数到第 `count` 下、按住 `modifiers` 时该触发谁。
@@ -79,10 +93,10 @@ pub fn decide_click(bindings: &[ButtonBinding], count: u8, modifiers: u32) -> Cl
 /// 一颗键的绑定在每种修饰键组合下最长连到几下，与 [`decide_click`] 用同一条吻合规则：
 /// 钩子数到这里就该从头数，因为再往下数已不可能命中任何绑定。
 pub fn click_reach(bindings: &[ButtonBinding]) -> ClickReach {
-    std::array::from_fn(|mask| {
+    std::array::from_fn(|index| {
         bindings
             .iter()
-            .filter(|b| modifiers_match(b.modifiers, mask as u32))
+            .filter(|b| modifiers_match(b.modifiers, reach_modifiers(index)))
             .map(|b| b.clicks)
             .max()
             .unwrap_or(0)
@@ -152,8 +166,15 @@ impl GestureTable {
     }
 
     /// 启用工作区与各窗口组的手势：启用工作区取顶层生效配置，窗口组取各自的生效配置。
+    /// 没开「区分左右修饰键」时，绑定里的左右信息不起作用。
     pub fn from_config(config: &Config) -> Self {
-        Self::build(&config_targets(config))
+        let mut table = Self::build(&config_targets(config));
+        if !config.setting.distinguish_modifier_sides {
+            for binding in table.buttons.iter_mut().flatten() {
+                binding.modifiers &= MOD_KINDS;
+            }
+        }
+        table
     }
 
     /// 每颗键最长要数到几下；0 表示没有绑定，钩子不必理它。
@@ -423,5 +444,40 @@ mod tests {
         config.sets = vec![a, group("b")];
         config.normalize();
         assert_eq!(idle_sets(&config), vec![("a".to_string(), 30)]);
+    }
+
+    #[test]
+    fn reach_index_tells_the_sides_apart() {
+        for index in 0..MODIFIER_COMBOS {
+            assert_eq!(reach_index(reach_modifiers(index)), index);
+        }
+        assert_eq!(reach_index(MOD_CONTROL), reach_index(left(MOD_CONTROL)));
+    }
+
+    /// 左 Ctrl 单击、右 Ctrl 双击各归各的：按着左 Ctrl 时数到一下就到头。
+    #[test]
+    fn sides_count_only_when_the_setting_is_on() {
+        let mut config = Config::default();
+        config.setting.mouse = MouseSetting::all_off();
+        config.setting.mouse.middle.enabled = true;
+        config.setting.mouse.middle.modifiers = "LCtrl".into();
+        let (l, r) = (left(MOD_CONTROL), right(MOD_CONTROL));
+
+        config.setting.distinguish_modifier_sides = true;
+        let table = GestureTable::from_config(&config);
+        assert_eq!(
+            table.decide_click(1, 1, l).targets,
+            vec![GestureTarget::Main]
+        );
+        assert!(table.decide_click(1, 1, r).targets.is_empty());
+        let reach = table.click_reach()[1];
+        assert_eq!((reach[reach_index(l)], reach[reach_index(r)]), (1, 0));
+
+        config.setting.distinguish_modifier_sides = false;
+        let table = GestureTable::from_config(&config);
+        assert_eq!(
+            table.decide_click(1, 1, r).targets,
+            vec![GestureTarget::Main]
+        );
     }
 }

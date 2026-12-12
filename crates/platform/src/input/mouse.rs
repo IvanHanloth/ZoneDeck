@@ -17,7 +17,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 use zonedeck_common::config::MAX_CLICKS;
+use zonedeck_domain::gesture::reach_index;
 pub use zonedeck_domain::gesture::{BUTTON_COUNT, CORNER_COUNT, ClickReach, MODIFIER_COMBOS};
+use zonedeck_domain::hotkey::MOD_KINDS;
 
 use crate::input::modifiers::current_modifiers;
 use crate::ui::monitor::ScreenRect;
@@ -70,6 +72,8 @@ pub struct HookConfig {
     pub fast_only: bool,
     /// 连击判定窗口（毫秒，全局）。
     pub multi_click_ms: u32,
+    /// 区分左右修饰键；关着时报上去的修饰键不带左右，连击途中换一侧按住也不打断。
+    pub sided: bool,
 }
 
 impl HookConfig {
@@ -173,6 +177,8 @@ struct Buttons {
     states: [ButtonState; BUTTON_COUNT],
     /// 连击判定窗口（毫秒）。
     window_ms: u64,
+    /// 区分左右修饰键。
+    sided: bool,
 }
 
 impl Buttons {
@@ -180,6 +186,7 @@ impl Buttons {
         Self {
             states: [ButtonState::new(); BUTTON_COUNT],
             window_ms: 400,
+            sided: false,
         }
     }
 }
@@ -190,6 +197,7 @@ fn buttons_from(cfg: &HookConfig) -> Buttons {
         state.reach = reach.map(|c| c.min(MAX_CLICKS));
     }
     b.window_ms = u64::from(cfg.multi_click_ms);
+    b.sided = cfg.sided;
     b
 }
 
@@ -244,7 +252,7 @@ pub fn configure(cfg: &HookConfig) {
 /// 下一下须算作新的一串，不能当成谁也够不着的第 N+1 下被吞掉。
 /// 没有绑定、或此刻的修饰键下什么都触发不了时返回 `None`。
 fn register_click(state: &mut ButtonState, now: u64, window_ms: u64, modifiers: u32) -> Option<u8> {
-    let reach = state.reach.get(modifiers as usize).copied().unwrap_or(0);
+    let reach = state.reach[reach_index(modifiers)];
     if reach == 0 {
         state.count = 0;
         return None;
@@ -356,11 +364,15 @@ fn handle_event(msg: u32, data: &MSLLHOOKSTRUCT) {
         return;
     };
     let window_ms = buttons.window_ms;
+    let sided = buttons.sided;
     let state = &mut buttons.states[idx];
     if !state.is_bound() {
         return;
     }
-    let modifiers = current_modifiers();
+    let mut modifiers = current_modifiers();
+    if !sided {
+        modifiers &= MOD_KINDS;
+    }
     let now = unsafe { GetTickCount64() };
     let count = register_click(state, now, window_ms, modifiers);
     drop(buttons);
@@ -430,6 +442,7 @@ mod tests {
             corners,
             fast_only: true,
             multi_click_ms: 350,
+            sided: false,
         }
     }
 

@@ -536,6 +536,12 @@ export default {
   "options.languageDesc": "也用於通知區域選單與通知。",
   "options.languageAuto": "跟隨系統",
 
+  "options.keysCard": "按鍵",
+  "options.modifierSides": "區分左右修飾鍵",
+  "options.modifierSidesDesc": "左右兩側的 Ctrl、Alt、Shift、Win 算不同的鍵，快速鍵和滑鼠按鍵都適用。已錄製的組合仍然兩側都能觸發，重新錄製後才區分。",
+  "keys.left": "左 {key}",
+  "keys.right": "右 {key}",
+
   "options.appearanceCard": "外觀",
   "options.appearance": "佈景主題",
   "options.mica": "雲母效果",

@@ -4,6 +4,8 @@
 // 一律写在覆盖项里，默认全关、从不跟随全局。
 // 机制（连击判定窗口、按键恢复、仅快速移动触发、角落恢复）只在顶层 setting 里设置一次。
 
+import {comboText} from "../stores/keylabels.svelte.js";
+
 /** 五颗键，对应 mouse 的同名字段。 */
 export const MOUSE_PARTS = [
     {key: "left", labelKey: "mouse.left"},
@@ -125,7 +127,7 @@ export function describeTrigger(button, t) {
             Math.min(Math.max(button.clicks ?? 1, 1), MAX_CLICKS) - 1
         ],
     );
-    return button.modifiers ? `${button.modifiers} + ${clicks}` : clicks;
+    return button.modifiers ? `${comboText(button.modifiers)} + ${clicks}` : clicks;
 }
 
 /** 鼠标那一行的值：总开关关着为「关」，否则列出绑定了的键，一颗都没有为「未启用」。 */

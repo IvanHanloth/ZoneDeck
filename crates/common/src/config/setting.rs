@@ -192,6 +192,10 @@ pub struct Setting {
     /// 仅快速甩到角落才触发；默认开。全局。
     #[serde(default = "default_true")]
     pub corner_fast_only: bool,
+    /// 区分左右修饰键：热键与鼠标绑定里写明左右的（`LCtrl` 等）只认那一侧，没写明的两侧都行；
+    /// 关闭时一律不分左右。默认关。全局。
+    #[serde(default)]
+    pub distinguish_modifier_sides: bool,
     /// 日志保留天数；`0` 表示关闭日志。
     #[serde(default = "default_log_retention_days")]
     pub log_retention_days: u32,
@@ -246,6 +250,7 @@ impl Default for Setting {
             bottom_right_hide: false,
             allow_move_restore: false,
             corner_fast_only: true,
+            distinguish_modifier_sides: false,
             log_retention_days: DEFAULT_LOG_RETENTION_DAYS,
             log_level: default_log_level(),
             autostart_admin: false,

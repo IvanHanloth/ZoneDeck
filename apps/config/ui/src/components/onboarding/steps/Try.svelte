@@ -18,7 +18,7 @@
   import {app} from "../../../lib/stores/app.svelte.js";
   import {refreshStatus, startCore} from "../../../lib/stores/core.svelte.js";
   import {activeDeckId, deckById, deckRules} from "../../../lib/stores/decks.svelte.js";
-  import {keyLabel} from "../../../lib/stores/keylabels.svelte.js";
+  import {comboParts, keyLabel} from "../../../lib/stores/keylabels.svelte.js";
   import {loadIcons} from "../../../lib/stores/windows.svelte.js";
   import {hotkeyOwner} from "../../../lib/domain/hotkey.js";
   import {
@@ -28,14 +28,13 @@
     STUCK_AFTER_MS,
     WAITING,
     boundChips,
-    comboKeys,
     middleDoubleClick,
     nextPhase,
   } from "../../../lib/domain/onboardingTry.js";
 
   const hotkey = $derived(app.config?.hotkey ?? {});
   const setting = $derived(app.config?.setting ?? {});
-  const keys = $derived(comboKeys(hotkey.hide_hotkey));
+  const keys = $derived(comboParts(hotkey.hide_hotkey));
   const combo = $derived(keys.map(keyLabel).join(" + "));
   const hasHotkey = $derived(keys.length > 0);
 

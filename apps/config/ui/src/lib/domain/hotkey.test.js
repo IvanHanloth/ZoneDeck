@@ -3,6 +3,7 @@ import {
   GLOBAL_HOTKEYS,
   collectHotkeys,
   hotkeyTable,
+  comboParts,
   findDuplicate,
   isModifierKey,
   isModifierOnly,
@@ -278,5 +279,32 @@ describe("GLOBAL_HOTKEYS", () => {
       expect(item.groupKey, item.field).toMatch(/^globalHotkeys\./);
       expect(item.icon, item.field).toBeTruthy();
     }
+  });
+});
+
+describe("区分左右修饰键", () => {
+  it("没开时左右归一且不重复，开着时原样保留", () => {
+    expect(comboParts("LCtrl+RCtrl+Q")).toEqual(["Ctrl", "Q"]);
+    expect(comboParts("LCtrl+RCtrl+Q", true)).toEqual(["LCtrl", "RCtrl", "Q"]);
+    expect(comboParts("")).toEqual([]);
+  });
+
+  it("指明左右的组合只有钩子承载得了", () => {
+    expect(requiresHook("LCtrl+Q", true)).toBe(true);
+    expect(requiresHook("LCtrl+Q")).toBe(false);
+    expect(requiresHook("Ctrl+Q", true)).toBe(false);
+  });
+
+  it("左右不同不算重复，与不分左右的那条算", () => {
+    const entries = [{ owner: "a", combo: "LCtrl+Shift+Q", name: "a" }];
+    expect(findDuplicate("RCtrl+Shift+Q", entries, "", true)).toBeNull();
+    expect(findDuplicate("Ctrl+RShift+Q", entries, "", true)?.owner).toBe("a");
+    expect(findDuplicate("RCtrl+Shift+Q", entries, "")?.owner).toBe("a");
+  });
+
+  it("按住的左右写进组合，分不出的仍写种类", () => {
+    const e = { ctrlKey: true, shiftKey: true };
+    expect(modifiersFromEvent(e)).toBe("Ctrl+Shift");
+    expect(modifiersFromEvent(e, new Set(["RCtrl"]))).toBe("RCtrl+Shift");
   });
 });

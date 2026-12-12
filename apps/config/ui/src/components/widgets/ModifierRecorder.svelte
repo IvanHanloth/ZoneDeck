@@ -3,6 +3,7 @@
   // 只录制修饰键（主键是鼠标按钮本身）；录制期独占键盘。
   import { onDestroy } from "svelte";
   import { startCapture, isBareEscape } from "../../lib/domain/capture.js";
+  import { comboText, sidesOn } from "../../lib/stores/keylabels.svelte.js";
   import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
 
   let { value = $bindable(""), compact = false } = $props();
@@ -35,7 +36,7 @@
     live = "";
     best = "";
     suspendMonitoring(REASON);
-    stopCapture = startCapture({ onState, onLost: stop });
+    stopCapture = startCapture({ onState, onLost: stop, sided: sidesOn() });
     timer = setTimeout(stop, 10_000);
   }
 
@@ -61,9 +62,9 @@
 <div class="rec" class:compact>
   <kbd class="combo" class:recording>
     {#if recording}
-      {live || t("recorder.holdModifiers")}
+      {comboText(live) || t("recorder.holdModifiers")}
     {:else}
-      {value || t("recorder.none")}
+      {comboText(value) || t("recorder.none")}
     {/if}
   </kbd>
   <button class="btn ghost" type="button" onclick={start}>

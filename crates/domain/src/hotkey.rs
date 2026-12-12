@@ -9,21 +9,83 @@ pub const MOD_SHIFT: u32 = 0x0004;
 pub const MOD_WIN: u32 = 0x0008;
 pub const MOD_NOREPEAT: u32 = 0x4000;
 
+/// 不分左右的四个修饰位。
+pub const MOD_KINDS: u32 = MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN;
+/// 左 / 右侧信息各占四位，次序同 [`MOD_KINDS`]。`RegisterHotKey` 不认这些位。
+const LEFT_SHIFT: u32 = 4;
+const RIGHT_SHIFT: u32 = 8;
+
+/// 左侧的某个修饰键，如 `left(MOD_CONTROL)` 为左 Ctrl。
+pub const fn left(kind: u32) -> u32 {
+    kind | (kind << LEFT_SHIFT)
+}
+
+/// 右侧的某个修饰键。
+pub const fn right(kind: u32) -> u32 {
+    kind | (kind << RIGHT_SHIFT)
+}
+
+/// 某个修饰键的左右两位。
+const fn sides_of(kind: u32) -> u32 {
+    (kind << LEFT_SHIFT) | (kind << RIGHT_SHIFT)
+}
+
+fn each_kind() -> impl Iterator<Item = u32> {
+    [MOD_CONTROL, MOD_ALT, MOD_SHIFT, MOD_WIN].into_iter()
+}
+
+/// 按住的修饰键是否恰好满足要求：种类须完全一致；要求里指明了左右的，左右也须一致，
+/// 没指明的哪一侧都行。`pressed` 应带左右信息。
+pub fn modifiers_match(required: u32, pressed: u32) -> bool {
+    (required ^ pressed) & MOD_KINDS == 0
+        && each_kind().all(|k| {
+            let want = required & sides_of(k);
+            want == 0 || want == pressed & sides_of(k)
+        })
+}
+
+/// 按住的修饰键是否没有超出要求：接着按下去还有可能按齐。
+pub fn modifiers_within(required: u32, pressed: u32) -> bool {
+    pressed & !required & MOD_KINDS == 0
+        && each_kind().all(|k| {
+            let want = required & sides_of(k);
+            want == 0 || pressed & sides_of(k) & !want == 0
+        })
+}
+
 /// 一条热键最多带几个主键。
 pub const MAX_KEYS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedHotkey {
+    /// 修饰键位掩码；写明左右的（如 `LCtrl`）另带侧位，见 [`left`] / [`right`]。
     pub modifiers: u32,
     /// 主键，按虚拟键码升序去重；为空表示纯修饰键热键。
     pub keys: Vec<u16>,
 }
 
 impl ParsedHotkey {
-    /// 只有低级键盘钩子能表达的组合：纯修饰键或多主键。
-    /// `RegisterHotKey` 只收「修饰键 + 单个主键」。
+    /// 只有低级键盘钩子能表达的组合：纯修饰键、多主键，或指明了修饰键的左右。
+    /// `RegisterHotKey` 只收「修饰键 + 单个主键」，且不分左右。
     pub fn requires_hook(&self) -> bool {
-        self.keys.len() != 1
+        self.keys.len() != 1 || self.modifiers & !MOD_KINDS != 0
+    }
+
+    /// 抹掉左右信息：没开「区分左右修饰键」时，`LCtrl+Q` 与 `Ctrl+Q` 是一回事。
+    pub fn without_sides(mut self) -> Self {
+        self.modifiers &= MOD_KINDS;
+        self
+    }
+
+    /// 是否存在同一次按键会同时命中两者，如 `Ctrl+Q` 与 `LCtrl+Q`。
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let (a, b) = (self.modifiers, other.modifiers);
+        self.keys == other.keys
+            && (a ^ b) & MOD_KINDS == 0
+            && each_kind().all(|k| {
+                let (a, b) = (a & sides_of(k), b & sides_of(k));
+                a == 0 || b == 0 || a == b
+            })
     }
 
     /// 唯一的主键；多主键或纯修饰键时为 None。
@@ -51,6 +113,14 @@ fn modifier_bit(token: &str) -> Option<u32> {
         "alt" => Some(MOD_ALT),
         "shift" => Some(MOD_SHIFT),
         "win" | "windows" | "cmd" | "super" | "meta" => Some(MOD_WIN),
+        "lctrl" => Some(left(MOD_CONTROL)),
+        "rctrl" => Some(right(MOD_CONTROL)),
+        "lalt" => Some(left(MOD_ALT)),
+        "ralt" => Some(right(MOD_ALT)),
+        "lshift" => Some(left(MOD_SHIFT)),
+        "rshift" => Some(right(MOD_SHIFT)),
+        "lwin" => Some(left(MOD_WIN)),
+        "rwin" => Some(right(MOD_WIN)),
         _ => None,
     }
 }
@@ -202,19 +272,31 @@ pub fn vk_to_key(vk: u16) -> Option<String> {
 }
 
 /// 修饰键位掩码 → `"Ctrl+Alt+Shift+Win"` 形式；顺序固定，无修饰键时为空串。
+/// 带侧位的写成 `LCtrl` / `RCtrl`，两侧都有则都写。
 pub fn format_modifiers(modifiers: u32) -> String {
     let mut parts = Vec::new();
-    if modifiers & MOD_CONTROL != 0 {
-        parts.push("Ctrl");
-    }
-    if modifiers & MOD_ALT != 0 {
-        parts.push("Alt");
-    }
-    if modifiers & MOD_SHIFT != 0 {
-        parts.push("Shift");
-    }
-    if modifiers & MOD_WIN != 0 {
-        parts.push("Win");
+    for (kind, name) in [
+        (MOD_CONTROL, "Ctrl"),
+        (MOD_ALT, "Alt"),
+        (MOD_SHIFT, "Shift"),
+        (MOD_WIN, "Win"),
+    ] {
+        if modifiers & kind == 0 {
+            continue;
+        }
+        let (l, r) = (
+            modifiers & (kind << LEFT_SHIFT) != 0,
+            modifiers & (kind << RIGHT_SHIFT) != 0,
+        );
+        if l {
+            parts.push(format!("L{name}"));
+        }
+        if r {
+            parts.push(format!("R{name}"));
+        }
+        if !l && !r {
+            parts.push(name.to_string());
+        }
     }
     parts.join("+")
 }
@@ -474,5 +556,53 @@ mod tests {
     fn vk_to_key_rejects_keys_outside_the_table() {
         assert_eq!(vk_to_key(0xA2), None, "修饰键不是主键");
         assert_eq!(vk_to_key(0xFF), None);
+    }
+
+    #[test]
+    fn sided_modifiers_round_trip() {
+        for text in [
+            "LCtrl+Q",
+            "RCtrl+RShift+F1",
+            "LCtrl+RCtrl",
+            "LAlt+Shift+RWin+A",
+        ] {
+            let hk = parse_hotkey(text).unwrap();
+            assert_eq!(format_hotkey(hk.modifiers, &hk.keys), text);
+        }
+        assert_eq!(
+            parse_hotkey("rctrl+q").unwrap().without_sides(),
+            parse_hotkey("Ctrl+Q").unwrap()
+        );
+    }
+
+    #[test]
+    fn a_sided_requirement_takes_only_that_side() {
+        let (l, r) = (left(MOD_CONTROL), right(MOD_CONTROL));
+        assert!(modifiers_match(MOD_CONTROL, l) && modifiers_match(MOD_CONTROL, r));
+        assert!(modifiers_match(l, l));
+        assert!(!modifiers_match(l, r));
+        assert!(!modifiers_match(l, l | r), "多按了另一侧不算");
+        assert!(!modifiers_match(l, l | left(MOD_SHIFT)));
+        assert!(modifiers_match(l | MOD_SHIFT, l | right(MOD_SHIFT)));
+    }
+
+    #[test]
+    fn within_tells_whether_the_combo_can_still_be_completed() {
+        let want = left(MOD_CONTROL) | right(MOD_SHIFT);
+        assert!(modifiers_within(want, left(MOD_CONTROL)));
+        assert!(!modifiers_within(want, right(MOD_CONTROL)));
+        assert!(!modifiers_within(want, left(MOD_ALT)));
+        assert!(modifiers_within(MOD_CONTROL, right(MOD_CONTROL)));
+    }
+
+    #[test]
+    fn sided_hotkeys_need_the_hook_and_overlap_the_generic_one() {
+        let hk = |s| parse_hotkey(s).unwrap();
+        assert!(hk("LCtrl+Q").requires_hook());
+        assert!(!hk("LCtrl+Q").without_sides().requires_hook());
+        assert!(hk("LCtrl+Q").overlaps(&hk("Ctrl+Q")));
+        assert!(!hk("LCtrl+Q").overlaps(&hk("RCtrl+Q")));
+        assert!(!hk("LCtrl+Q").overlaps(&hk("Ctrl+W")));
+        assert!(hk("LCtrl+Shift+Q").overlaps(&hk("Ctrl+RShift+Q")));
     }
 }

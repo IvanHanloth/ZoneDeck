@@ -9,7 +9,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use zonedeck_common::config::Config;
 use zonedeck_common::log_warn;
-use zonedeck_domain::hotkey::{MOD_NOREPEAT, ParsedHotkey, is_disabled, parse_hotkey};
+use zonedeck_domain::hotkey::{
+    HotkeyParseError, MOD_KINDS, MOD_NOREPEAT, ParsedHotkey, is_disabled, parse_hotkey,
+};
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
 use zonedeck_platform::input::keyboard;
@@ -156,10 +158,11 @@ impl HotkeyRegistry {
     ) -> Vec<HotkeyConflict> {
         let specs = hotkey_specs(config, i18n::lang());
         let raws: Vec<&str> = specs.iter().map(|s| s.raw).collect();
+        let sided = config.setting.distinguish_modifier_sides;
         let mut registered: Vec<i32> = Vec::new();
         let mut hooked: Vec<HookedHotkey> = Vec::new();
         let mut conflicts: Vec<(i32, HotkeyConflict)> = Vec::new();
-        for (spec, duplicate) in specs.iter().zip(duplicate_of(&raws)) {
+        for (spec, duplicate) in specs.iter().zip(duplicate_of(&raws, sided)) {
             let (label, raw) = (&spec.label, spec.raw);
             if is_disabled(raw) {
                 logging::debug(&format!("{label}热键已置空，不注册"));
@@ -178,8 +181,8 @@ impl HotkeyRegistry {
                 ));
                 continue;
             }
-            match parse_hotkey(raw) {
-                // 纯修饰键与多主键组合 RegisterHotKey 表达不了，只能走钩子。
+            match parse(raw, sided) {
+                // 纯修饰键、多主键与区分左右的组合 RegisterHotKey 表达不了，只能走钩子。
                 Ok(hk) if spec.hook || hk.requires_hook() => hooked.push(HookedHotkey {
                     id: spec.id,
                     label: label.clone(),
@@ -391,16 +394,25 @@ fn hotkey_specs(config: &Config, lang: Lang) -> Vec<HotkeySpec<'_>> {
     specs
 }
 
-/// 逐条找出与更早一条组合相同的热键，返回那一条的下标。按解析结果比较，
-/// 大小写、修饰键顺序、别名不同的同一组合也算重复；置空与解析不了的不参与。
-fn duplicate_of(raws: &[&str]) -> Vec<Option<usize>> {
-    let parsed: Vec<Option<ParsedHotkey>> = raws.iter().map(|raw| parse_hotkey(raw).ok()).collect();
+/// 解析一条热键；没开「区分左右修饰键」时，写明的左右不起作用。
+fn parse(raw: &str, sided: bool) -> Result<ParsedHotkey, HotkeyParseError> {
+    let hk = parse_hotkey(raw)?;
+    Ok(if sided { hk } else { hk.without_sides() })
+}
+
+/// 逐条找出与更早一条冲突的热键，返回那一条的下标。按解析结果比较，
+/// 大小写、修饰键顺序、别名不同的同一组合也算重复，`Ctrl+Q` 与 `LCtrl+Q` 会被同一次按键
+/// 命中，同样算；置空与解析不了的不参与。
+fn duplicate_of(raws: &[&str], sided: bool) -> Vec<Option<usize>> {
+    let parsed: Vec<Option<ParsedHotkey>> = raws.iter().map(|raw| parse(raw, sided).ok()).collect();
     parsed
         .iter()
         .enumerate()
         .map(|(i, hk)| {
             let hk = hk.as_ref()?;
-            parsed[..i].iter().position(|p| p.as_ref() == Some(hk))
+            parsed[..i]
+                .iter()
+                .position(|p| p.as_ref().is_some_and(|p| p.overlaps(hk)))
         })
         .collect()
 }
@@ -410,13 +422,13 @@ fn set_keyboard_hook(hooks: Option<&InputHooks>, on: bool) -> bool {
     hooks.is_some_and(|h| h.set_keyboard(on))
 }
 
-/// 注册一个系统热键。`MOD_NOREPEAT` 让长按只触发一次。
+/// 注册一个系统热键。`MOD_NOREPEAT` 让长按只触发一次；系统热键不分左右，侧位一律抹掉。
 unsafe fn register(hwnd: HWND, id: i32, modifiers: u32, vk: u16) -> windows::core::Result<()> {
     unsafe {
         RegisterHotKey(
             Some(hwnd),
             id,
-            HOT_KEY_MODIFIERS(modifiers | MOD_NOREPEAT),
+            HOT_KEY_MODIFIERS((modifiers & MOD_KINDS) | MOD_NOREPEAT),
             vk as u32,
         )
     }
@@ -476,28 +488,40 @@ mod tests {
     #[test]
     fn a_combo_written_again_duplicates_the_first_one() {
         assert_eq!(
-            duplicate_of(&[
-                "Ctrl+Q",
-                "Alt+W",
-                "ctrl+q",
-                "",
-                "Q+Control",
-                "Shift+Ctrl+Q",
-                "W+Alt",
-            ]),
+            duplicate_of(
+                &[
+                    "Ctrl+Q",
+                    "Alt+W",
+                    "ctrl+q",
+                    "",
+                    "Q+Control",
+                    "Shift+Ctrl+Q",
+                    "W+Alt",
+                ],
+                false
+            ),
             vec![None, None, Some(0), None, Some(0), None, Some(1)]
         );
         assert_eq!(
-            duplicate_of(&["Ctrl+Q+W", "Ctrl+W+Q"]),
+            duplicate_of(&["Ctrl+Q+W", "Ctrl+W+Q"], false),
             vec![None, Some(0)],
             "多主键组合不计按键顺序"
         );
     }
 
     #[test]
+    fn left_and_right_are_different_hotkeys_only_when_the_setting_is_on() {
+        let raws = ["LCtrl+Q", "RCtrl+Q", "Ctrl+Q"];
+        assert_eq!(duplicate_of(&raws, true), vec![None, None, Some(0)]);
+        assert_eq!(duplicate_of(&raws, false), vec![None, Some(0), Some(0)]);
+        assert!(parse("LCtrl+Q", true).unwrap().requires_hook());
+        assert!(!parse("LCtrl+Q", false).unwrap().requires_hook());
+    }
+
+    #[test]
     fn empty_and_unparsable_hotkeys_never_count_as_duplicates() {
         assert_eq!(
-            duplicate_of(&["", " ", "Foo+Bar", "Foo+Bar"]),
+            duplicate_of(&["", " ", "Foo+Bar", "Foo+Bar"], false),
             vec![None; 4]
         );
     }

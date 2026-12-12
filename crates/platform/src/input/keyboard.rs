@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 
 use crate::input::modifiers::{self, current_modifiers, is_modifier};
-use zonedeck_domain::hotkey::ParsedHotkey;
+use zonedeck_domain::hotkey::{ParsedHotkey, modifiers_match, modifiers_within};
 
 /// 拦截热键命中时发给代理窗口的消息；`wparam` 为热键 id（与 `WM_HOTKEY` 一致）。
 pub const WM_KEY_TRIGGER: u32 = WM_APP + 5;
@@ -91,7 +91,7 @@ impl HookHotkey {
         }
 
         let all = (1u8 << self.keys.len()) - 1;
-        let matched = pressed == self.modifiers;
+        let matched = modifiers_match(self.modifiers, pressed);
         self.held |= bit;
         let fired = matched && self.held == all && !self.fired;
         if fired {
@@ -112,9 +112,9 @@ impl HookHotkey {
             if !modifier {
                 // 按住修饰键期间敲了主键，说明这是别的快捷键，本轮作废。
                 self.poisoned |= pressed != 0;
-            } else if pressed == self.modifiers {
+            } else if modifiers_match(self.modifiers, pressed) {
                 self.armed = true;
-            } else if pressed & !self.modifiers != 0 {
+            } else if !modifiers_within(self.modifiers, pressed) {
                 self.poisoned = true;
             }
             return false;
@@ -579,5 +579,40 @@ mod tests {
         }
         set_hotkeys(&[]);
         assert!(HOTKEYS.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_sided_hotkey_fires_only_for_its_own_side() {
+        use zonedeck_domain::hotkey::{left, parse_hotkey, right};
+        let q = b'Q' as u16;
+        let mut s = vec![HookHotkey::new(1, &parse_hotkey("LCtrl+Q").unwrap(), true)];
+        assert_eq!(
+            decide(WM_KEYDOWN, q, right(MOD_CONTROL), &mut s),
+            Decision::Pass
+        );
+        assert_eq!(
+            decide(WM_KEYUP, q, right(MOD_CONTROL), &mut s),
+            Decision::Pass
+        );
+        assert_eq!(
+            decide(WM_KEYDOWN, q, left(MOD_CONTROL), &mut s),
+            Decision::Fire {
+                id: 1,
+                swallow: true
+            }
+        );
+
+        // 纯修饰键：按错一侧本轮作废，按对了松开才触发。
+        let mut s = vec![HookHotkey::new(2, &parse_hotkey("RCtrl").unwrap(), false)];
+        decide(WM_KEYDOWN, VK_LCONTROL, left(MOD_CONTROL), &mut s);
+        assert_eq!(decide(WM_KEYUP, VK_LCONTROL, 0, &mut s), Decision::Pass);
+        decide(WM_KEYDOWN, 0xA3, right(MOD_CONTROL), &mut s);
+        assert_eq!(
+            decide(WM_KEYUP, 0xA3, 0, &mut s),
+            Decision::Fire {
+                id: 2,
+                swallow: false
+            }
+        );
     }
 }

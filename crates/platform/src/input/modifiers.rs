@@ -11,7 +11,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 
-use zonedeck_domain::hotkey::{MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN};
+use zonedeck_domain::hotkey::{MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, left, right};
 
 /// [`TRACKED`] 里各具体修饰键占的位；左右分开跟踪。
 mod bits {
@@ -57,21 +57,23 @@ pub fn is_modifier(vk: u16) -> bool {
     bit_of(vk).is_some()
 }
 
-/// 把具体键位集折算成 [`zonedeck_domain::hotkey`] 的修饰键掩码。
+/// 把具体键位集折算成 [`zonedeck_domain::hotkey`] 的修饰键掩码，带左右信息。
+/// 不分左右的通用码按左侧算，Windows 自己也是这么对应的。
 fn mask_of(tracked: u32) -> u32 {
-    let has = |group: u32| tracked & group != 0;
+    let has = |bit: u32| tracked & bit != 0;
     let mut m = 0;
-    if has(bits::LCTRL | bits::RCTRL | bits::CTRL) {
-        m |= MOD_CONTROL;
-    }
-    if has(bits::LALT | bits::RALT | bits::ALT) {
-        m |= MOD_ALT;
-    }
-    if has(bits::LSHIFT | bits::RSHIFT | bits::SHIFT) {
-        m |= MOD_SHIFT;
-    }
-    if has(bits::LWIN | bits::RWIN) {
-        m |= MOD_WIN;
+    for (kind, l, r, generic) in [
+        (MOD_CONTROL, bits::LCTRL, bits::RCTRL, bits::CTRL),
+        (MOD_ALT, bits::LALT, bits::RALT, bits::ALT),
+        (MOD_SHIFT, bits::LSHIFT, bits::RSHIFT, bits::SHIFT),
+        (MOD_WIN, bits::LWIN, bits::RWIN, 0),
+    ] {
+        if has(r) {
+            m |= right(kind);
+        }
+        if has(l) || (has(generic) && !has(r)) {
+            m |= left(kind);
+        }
     }
     m
 }
@@ -143,13 +145,27 @@ pub fn resync() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zonedeck_domain::hotkey::MOD_KINDS;
 
     fn reset() {
         TRACKED.store(0, Relaxed);
     }
 
+    /// 不分左右的掩码。
     fn mask() -> u32 {
-        mask_of(TRACKED.load(Relaxed))
+        mask_of(TRACKED.load(Relaxed)) & MOD_KINDS
+    }
+
+    #[test]
+    fn the_mask_tells_left_from_right() {
+        assert_eq!(mask_of(bits::LCTRL), left(MOD_CONTROL));
+        assert_eq!(mask_of(bits::RCTRL), right(MOD_CONTROL));
+        assert_eq!(
+            mask_of(bits::LSHIFT | bits::RSHIFT),
+            left(MOD_SHIFT) | right(MOD_SHIFT)
+        );
+        assert_eq!(mask_of(bits::ALT), left(MOD_ALT), "通用码按左侧算");
+        assert_eq!(mask_of(bits::ALT | bits::RALT), right(MOD_ALT));
     }
 
     #[test]

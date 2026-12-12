@@ -3,11 +3,13 @@
 // 回落路径只能靠 preventDefault，拦不住其他进程的全局热键，故失败时会调用 onDegraded。
 
 import { IN_TAURI, invoke, onAppEvent } from "../ipc/index.js";
-import { isModifierKey, keyName, MAX_KEYS, modifiersFromEvent } from "./hotkey.js";
+import { isModifierKey, keyName, MAX_KEYS, modifiersFromEvent, sidedNameFromEvent } from "./hotkey.js";
 
-/** DOM 事件 → 与后端 key-capture 一致的状态形状。 */
-function stateFromEvent(event, down, held) {
-  const modifiers = modifiersFromEvent(event);
+/** DOM 事件 → 与后端 key-capture 一致的状态形状。`sides` 记着按住的左右修饰键，为 null 时不分左右。 */
+function stateFromEvent(event, down, held, sides) {
+  const side = sides && sidedNameFromEvent(event);
+  if (side) sides[down ? "add" : "delete"](side);
+  const modifiers = modifiersFromEvent(event, sides);
   if (isModifierKey(event)) {
     return { modifiers, keys: [...held], down, unsupported: false };
   }
@@ -21,14 +23,15 @@ function stateFromEvent(event, down, held) {
   return { modifiers, keys: [...held], down, unsupported: down && key === null };
 }
 
-function domFallback(onState) {
+function domFallback(onState, sided) {
   // 用 stopImmediatePropagation 让录制期间的按键事件归录制器独占，
   // 不被 ContentDialog 挂在 window 上的 Esc 处理器抢走。
   const held = new Set();
+  const sides = sided ? new Set() : null;
   const swallow = (e, down) => {
     e.preventDefault();
     e.stopImmediatePropagation();
-    onState(stateFromEvent(e, down, held));
+    onState(stateFromEvent(e, down, held, sides));
   };
   const onKeydown = (e) => swallow(e, true);
   const onKeyup = (e) => swallow(e, false);
@@ -50,10 +53,11 @@ export function isBareEscape(state) {
  *
  * @param onState 每次按下 / 抬起调用，参数为 `{ modifiers, keys, down, unsupported }`。
  *   `keys` 是此刻按住的主键，只按着修饰键时为空数组。
+ * @param sided 修饰键是否写明左右（`LCtrl`）。
  * @param onLost 录制被后端中断（窗口失焦）时调用。
  * @param onDegraded 没能独占键盘、已回落到 DOM 事件时调用，参数为原因。
  */
-export function startCapture({ onState, onLost, onDegraded } = {}) {
+export function startCapture({ onState, onLost, onDegraded, sided = false } = {}) {
   let stopped = false;
   let release = () => {};
 
@@ -66,7 +70,7 @@ export function startCapture({ onState, onLost, onDegraded } = {}) {
   };
 
   if (!IN_TAURI) {
-    release = domFallback(onState);
+    release = domFallback(onState, sided);
     return stop;
   }
 
@@ -85,14 +89,14 @@ export function startCapture({ onState, onLost, onDegraded } = {}) {
       onDegraded?.(new Error("keyboard hook is installed but receives nothing"));
     }
     onState?.(state);
-  });
+  }, sided);
   release = () => {
     offState();
     offLost();
     offDom();
   };
 
-  invoke("start_key_capture").then(
+  invoke("start_key_capture", { sided }).then(
     () => {
       hooked = true;
     },

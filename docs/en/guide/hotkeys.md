@@ -80,6 +80,18 @@ When you record either kind, saving turns on the **low-level keyboard hook** for
 
 The numeric keypad, the punctuation keys (semicolon, equals, comma, minus, period, slash, backquote, brackets, backslash, quote) and the volume and playback keys work in both modes, with no need for the hook. What a punctuation key types depends on the keyboard layout, so the config file stores the **key position** (`OEM_1`, `OEM_PLUS` and so on) while the interface shows the character it produces on your keyboard.
 
+### Telling left and right modifiers apart
+
+Turn on **Tell left and right modifier keys apart** under **General › Keys** and recording notes which side you pressed, shown as "Left Ctrl" or "Right Shift". Only that side triggers the combination, so "Left Ctrl + Q" and "Right Ctrl + Q" can go to two different workspaces. The modifiers of mouse buttons work the same way.
+
+- Combinations recorded earlier, such as `Ctrl + Q`, still work with either side until you record them again. `Ctrl + Q` and "Left Ctrl + Q" would fire on the same key press, so they count as duplicates.
+- Hotkeys that name a side run through the [low-level keyboard hook](#the-keyboard-hook-and-keeping-keys-from-other-apps), which is turned on when you save. If the hook cannot be installed, they are registered without the distinction.
+- Turn the setting off and the recorded sides stop mattering: "Left Ctrl + Q" acts as `Ctrl + Q`. Turn it back on to restore them.
+
+::: info Keyboards with AltGr
+On some European layouts, Windows treats the right `Alt` (AltGr) as "Left Ctrl + Right Alt", and recording shows it that way.
+:::
+
 ## Mouse & idle
 
 Mouse buttons, screen corners and auto-hide on idle are on the Mouse & idle page.

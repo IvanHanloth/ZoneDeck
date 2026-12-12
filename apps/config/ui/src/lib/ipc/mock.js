@@ -90,6 +90,7 @@ const mockConfig = {
     bottom_right_hide: false,
     allow_move_restore: false,
     corner_fast_only: true,
+    distinguish_modifier_sides: false,
     log_retention_days: 7,
     log_level: "warn",
     autostart_admin: false,

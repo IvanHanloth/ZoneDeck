@@ -21,6 +21,7 @@
   import TextBox from "../fluent/TextBox.svelte";
   import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
   import {app, enterDeck} from "../../lib/stores/app.svelte.js";
+  import {comboText} from "../../lib/stores/keylabels.svelte.js";
   import {toast} from "../../lib/stores/toast.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
   import {
@@ -68,7 +69,7 @@
   const list = $derived(decks());
   const count = $derived(list.length);
   const current = $derived(list[selected] ?? null);
-  const hideHotkey = $derived(app.config?.hotkey?.hide_hotkey ?? "");
+  const hideHotkey = $derived(comboText(app.config?.hotkey?.hide_hotkey));
 
   // 列表缩短（删除）后聚焦位置回夹到合法范围。
   $effect(() => {
@@ -279,7 +280,7 @@
               {/if}
               <span class="chip" title={t("home.deckHotkey")}>
                 <IconKeyboard width="12" height="12" />
-                {deck.hotkey || t("home.hotkeyUnset")}
+                {comboText(deck.hotkey) || t("home.hotkeyUnset")}
               </span>
               <span class="chip">
                 <IconAppWindow width="12" height="12" />

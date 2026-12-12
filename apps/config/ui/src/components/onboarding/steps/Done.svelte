@@ -11,7 +11,7 @@
   import { t } from "../../../lib/stores/i18n.svelte.js";
   import { app } from "../../../lib/stores/app.svelte.js";
   import { setAutostart } from "../../../lib/stores/core.svelte.js";
-  import { keyLabel } from "../../../lib/stores/keylabels.svelte.js";
+  import { comboParts, comboText, keyLabel } from "../../../lib/stores/keylabels.svelte.js";
   import {
     activeDeckId,
     deckById,
@@ -22,7 +22,6 @@
   import { MOUSE_PARTS, describeTrigger } from "../../../lib/ui/pointer.js";
   import {
     doneHotkeys,
-    hotkeyKeys,
     mouseGestures,
     trayPreview,
   } from "../../../lib/domain/onboardingDone.js";
@@ -73,8 +72,8 @@
             <ul class="rows">
               {#each rows as row, i (i)}
                 <li class="row">
-                  <span class="keys" title={row.hotkey}>
-                    {#each hotkeyKeys(row.hotkey) as k, j (j)}
+                  <span class="keys" title={comboText(row.hotkey)}>
+                    {#each comboParts(row.hotkey) as k, j (j)}
                       {#if j > 0}<span class="plus" aria-hidden="true">+</span>{/if}
                       <kbd class="ob-kbd">{keyLabel(k)}</kbd>
                     {/each}

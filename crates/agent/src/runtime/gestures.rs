@@ -44,6 +44,7 @@ pub(super) fn hook_config(table: &GestureTable, config: &Config) -> HookConfig {
         corners: table.corner_mask(),
         fast_only: config.setting.corner_fast_only,
         multi_click_ms: config.setting.multi_click_ms,
+        sided: config.setting.distinguish_modifier_sides,
     }
 }
 

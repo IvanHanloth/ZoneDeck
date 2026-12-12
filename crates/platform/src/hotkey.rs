@@ -11,10 +11,10 @@ const PROBE_ID: i32 = 0x5A44;
 
 /// 试注册一次再撤销，看这个组合是否已被别的程序占用。
 ///
-/// 只有 `RegisterHotKey` 承载得了的组合才谈得上占用：纯修饰键与多主键走键盘钩子，
+/// 只有 `RegisterHotKey` 承载得了的组合才谈得上占用：纯修饰键、多主键与区分左右的走键盘钩子，
 /// 一律报空闲。调用方须确保此刻本进程与核心都没注册同一个组合，否则会自问自答。
 pub fn is_taken(hotkey: &ParsedHotkey) -> bool {
-    let Some(vk) = hotkey.single() else {
+    let Some(vk) = hotkey.single().filter(|_| !hotkey.requires_hook()) else {
         return false;
     };
     unsafe {

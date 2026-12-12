@@ -15,7 +15,7 @@
   } from "../../lib/domain/hotkey.js";
   import { initRecorder, stepRecorder } from "../../lib/domain/recorder.js";
   import { invoke } from "../../lib/ipc/index.js";
-  import { keyLabel } from "../../lib/stores/keylabels.svelte.js";
+  import { comboParts, keyLabel, sidesOn } from "../../lib/stores/keylabels.svelte.js";
   import {resumeMonitoring, suspendMonitoring} from "../../lib/stores/core.svelte.js";
   import { app } from "../../lib/stores/app.svelte.js";
   import ContentDialog from "../fluent/ContentDialog.svelte";
@@ -52,22 +52,22 @@
 
   let stop = null;
 
-  const keys = $derived(value ? value.split("+") : []);
+  const keys = $derived(comboParts(value));
   const held = $derived(joinCombo(rec.live.modifiers, rec.live.keys));
   // 手按着就跟着手走，录完与全松开后停在已录到的组合上。
   const stage = $derived(rec.committed ? rec.draft : held || rec.draft);
-  const stageKeys = $derived(stage ? stage.split("+") : []);
+  const stageKeys = $derived(comboParts(stage));
   // 纯修饰键组合不支持「不传递」。
   const modifierOnly = $derived(isModifierOnly(value));
   // 待保存的组合只有钩子承载得了，保存时会自动打开钩子开关。
-  const willEnableHook = $derived(!!rec.draft && !hook && requiresHook(rec.draft));
+  const willEnableHook = $derived(!!rec.draft && !hook && requiresHook(rec.draft, sidesOn()));
   // 只探测走系统注册的组合。
   const probe = $derived(
-    probeReady && rec.draft && !hook && !requiresHook(rec.draft) ? rec.draft : "",
+    probeReady && rec.draft && !hook && !requiresHook(rec.draft, sidesOn()) ? rec.draft : "",
   );
   // 与 ZoneDeck 自己的另一条热键组合相同，保存了也不会生效。
   const duplicate = $derived(
-    rec.draft ? findDuplicate(rec.draft, collectHotkeys(app.config, t), owner) : null,
+    rec.draft ? findDuplicate(rec.draft, collectHotkeys(app.config, t), owner, sidesOn()) : null,
   );
 
   // 草稿落定即试注册一次，当场提示冲突。
@@ -105,6 +105,7 @@
     });
     stop = startCapture({
       onState,
+      sided: sidesOn(),
       onLost: () => (open = false),
       onDegraded: () => (degraded = true),
     });
@@ -121,7 +122,7 @@
   function save() {
     value = rec.draft;
     // RegisterHotKey 表达不了的组合只能走钩子，替用户开上。
-    if (rec.draft && requiresHook(rec.draft)) hook = true;
+    if (rec.draft && requiresHook(rec.draft, sidesOn())) hook = true;
     open = false;
   }
 

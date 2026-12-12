@@ -13,6 +13,7 @@
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
     import SetGlyph from "../widgets/SetGlyph.svelte";
     import {app, enterDeck} from "../../lib/stores/app.svelte.js";
+    import {comboText} from "../../lib/stores/keylabels.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {addSet, deckById, deckName, deckRules, isSetHidden, sets, toggleSet} from "../../lib/stores/decks.svelte.js";
     import {setEditingDeck} from "../../lib/stores/editing.svelte.js";
@@ -50,7 +51,7 @@
         const r = deckRules(set);
         // 跟随主隐藏的窗口组没有自己的切换键也照样能藏：说它跟着谁走
         const follow = set.follow_main_hide ? t("sets.followsHideShort") : "";
-        const parts = set.hotkey ? [set.hotkey] : [follow || t("sets.hotkeyUnset")];
+        const parts = set.hotkey ? [comboText(set.hotkey)] : [follow || t("sets.hotkeyUnset")];
         if (set.hotkey && follow) parts.push(follow);
         if (r.windows.length) parts.push(t("sets.windows", {n: r.windows.length}));
         if (r.processes.length) parts.push(t("sets.processes", {n: r.processes.length}));

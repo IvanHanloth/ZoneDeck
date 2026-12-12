@@ -25,14 +25,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use zonedeck_domain::hotkey::{MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN};
+use zonedeck_domain::hotkey::{MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, left, right};
 
 /// 一次按键的按下或抬起。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub vk: u16,
     pub down: bool,
-    /// 该事件发生后按住的修饰键位掩码。
+    /// 该事件发生后按住的修饰键位掩码，带左右信息。
     pub modifiers: u32,
     /// 该事件发生后按住的非修饰键，按按下先后排列。
     pub keys: Vec<u16>,
@@ -146,6 +146,26 @@ impl ModifierTracker {
         }
         if self.held & WIN_BITS != 0 {
             m |= MOD_WIN;
+        }
+        m
+    }
+
+    /// 同 [`Self::modifiers`]，另带左右信息；不分左右的通用码按左侧算。
+    pub fn sided_modifiers(&self) -> u32 {
+        let has = |bit: u16| self.held & bit != 0;
+        let mut m = 0;
+        for (kind, l, r, generic) in [
+            (MOD_CONTROL, B_LCTRL, B_RCTRL, B_GCTRL),
+            (MOD_ALT, B_LALT, B_RALT, B_GALT),
+            (MOD_SHIFT, B_LSHIFT, B_RSHIFT, B_GSHIFT),
+            (MOD_WIN, B_LWIN, B_RWIN, 0),
+        ] {
+            if has(r) {
+                m |= right(kind);
+            }
+            if has(l) || (has(generic) && !has(r)) {
+                m |= left(kind);
+            }
         }
         m
     }
@@ -264,7 +284,8 @@ unsafe extern "system" fn hook_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM) 
                 if let Ok(mut guard) = CAPTURE.lock()
                     && let Some(capture) = guard.as_mut()
                 {
-                    let modifiers = capture.tracker.apply(vk, down);
+                    capture.tracker.apply(vk, down);
+                    let modifiers = capture.tracker.sided_modifiers();
                     let keys = capture.held.apply(vk, down).to_vec();
                     (capture.on_key)(KeyEvent {
                         vk,
@@ -599,5 +620,16 @@ mod tests {
             )
         };
         assert_eq!(ret.0, 0, "非前台时钩子必须放行，不能返回吞掉");
+    }
+
+    #[test]
+    fn sided_modifiers_keep_left_and_right_apart() {
+        let mut t = ModifierTracker::default();
+        t.apply(VK_LCONTROL, true);
+        assert_eq!(t.sided_modifiers(), left(MOD_CONTROL));
+        t.apply(0xA3, true);
+        assert_eq!(t.sided_modifiers(), left(MOD_CONTROL) | right(MOD_CONTROL));
+        t.apply(VK_LCONTROL, false);
+        assert_eq!(t.sided_modifiers(), right(MOD_CONTROL));
     }
 }

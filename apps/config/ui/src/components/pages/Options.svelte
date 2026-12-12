@@ -16,6 +16,7 @@
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
   import IconFileText from "~icons/lucide/file-text";
   import IconSunMoon from "~icons/lucide/sun-moon";
+  import IconKeyboard from "~icons/lucide/keyboard";
   import IconBlend from "~icons/lucide/blend";
   import IconGraduationCap from "~icons/lucide/graduation-cap";
   import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
@@ -165,6 +166,14 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   <SettingsCard icon={IconLanguages} label={t("options.language")} description={t("options.languageDesc")}>
     {#snippet control()}
       <ComboBox bind:value={s.language} options={langOptions} ariaLabel={t("options.language")} />
+    {/snippet}
+  </SettingsCard>
+</SettingsGroup>
+
+<SettingsGroup title={t("options.keysCard")}>
+  <SettingsCard icon={IconKeyboard} label={t("options.modifierSides")} description={t("options.modifierSidesDesc")}>
+    {#snippet control()}
+      <ToggleSwitch bind:checked={s.distinguish_modifier_sides} />
     {/snippet}
   </SettingsCard>
 </SettingsGroup>

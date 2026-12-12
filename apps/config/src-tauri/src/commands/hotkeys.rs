@@ -23,9 +23,15 @@ pub(crate) struct KeyCapturePayload {
     unsupported: bool,
 }
 
-pub(crate) fn capture_payload(ev: &KeyEvent) -> KeyCapturePayload {
+/// `sided` 为真时修饰键写明左右（`"LCtrl"`），否则不分左右。
+pub(crate) fn capture_payload(ev: &KeyEvent, sided: bool) -> KeyCapturePayload {
+    let modifiers = if sided {
+        ev.modifiers
+    } else {
+        ev.modifiers & zonedeck_domain::hotkey::MOD_KINDS
+    };
     KeyCapturePayload {
-        modifiers: zonedeck_domain::hotkey::format_modifiers(ev.modifiers),
+        modifiers: zonedeck_domain::hotkey::format_modifiers(modifiers),
         keys: ev
             .keys
             .iter()
@@ -53,9 +59,13 @@ pub fn key_labels() -> std::collections::HashMap<String, String> {
 }
 
 /// 开始独占键盘录制。期间所有按键都被吞掉，不会漏给任何其他程序；
-/// 每次按下 / 抬起以 `key-capture` 事件推给界面。幂等。
+/// 每次按下 / 抬起以 `key-capture` 事件推给界面。`sided` 决定修饰键是否写明左右。幂等。
 #[tauri::command]
-pub fn start_key_capture(app: AppHandle, state: State<CaptureState>) -> Result<(), String> {
+pub fn start_key_capture(
+    app: AppHandle,
+    state: State<CaptureState>,
+    sided: bool,
+) -> Result<(), String> {
     let mut slot = state
         .0
         .lock()
@@ -79,7 +89,7 @@ pub fn start_key_capture(app: AppHandle, state: State<CaptureState>) -> Result<(
         // 通道随录制结束而关闭，循环随之退出。
         let mut last: Option<KeyCapturePayload> = None;
         for ev in rx {
-            let payload = capture_payload(&ev);
+            let payload = capture_payload(&ev, sided);
             // 长按的自动重复会刷出一串相同快照，吃掉。
             if last.as_ref() == Some(&payload) {
                 continue;
@@ -131,7 +141,7 @@ pub(crate) fn report_capture_health() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zonedeck_domain::hotkey::{MOD_CONTROL, MOD_SHIFT};
+    use zonedeck_domain::hotkey::{MOD_CONTROL, MOD_SHIFT, right};
 
     const VK_Q: u16 = 0x51;
     const VK_W: u16 = 0x57;
@@ -150,7 +160,7 @@ mod tests {
 
     #[test]
     fn only_modifiers_held_reports_no_main_key() {
-        let p = capture_payload(&ev(VK_LCONTROL, true, MOD_CONTROL, &[]));
+        let p = capture_payload(&ev(VK_LCONTROL, true, MOD_CONTROL, &[]), false);
         assert_eq!(p.modifiers, "Ctrl");
         assert!(p.keys.is_empty());
         assert!(!p.unsupported, "修饰键本身不算不支持的按键");
@@ -158,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_supported_main_key_reports_the_whole_combo() {
-        let p = capture_payload(&ev(VK_Q, true, MOD_CONTROL | MOD_SHIFT, &[VK_Q]));
+        let p = capture_payload(&ev(VK_Q, true, MOD_CONTROL | MOD_SHIFT, &[VK_Q]), false);
         assert_eq!(p.modifiers, "Ctrl+Shift");
         assert_eq!(p.keys, vec!["Q"]);
         assert!(!p.unsupported);
@@ -166,35 +176,42 @@ mod tests {
 
     #[test]
     fn several_keys_held_at_once_all_show_up() {
-        let p = capture_payload(&ev(VK_W, true, 0, &[VK_Q, VK_W]));
+        let p = capture_payload(&ev(VK_W, true, 0, &[VK_Q, VK_W]), false);
         assert_eq!(p.keys, vec!["Q", "W"], "按按下先后排列");
     }
 
     #[test]
     fn numpad_and_oem_keys_are_supported_now() {
-        let p = capture_payload(&ev(VK_NUMPAD0, true, 0, &[VK_NUMPAD0]));
+        let p = capture_payload(&ev(VK_NUMPAD0, true, 0, &[VK_NUMPAD0]), false);
         assert_eq!(p.keys, vec!["Numpad0"]);
         assert!(!p.unsupported);
-        let p = capture_payload(&ev(0xBA, true, MOD_CONTROL, &[0xBA]));
+        let p = capture_payload(&ev(0xBA, true, MOD_CONTROL, &[0xBA]), false);
         assert_eq!(p.keys, vec!["OEM_1"], "配置里存位置名");
         assert!(!p.unsupported);
     }
 
     #[test]
     fn a_key_outside_the_hotkey_table_is_flagged_unsupported() {
-        let p = capture_payload(&ev(VK_SLEEP, true, 0, &[VK_SLEEP]));
+        let p = capture_payload(&ev(VK_SLEEP, true, 0, &[VK_SLEEP]), false);
         assert!(p.keys.is_empty());
         assert!(p.unsupported, "界面据此提示换一个键");
     }
 
     #[test]
     fn releasing_a_key_clears_it_and_never_flags_unsupported() {
-        let p = capture_payload(&ev(VK_Q, false, MOD_CONTROL, &[]));
+        let p = capture_payload(&ev(VK_Q, false, MOD_CONTROL, &[]), false);
         assert_eq!(p.modifiers, "Ctrl", "抬起主键后修饰键还按着");
         assert!(p.keys.is_empty(), "抬起后主键从按住集合里消失");
         assert!(!p.down);
         assert!(!p.unsupported);
         // 不支持的键抬起同样不该再刷提示。
-        assert!(!capture_payload(&ev(VK_SLEEP, false, 0, &[])).unsupported);
+        assert!(!capture_payload(&ev(VK_SLEEP, false, 0, &[]), false).unsupported);
+    }
+
+    #[test]
+    fn sides_are_named_only_when_asked_for() {
+        let e = ev(VK_Q, true, right(MOD_CONTROL), &[VK_Q]);
+        assert_eq!(capture_payload(&e, true).modifiers, "RCtrl");
+        assert_eq!(capture_payload(&e, false).modifiers, "Ctrl");
     }
 }

@@ -4,7 +4,7 @@
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import IconTable from "~icons/lucide/table-2";
-    import {keyLabel} from "../../lib/stores/keylabels.svelte.js";
+    import {comboParts, keyLabel} from "../../lib/stores/keylabels.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {app} from "../../lib/stores/app.svelte.js";
     import {GLOBAL_HOTKEYS, hotkeyOwner, hotkeyTable} from "../../lib/domain/hotkey.js";
@@ -73,7 +73,7 @@
             {#each tableRows as row, i (i)}
                 <tr>
                     <td class="combo">
-                        {#each row.combo.split("+").map((k) => k.trim()).filter(Boolean) as k, j (j)}
+                        {#each comboParts(row.combo) as k, j (j)}
                             <kbd class="key" title={k}>{keyLabel(k)}</kbd>
                         {/each}
                     </td>

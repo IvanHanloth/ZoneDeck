@@ -538,6 +538,12 @@ export default {
   "options.languageDesc": "也用于托盘菜单与通知。",
   "options.languageAuto": "跟随系统",
 
+  "options.keysCard": "按键",
+  "options.modifierSides": "区分左右修饰键",
+  "options.modifierSidesDesc": "左右两侧的 Ctrl、Alt、Shift、Win 算不同的键，热键和鼠标按键都适用。已录制的组合仍然两侧都能触发，重新录制后才区分。",
+  "keys.left": "左 {key}",
+  "keys.right": "右 {key}",
+
   "options.appearanceCard": "外观",
   "options.appearance": "主题",
   "options.mica": "云母效果",
