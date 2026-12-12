@@ -600,6 +600,30 @@ export function mockInvoke(cmd, args) {
       latest_version: null,
       target_version: null,
     };
+    case "verhub_versions": {
+      const ver = (version, title, content, extra = {}) => ({
+        id: `mock-${version}`,
+        version,
+        comparable_version: version,
+        title,
+        content,
+        download_url: null,
+        download_links: [],
+        forced: false,
+        is_latest: false,
+        is_preview: false,
+        is_milestone: false,
+        is_deprecated: false,
+        published_at: Math.floor(Date.now() / 1000),
+        ...extra,
+      });
+      return [
+        ver("3.1.0", "预览", "- 仅预览环境可见的更新版本", { is_preview: true }),
+        ver("3.0.0", "全新界面与核心", "### 新增\n- **鼠标按键触发**\n- 崩溃恢复\n- 进程冻结\n\n### 修复\n- 若干问题", { is_latest: true, is_milestone: true }),
+        ver("2.1.0", null, "- 支持多显示器\n- 修复热键偶发失效"),
+        ver("2.0.4", null, "- 修复托盘图标丢失"),
+      ];
+    }
     case "verhub_announcements": {
       // 按 locale 取译文、缺译文回落默认内容，与服务端一致。
       const texts = {

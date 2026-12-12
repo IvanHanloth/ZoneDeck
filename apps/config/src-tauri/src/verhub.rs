@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use verhub_sdk::VerhubClient;
 use verhub_sdk::models::{
     AnnouncementItem, CheckUpdateInput, CreateFeedbackInput, JsonObject, ListAnnouncementsOptions,
-    LogLevel, Platform, ProjectItem, UploadLogInput, VersionDownloadLink, VersionItem,
+    ListVersionsOptions, LogLevel, Platform, ProjectItem, UploadLogInput, VersionDownloadLink,
+    VersionItem,
 };
 
 /// Verhub 基础路径。
@@ -161,6 +162,18 @@ pub async fn check_update(
         latest_version: Some(map_version(resp.latest_version)),
         target_version: resp.target_version.map(map_version),
     })
+}
+
+/// 公开版本列表（更新日志用），顺序由服务端决定（从新到旧）。
+/// `locale` 命中项目注册的语言时版本说明返回对应译文，否则回落默认内容。
+pub async fn versions(limit: u32, locale: Option<&str>) -> Result<Vec<Version>> {
+    let options = ListVersionsOptions {
+        limit: Some(limit),
+        locale: locale.map(str::to_string),
+        ..Default::default()
+    };
+    let resp = client()?.public().list_versions(&options).await?;
+    Ok(resp.data.into_iter().map(map_version).collect())
 }
 
 /// 公告列表（只要本平台 / 全平台的），从新到旧，并滤掉隐藏公告。

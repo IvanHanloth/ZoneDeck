@@ -43,6 +43,18 @@ pub async fn verhub_check_update(
         .map_err(|e| e.to_string())
 }
 
+/// 版本列表（从新到旧），「关于」页的更新日志用。
+#[tauri::command]
+pub async fn verhub_versions(
+    limit: u32,
+    locale: Option<String>,
+) -> Result<Vec<verhub::Version>, String> {
+    let locale = content_locale(locale);
+    verhub::versions(limit.clamp(1, 100), Some(&locale))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// 公告列表（本平台、本版本可见的，从新到旧）。
 #[tauri::command]
 pub async fn verhub_announcements(

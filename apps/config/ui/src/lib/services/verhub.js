@@ -16,6 +16,23 @@ export function checkUpdate(includePreview = false) {
   return invoke("verhub_check_update", { includePreview, locale: lang() });
 }
 
+/** 版本列表（从新到旧），更新日志用。 */
+export function versions(limit = 50) {
+  return invoke("verhub_versions", { limit, locale: lang() });
+}
+
+/**
+ * 更新日志要展示的版本：当前版本及更早的；比当前新的归更新提示管。
+ * 预览版只在当前就是它、或用户选择接收预览版时保留。列表里找不到当前版本时原样返回。
+ */
+export function changelogOf(list, current, includePreview = false) {
+  const all = Array.isArray(list) ? list : [];
+  const at = all.findIndex((v) => v.version === current);
+  return (at < 0 ? all : all.slice(at)).filter(
+    (v) => !v.is_preview || includePreview || v.version === current,
+  );
+}
+
 /** 公告列表（从新到旧，已滤掉隐藏公告）。 */
 export function announcements(limit = 20) {
   return invoke("verhub_announcements", { limit, locale: lang() });

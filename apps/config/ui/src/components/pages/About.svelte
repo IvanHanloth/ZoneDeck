@@ -1,22 +1,22 @@
 <script>
   import IconMegaphone from "~icons/lucide/megaphone";
   import IconRefreshCw from "~icons/lucide/refresh-cw";
-  import IconStar from "~icons/lucide/star";
   import IconFlask from "~icons/lucide/flask-conical";
   import IconFileText from "~icons/lucide/file-text";
+  import IconMessageSquare from "~icons/lucide/message-square-text";
+  import IconScale from "~icons/lucide/scale";
+  import IconChevronRight from "~icons/lucide/chevron-right";
   import SettingsGroup from "../fluent/SettingsGroup.svelte";
   import SettingsCard from "../fluent/SettingsCard.svelte";
   import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
-  import CheckBox from "../fluent/CheckBox.svelte";
-  import TextBox from "../fluent/TextBox.svelte";
-  import ContentDialog from "../fluent/ContentDialog.svelte";
-  import Markdown from "../widgets/Markdown.svelte";
-  import {app} from "../../lib/stores/app.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
-import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte.js";
-  import { MIT_LICENSE } from "../../lib/ui/license.js";
-  import { feedbackOptions, formatTime, openExternalOrToast, submitFeedback } from "../../lib/services/verhub.js";
-  import {openPrivacy} from "../../lib/services/links.js";
+  import ChangelogModal from "../modals/Changelog.svelte";
+  import AnnouncementListModal from "../modals/AnnouncementList.svelte";
+  import FeedbackModal from "../modals/Feedback.svelte";
+  import LicenseModal from "../modals/License.svelte";
+  import { app } from "../../lib/stores/app.svelte.js";
+  import { checkForUpdate, loadAnnouncements } from "../../lib/stores/updates.svelte.js";
+  import { openExternalOrToast } from "../../lib/services/verhub.js";
+  import { openPrivacy } from "../../lib/services/links.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   const info = $derived(app.info);
@@ -31,54 +31,18 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   const authorUrl = $derived(links?.author_homepage_url || info?.blog || "https://www.ivan-hanloth.cn/");
   const authorName = $derived(links?.author || info?.author || "Ivan Hanloth");
 
-  let content = $state("");
-  let rating = $state(0);
-  let hoverRating = $state(0);
-  let contact = $state("");
-  let sending = $state(false);
-  // 项目未开放转换时不显示该选项；拉取失败按未开放处理。
-  let forwardAvailable = $state(false);
-  let forwardToGithub = $state(false);
-  // 勾选转 Issue 时弹一次使用须知：转出去的内容是公开的，且占用问题列表。
-  let issueGuideOpen = $state(false);
-
-  const litStars = $derived(hoverRating || rating);
-  const forwardNeedsContact = $derived(forwardToGithub && !contact.trim());
-
-  async function sendFeedback() {
-    if (!content.trim()) return toast(t("about.writeSomething"), true);
-    if (forwardNeedsContact) return toast(t("about.contactRequiredForIssue"), true);
-    sending = true;
-    const asIssue = forwardToGithub;
-    try {
-      await submitFeedback({
-        content: content.trim(),
-        rating: rating || null,
-        contact: contact.trim(),
-        forwardToGithub: asIssue,
-      });
-      content = "";
-      rating = 0;
-      forwardToGithub = false;
-      toast(t(asIssue ? "about.issueThanks" : "about.feedbackThanks"));
-    } catch (err) {
-      toast(t("about.feedbackFailed", { err }), true);
-    } finally {
-      sending = false;
-    }
-  }
+  let changelogOpen = $state(false);
+  let announcementsOpen = $state(false);
+  let feedbackOpen = $state(false);
+  let licenseOpen = $state(false);
 
   // 进「关于」页拉取公告列表。
   $effect(() => {
     if (app.announcements.length === 0) loadAnnouncements();
   });
 
-  // 问一次服务端有没有开放转换为 Issue；失败静默。
-  $effect(() => {
-    feedbackOptions()
-      .then((o) => (forwardAvailable = !!o?.github_forward_available))
-      .catch(() => (forwardAvailable = false));
-  });
+  // 公告卡的副标题露出最该先看的一条：置顶优先，否则最新。
+  const headline = $derived(app.announcements.find((a) => a.is_pinned) ?? app.announcements[0]);
 
   const updateText = $derived.by(() => {
     if (app.updateChecking) return t("about.checking");
@@ -89,33 +53,31 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   });
 </script>
 
-<!-- 不挂 .pad：hero 的内边距比通用卡片大一档，而 .surface.pad 和
-     scoped 的 .hero 特异性相同、排在后面，会把它盖掉 -->
-<div class="hero surface">
-  <img class="logo" src="/logo.svg" alt="ZoneDeck" />
-  <div class="meta">
-    <h2 class="type-subtitle">{info?.name ?? "ZoneDeck"}</h2>
-    <p class="muted">{t("about.version", { version: info?.version ?? "…" })}</p>
-    <p>{t("about.tagline")}</p>
-    <p class="links">
-      <button class="link" onclick={() => openExternalOrToast(homepageUrl)}>{t("about.homepage")}</button>
-      <span class="sep">·</span>
-      <button class="link" onclick={() => openExternalOrToast(repoUrl)}>{t("about.repository")}</button>
-      <span class="sep">·</span>
-      <button class="link" onclick={() => openExternalOrToast(docsUrl)}>{t("about.docs")}</button>
-    </p>
-    <p class="copyright">
-      Copyright © 2022-{year}
-      <button class="link" onclick={() => openExternalOrToast(authorUrl)}>{authorName}</button>
-      All Rights Reserved.
-    </p>
-  </div>
+<div class="hero">
+  <img class="logo" src="/logo.svg" alt="" />
+  <h2 class="type-title">{info?.name ?? "ZoneDeck"}</h2>
+  <p class="version">{t("about.version", { version: info?.version ?? "…" })}</p>
+  <p class="tagline">{t("about.tagline")}</p>
+  <p class="links">
+    <button class="link" onclick={() => openExternalOrToast(homepageUrl)}>{t("about.homepage")}</button>
+    <span class="sep">·</span>
+    <button class="link" onclick={() => openExternalOrToast(repoUrl)}>{t("about.repository")}</button>
+    <span class="sep">·</span>
+    <button class="link" onclick={() => openExternalOrToast(docsUrl)}>{t("about.docs")}</button>
+  </p>
+  <p class="copyright">
+    Copyright © 2022-{year}
+    <button class="link" onclick={() => openExternalOrToast(authorUrl)}>{authorName}</button>
+    All Rights Reserved.
+  </p>
 </div>
 
-<SettingsGroup title={t("about.updateCard")}>
-  <SettingsCard icon={IconRefreshCw} label={t("about.checkUpdate")}>
+<SettingsGroup>
+  <SettingsCard icon={IconRefreshCw} label={t("about.checkUpdate")} description={updateText}>
     {#snippet control()}
-      <span class="muted result">{updateText}</span>
+      <button class="btn" onclick={() => (changelogOpen = true)}>
+        {t("about.changelog")}
+      </button>
       <button class="btn" onclick={() => checkForUpdate(true)} disabled={app.updateChecking}>
         <IconRefreshCw width="14" height="14" />
         {t("about.checkUpdate")}
@@ -131,110 +93,34 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   <SettingsCard icon={IconFlask} label={t("about.includePreview")} description={t("about.includePreviewDesc")}>
     {#snippet control()}<ToggleSwitch bind:checked={v.include_preview} />{/snippet}
   </SettingsCard>
-</SettingsGroup>
 
-<SettingsGroup title={t("about.announceCard")}>
-  <div class="surface pad">
-    {#if app.announcements.length === 0}
-      <p class="hint">{t("about.noAnnouncements")}</p>
-    {:else}
-      <ul class="anns">
-        {#each app.announcements as a (a.id)}
-          <li>
-            <div class="ahead">
-              <IconMegaphone width="13" height="13" />
-              <span class="atitle">{a.title}</span>
-              {#if a.is_pinned}<span class="pin">{t("about.pinned")}</span>{/if}
-              <span class="adate">{formatTime(a.published_at)}</span>
-            </div>
-            <div class="acontent"><Markdown source={a.content} /></div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </div>
-</SettingsGroup>
+  <SettingsCard
+    icon={IconMegaphone}
+    label={t("about.announceCard")}
+    count={app.announcements.length || null}
+    description={headline?.title ?? t("about.noAnnouncements")}
+    onclick={() => (announcementsOpen = true)}
+  >
+    {#snippet control()}<span class="go" aria-hidden="true"><IconChevronRight width="16" height="16" /></span>{/snippet}
+  </SettingsCard>
 
-<SettingsGroup title={t("about.feedbackCard")}>
-  <div class="surface pad fb-card">
-    <div
-      class="stars"
-      role="radiogroup"
-      tabindex="-1"
-      aria-label={t("about.ratingAria")}
-      onpointerleave={() => (hoverRating = 0)}
-    >
-      {#each [1, 2, 3, 4, 5] as n (n)}
-        <button
-          type="button"
-          class="star"
-          class:on={litStars >= n}
-          role="radio"
-          aria-checked={rating === n}
-          aria-label={t("about.starAria", { n })}
-          onpointerenter={() => (hoverRating = n)}
-          onfocus={() => (hoverRating = n)}
-          onblur={() => (hoverRating = 0)}
-          onclick={() => (rating = rating === n ? 0 : n)}
-        >
-          <IconStar width="20" height="20" fill={litStars >= n ? "currentColor" : "none"} />
-        </button>
-      {/each}
-      <span class="muted rating-hint">
-        {rating ? t("about.stars", { n: rating }) : t("about.ratingOptional")}
-      </span>
-    </div>
+  <SettingsCard
+    icon={IconMessageSquare}
+    label={t("about.feedbackCard")}
+    description={t("about.feedbackDesc")}
+    onclick={() => (feedbackOpen = true)}
+  >
+    {#snippet control()}<span class="go" aria-hidden="true"><IconChevronRight width="16" height="16" /></span>{/snippet}
+  </SettingsCard>
 
-    <div class="field">
-      <label class="type-body-strong" for="fb-content">{t("about.feedbackLabel")}</label>
-      <textarea
-        id="fb-content"
-        class="input fb"
-        rows="5"
-        maxlength="4000"
-        placeholder={t("about.feedbackPlaceholder")}
-        bind:value={content}
-      ></textarea>
-    </div>
-
-    <!-- TextBox 的 input 在组件里面，标签靠 <label> 包住它来关联 -->
-    <div class="field">
-      <label class="field">
-        <span class="type-body-strong">
-          {t(forwardToGithub ? "about.contactLabelGithub" : "about.contactLabel")}
-        </span>
-        <TextBox
-          maxlength={120}
-          invalid={forwardNeedsContact}
-          placeholder={t(forwardToGithub ? "about.contactPlaceholderGithub" : "about.contactPlaceholder")}
-          bind:value={contact}
-        />
-      </label>
-      <p class="hint">{t("about.contactNotice")}</p>
-    </div>
-
-    {#if forwardAvailable}
-      <div class="field" role="group" aria-describedby="fb-issue-desc">
-        <CheckBox
-          bind:checked={forwardToGithub}
-          label={t("about.forwardToIssue")}
-          onchange={(e) => e.currentTarget.checked && (issueGuideOpen = true)}
-        />
-        <p class="hint fb-issue-desc" id="fb-issue-desc">{t("about.forwardToIssueDesc")}</p>
-      </div>
-    {/if}
-
-    <div class="fb-foot">
-      <span class="type-caption muted">{content.length} / 4000</span>
-      <button
-        class="btn primary"
-        onclick={sendFeedback}
-        disabled={sending || !content.trim() || forwardNeedsContact}
-      >
-        {t(sending ? "about.submitting" : forwardToGithub ? "about.submitAsIssue" : "about.submitFeedback")}
-      </button>
-    </div>
-  </div>
+  <SettingsCard
+    icon={IconScale}
+    label={t("about.licenseCard")}
+    description={t("about.licenseDesc")}
+    onclick={() => (licenseOpen = true)}
+  >
+    {#snippet control()}<span class="go" aria-hidden="true"><IconChevronRight width="16" height="16" /></span>{/snippet}
+  </SettingsCard>
 </SettingsGroup>
 
 <SettingsGroup>
@@ -246,57 +132,44 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   </div>
 </SettingsGroup>
 
-<SettingsGroup title={t("about.licenseCard")}>
-  <div class="surface pad">
-    <p class="hint">{t("about.licenseHint")}</p>
-    <pre class="license">{MIT_LICENSE}</pre>
-  </div>
-</SettingsGroup>
-
-<ContentDialog bind:open={issueGuideOpen} title={t("about.issueGuideTitle")}>
-  <ul class="guide">
-    <li>{t("about.issueGuideScope")}</li>
-    <li>{t("about.issueGuideBot")}</li>
-    <li>{t("about.issueGuideContact")}</li>
-    <li>{t("about.issueGuidePrivacy")}</li>
-  </ul>
-  <p class="hint guide-why">{t("about.issueGuideWhy")}</p>
-
-  {#snippet footer()}
-    <button class="btn primary" type="button" onclick={() => (issueGuideOpen = false)}>
-      {t("about.issueGuideAgree")}
-    </button>
-  {/snippet}
-</ContentDialog>
+<ChangelogModal bind:open={changelogOpen} />
+<AnnouncementListModal bind:open={announcementsOpen} />
+<FeedbackModal bind:open={feedbackOpen} />
+<LicenseModal bind:open={licenseOpen} />
 
 <style>
+  /* 页首不套卡面：图标、名称、版权居中排成一列，其余内容在它之后 */
   .hero {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 28px;
-    padding: 24px;
+    text-align: center;
+    gap: 4px;
+    padding: 24px 16px 20px;
   }
   .hero .logo {
-    width: 64px;
-    height: 64px;
-    flex: none;
+    width: 112px;
+    height: 112px;
+    margin-bottom: 12px;
   }
-  .meta {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .meta p {
+  .hero p {
     font-size: 12px;
     line-height: 16px;
   }
-  .meta .muted,
+  .version,
   .copyright {
     color: var(--text-2);
   }
-  .links {
+  .hero .tagline {
+    font-size: 14px;
+    line-height: 20px;
     margin-top: 4px;
+  }
+  .links {
+    margin-top: 8px;
+  }
+  .copyright {
+    margin-top: 8px;
   }
   .sep {
     color: var(--text-3);
@@ -307,6 +180,16 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
     color: var(--accent);
     font: inherit;
     padding: 0;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+
+  /* 整卡可点的行尾箭头：只是示意，点击穿透回卡片热区 */
+  .go {
+    display: inline-flex;
+    color: var(--text-2);
+    pointer-events: none;
   }
 
   /* 同「隐藏设置 → 相关支持」的外链：左缘对齐分组标题，hover 只给文字加下划线 */
@@ -332,152 +215,5 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
 
   .support-link:active {
     color: var(--accent-pressed);
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  .result {
-    font-size: 12px;
-  }
-
-  .anns {
-    list-style: none;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-height: 300px;
-    overflow-y: auto;
-  }
-  .anns li {
-    padding: 10px 12px;
-    background: var(--card-2);
-    border: 1px solid var(--stroke);
-    border-radius: var(--r-card);
-  }
-  .ahead {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .atitle {
-    font-weight: 600;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .pin {
-    flex: none;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 12px;
-    line-height: 16px;
-    font-weight: 600;
-  }
-  .adate {
-    margin-left: auto;
-    flex: none;
-    font-size: 12px;
-    color: var(--text-2);
-  }
-  .acontent {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--text-2);
-  }
-
-  .fb-card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .stars {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .star {
-    display: inline-flex;
-    line-height: 1;
-    color: var(--text-3);
-    padding: 2px;
-    border-radius: var(--r-control);
-    transition: color var(--dur-fast) var(--ease-standard);
-  }
-  .star:hover {
-    color: var(--warn);
-  }
-  .star.on {
-    color: var(--warn);
-  }
-  .rating-hint {
-    margin-left: 8px;
-    font-size: 12px;
-  }
-
-  /* 标签在上、控件在下的一栏；控件撑满卡片宽度 */
-  .field {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  /* 外观来自全局 .input，这里只补多行输入要的几项 */
-  .fb {
-    resize: vertical;
-    min-height: 112px;
-    padding: 8px 10px;
-    line-height: 20px;
-  }
-
-  /* 说明缩进到与复选框的文字对齐（20px 方框 + 8px 间距） */
-  .fb-issue-desc {
-    padding-left: 28px;
-  }
-
-  .guide {
-    margin: 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    line-height: 20px;
-  }
-  .guide li::marker {
-    color: var(--text-3);
-  }
-  .guide-why {
-    margin-top: 16px;
-  }
-
-  .fb-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .license {
-    margin: 12px 0 0;
-    padding: 12px 14px;
-    background: var(--card-2);
-    border: 1px solid var(--stroke);
-    border-radius: var(--r-card);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: var(--text-2);
-    max-height: 320px;
-    overflow-y: auto;
-    user-select: text;
   }
 </style>

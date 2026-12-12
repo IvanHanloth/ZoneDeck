@@ -103,6 +103,7 @@ pub fn run() {
             commands::system::open_external,
             commands::verhub::verhub_project_links,
             commands::verhub::verhub_check_update,
+            commands::verhub::verhub_versions,
             commands::verhub::verhub_announcements,
             commands::verhub::verhub_feedback_options,
             commands::verhub::verhub_submit_feedback,
