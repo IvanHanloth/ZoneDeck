@@ -6,6 +6,7 @@ import DefaultTheme from 'vitepress/theme'
 import { Shield, Play, RotateCw, Power, ScrollText, Check } from 'lucide-vue-next'
 import StatusBar from './components/StatusBar.vue'
 import ReleaseMeta from './components/ReleaseMeta.vue'
+import HomePage from './components/home/HomePage.vue'
 import './style.css'
 
 export default {
@@ -20,6 +21,8 @@ export default {
     app.component('StatusBar', StatusBar)
     // 更新日志页面（changelog/[version].md）用于展示发布时间与下载链接。
     app.component('ReleaseMeta', ReleaseMeta)
+    // 三语首页（index.md）的全部内容，文案见 components/home/copy.ts。
+    app.component('HomePage', HomePage)
     // 全局注册状态栏用到的 Lucide 图标，Markdown 里可内联使用，例如 <Shield :size="14" />。
     app.component('Shield', Shield)
     app.component('Play', Play)

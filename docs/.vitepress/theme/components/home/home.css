@@ -1,0 +1,1068 @@
+/**
+ * 首页（docs/{,en/,zh-tw/}index.md）的全部样式，类名统一以 zd- 开头。
+ * 颜色取自 design/BRAND.md；演示里的「窗口」固定白底深字，不随亮暗主题变。
+ */
+
+.zd-home {
+  --zd-ink: #022c22;
+  --zd-sub: #3d5750;
+  --zd-mute: #557068;
+  --zd-bg: #ffffff;
+  --zd-panel: #f2f6f4;
+  --zd-tint: #e3f6ec;
+  --zd-card: #ffffff;
+  --zd-line: #d5e4de;
+  --zd-accent: #047857;
+  --zd-solid: #022c22;
+  --zd-on-solid: #ffffff;
+  --zd-off: #9db3ab;
+  --zd-nav: 64px;
+  --zd-dwell: 45svh;
+
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC',
+    'Noto Sans SC', sans-serif;
+  color: var(--zd-ink);
+  background: var(--zd-bg);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+.dark .zd-home {
+  --zd-ink: #ecfdf5;
+  --zd-sub: #a9c2b9;
+  --zd-mute: #8fa89f;
+  --zd-bg: var(--vp-c-bg);
+  --zd-panel: #1f2a27;
+  --zd-tint: #14251f;
+  --zd-card: #263530;
+  --zd-line: #2e3d38;
+  --zd-accent: #34d399;
+  --zd-solid: #ecfdf5;
+  --zd-on-solid: #022c22;
+  --zd-off: #5b6e67;
+}
+
+html.zd-snap {
+  --zd-nav: 64px;
+}
+/* 首页关掉了 VitePress 的导航栏（frontmatter navbar: false），不需要它留出的顶部空位。 */
+.VPContent:has(.zd-home) {
+  padding-top: 0 !important;
+}
+
+/* ---------- 导航栏 ---------- */
+
+.zd-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--zd-nav);
+  /* 不铺底色：下面是哪一屏，透出来的就是哪一屏的颜色，只加一层毛玻璃。 */
+  background: transparent;
+  backdrop-filter: blur(16px) saturate(1.3);
+  transition: color 0.3s;
+}
+/* 压在深色的一屏上时，导航栏里的文字与控件换成浅色。 */
+.zd-nav.is-dark {
+  --zd-ink: #ecfdf5;
+  --zd-sub: #a7f3d0;
+  --zd-panel: rgba(236, 253, 245, 0.12);
+  --zd-solid: #ecfdf5;
+  --zd-on-solid: #022c22;
+}
+.zd-nav-in {
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px 36px;
+}
+.zd-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--zd-ink);
+  font-size: 19px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.zd-nav-links {
+  display: none;
+  flex: 1 1 auto;
+  gap: 28px;
+  font-size: 15px;
+  font-weight: 500;
+}
+@media (min-width: 720px) {
+  .zd-nav-links {
+    display: flex;
+  }
+}
+.zd-nav-links a {
+  padding: 10px 0;
+  color: var(--zd-sub);
+  text-decoration: none;
+}
+.zd-nav-links a:hover {
+  color: var(--zd-ink);
+}
+.zd-nav-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zd-lang {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--zd-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.zd-lang:hover,
+.zd-lang:focus-within {
+  background: var(--zd-panel);
+}
+.zd-lang svg {
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+/* 原生下拉框：去掉系统外观，铺满整个药丸以便整块可点；弹出的列表仍由系统绘制。 */
+.zd-lang select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  margin: 0 -32px 0 -36px;
+  padding: 8px 32px 8px 36px;
+}
+.zd-lang select option {
+  color: #022c22;
+  background: #ffffff;
+}
+.zd-lang:has(select:focus-visible) {
+  outline: 3px solid #34d399;
+  outline-offset: 2px;
+}
+.zd-home .zd-theme {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--zd-ink);
+}
+.zd-home .zd-theme:hover {
+  background: var(--zd-panel);
+}
+.zd-nav-dl {
+  display: none;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: var(--zd-solid);
+  color: var(--zd-on-solid);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+@media (min-width: 480px) {
+  .zd-nav-dl {
+    display: block;
+  }
+}
+
+.zd-home button {
+  font: inherit;
+  cursor: pointer;
+}
+.zd-home button:focus-visible,
+.zd-home a:focus-visible {
+  outline: 3px solid #34d399;
+  outline-offset: 3px;
+}
+
+/* ---------- 版式 ---------- */
+
+.zd-wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: clamp(56px, 9vw, 96px) 24px;
+}
+.zd-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px 72px;
+}
+.zd-split.is-reverse {
+  flex-wrap: wrap-reverse;
+}
+.zd-copy {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.zd-demo {
+  flex: 999 1 480px;
+  min-width: 0;
+}
+
+.zd-h2 {
+  margin: 0;
+  font-size: clamp(34px, 4.6vw, 64px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.zd-lead {
+  margin: 22px 0 0;
+  max-width: 460px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--zd-sub);
+}
+.zd-label {
+  margin: 28px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/*
+ * 电梯式滚动（桌面端）。html.zd-snap 由 HomePage.vue 挂载时加上。
+ * 每屏比视口高出 --zd-dwell：内容钉在视口里不动，要把这段余量滚完，下一屏才进来；
+ * 最后一屏后面没有东西，不留余量。
+ */
+@media (min-width: 960px) and (min-height: 720px) {
+  html.zd-snap {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: var(--zd-nav);
+  }
+  .zd-screen {
+    min-height: calc(100svh - var(--zd-nav) + var(--zd-dwell));
+    scroll-snap-align: start;
+  }
+  .zd-screen.zd-download {
+    min-height: calc(100svh - var(--zd-nav));
+  }
+  .zd-screen > .zd-wrap {
+    position: sticky;
+    top: var(--zd-nav);
+    min-height: calc(100svh - var(--zd-nav));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .zd-screen > .zd-wrap.zd-split {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-content: center;
+  }
+}
+@media (min-width: 960px) and (min-height: 820px) {
+  html.zd-snap {
+    scroll-snap-type: y mandatory;
+  }
+}
+
+/* 楼层条 */
+.zd-rail {
+  display: none;
+}
+@media (min-width: 960px) {
+  .zd-rail {
+    position: fixed;
+    right: 12px;
+    top: calc(50% + var(--zd-nav) / 2);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transform: translateY(-50%);
+  }
+}
+.zd-rail a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+}
+.zd-rail span {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #9db3ab;
+  transition: height 0.3s, background 0.3s;
+}
+.zd-rail a.is-on span {
+  height: 22px;
+  background: #10b981;
+}
+
+/* ---------- 按钮 ---------- */
+
+.zd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 32px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.6;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.zd-btn.is-primary {
+  background: #047857;
+  color: #ffffff;
+}
+.zd-btn.is-primary:hover {
+  background: #065f46;
+}
+.zd-btn.is-quiet {
+  background: var(--zd-panel);
+  color: var(--zd-ink);
+}
+.zd-btn.is-card {
+  background: var(--zd-card);
+  color: var(--zd-ink);
+}
+.zd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+.zd-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 28px;
+  background: var(--zd-panel);
+}
+.zd-seg.is-on-panel {
+  background: var(--zd-card);
+}
+.zd-seg button {
+  min-height: 44px;
+  padding: 8px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--zd-ink);
+  font-size: 16px;
+  font-weight: 700;
+  transition: background 0.3s, color 0.3s;
+}
+.zd-seg button[aria-pressed='true'] {
+  background: var(--zd-solid);
+  color: var(--zd-on-solid);
+}
+
+.zd-switch {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--zd-off);
+  transition: background 0.3s;
+}
+.zd-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.3s;
+}
+[aria-checked='true'] > .zd-switch {
+  background: #047857;
+}
+[aria-checked='true'] > .zd-switch::after {
+  transform: translateX(18px);
+}
+
+/* ---------- 演示里的桌面与窗口 ---------- */
+
+.zd-desk {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #6ee7b7, #10b981);
+  overflow: hidden;
+}
+.zd-win {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #022c22;
+  box-shadow: 0 14px 34px rgba(2, 44, 34, 0.22);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow: hidden;
+  opacity: 0.97;
+  transition: opacity 0.45s, transform 0.45s;
+}
+.zd-win.is-ink {
+  background: #022c22;
+  color: #ecfdf5;
+}
+.zd-win.is-gone {
+  opacity: 0;
+  transform: scale(0.92) translateY(10px);
+}
+.zd-win i {
+  display: block;
+  border-radius: 99px;
+  background: #e3ede9;
+}
+.zd-win i:nth-of-type(1) {
+  margin-top: 10%;
+  width: 82%;
+  height: 9%;
+}
+.zd-win i:nth-of-type(2) {
+  margin-top: 5%;
+  width: 58%;
+  height: 9%;
+}
+.zd-win i:nth-of-type(3) {
+  margin-top: 5%;
+  width: 100%;
+  height: 26%;
+  border-radius: 8px;
+  background: #eef4f1;
+}
+
+/* ---------- 首屏：牌堆 ---------- */
+
+.zd-hero .zd-wrap {
+  padding-top: clamp(28px, 4vw, 40px);
+  padding-bottom: 32px;
+  text-align: center;
+}
+.zd-h1 {
+  margin: 0;
+  font-size: clamp(40px, 6.6vw, 92px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.zd-hero-sub {
+  margin: 22px auto 28px;
+  max-width: 620px;
+  font-size: clamp(17px, 1.6vw, 21px);
+  line-height: 1.6;
+  color: var(--zd-sub);
+}
+/* 宽度同时受视口高度约束，保证桌面端首屏一屏放得下。 */
+.zd-stage {
+  margin: clamp(20px, 3vw, 32px) auto 0;
+  width: min(100%, 800px, max(300px, calc((100svh - 480px) * 1.74)));
+  aspect-ratio: 16 / 9.2;
+  perspective: 1150px;
+}
+.zd-stage-tilt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: translateX(-4%) rotateY(-36deg);
+}
+.zd-deck-card {
+  position: absolute;
+  left: 0;
+  top: 13%;
+  width: 76%;
+  height: 74%;
+  border-radius: clamp(16px, 2.6vw, 30px);
+  background: linear-gradient(135deg, #6ee7b7, #10b981);
+  transform-origin: 100% 50%;
+  transition: transform 0.8s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.8s;
+}
+/* 三个槽位的缩放、露出与不透明度沿用 logo 的三张牌。 */
+.zd-deck-card.is-slot0 {
+  z-index: 3;
+}
+.zd-deck-card.is-slot1 {
+  z-index: 2;
+  opacity: 0.65;
+  transform: translateX(12.5%) scale(0.895);
+}
+.zd-deck-card.is-slot2 {
+  z-index: 1;
+  opacity: 0.4;
+  transform: translateX(25%) scale(0.785);
+}
+.zd-deck-card .zd-win {
+  padding: clamp(8px, 1.3vw, 16px);
+  border-radius: clamp(8px, 1.2vw, 14px);
+  font-size: clamp(10px, 1.2vw, 15px);
+  text-align: left;
+  transition: opacity 0.5s, transform 0.6s;
+}
+.zd-deck-card:not(.is-slot0) .zd-win {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.zd-pills {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.zd-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 10px 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--zd-panel);
+  color: var(--zd-ink);
+  font-size: 16px;
+  font-weight: 700;
+  transition: background 0.3s, color 0.3s;
+}
+.zd-pill kbd {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--zd-card);
+  font: inherit;
+  font-size: 13px;
+}
+.zd-pill[aria-pressed='true'] {
+  background: #022c22;
+  color: #ffffff;
+}
+.zd-pill[aria-pressed='true'] kbd {
+  background: #065f46;
+}
+.dark .zd-pill[aria-pressed='true'] {
+  background: #047857;
+}
+
+/* ---------- 一键收起（固定深色） ---------- */
+
+.zd-hide {
+  background: #022c22;
+  color: #ecfdf5;
+}
+.zd-hide .zd-lead {
+  color: #a7f3d0;
+}
+.zd-keys {
+  margin-top: 36px;
+  display: flex;
+  gap: 10px;
+  padding: 0 0 6px;
+  border: 0;
+  background: transparent;
+  color: #022c22;
+}
+.zd-keys span {
+  display: block;
+  min-width: 56px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ecfdf5;
+  box-shadow: 0 6px 0 #34d399;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.4;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.zd-keys[aria-pressed='true'] span {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #34d399;
+}
+.zd-effects {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.zd-effects span {
+  padding: 9px 18px;
+  border: 1px solid #34d399;
+  border-radius: 999px;
+  color: #a7f3d0;
+  font-size: 15px;
+  font-weight: 700;
+  transition: background 0.35s, color 0.35s;
+}
+.zd-effects.is-on span {
+  background: #34d399;
+  color: #022c22;
+}
+
+/* ---------- 触发方式 ---------- */
+
+.zd-tiles {
+  margin-top: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.zd-tile {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--zd-panel);
+}
+.zd-tile-art {
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--zd-ink);
+}
+.zd-tile h3,
+.zd-feat h3 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.zd-tile p,
+.zd-feat p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--zd-sub);
+}
+.zd-cap {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--zd-card);
+  box-shadow: 0 5px 0 var(--zd-line);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.4;
+  animation: zd-press 2.6s infinite;
+}
+.zd-wheel {
+  animation: zd-blink 2.6s infinite;
+}
+.zd-corner {
+  position: relative;
+  box-sizing: border-box;
+  width: 190px;
+  height: 116px;
+  border: 3px solid currentColor;
+  border-radius: 12px;
+  background: var(--zd-card);
+  overflow: hidden;
+}
+.zd-corner::before {
+  content: '';
+  position: absolute;
+  right: -22px;
+  top: -22px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: zd-glow 3.2s infinite;
+}
+.zd-corner::after {
+  content: '';
+  position: absolute;
+  left: 70px;
+  top: 62px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: zd-corner 3.2s infinite cubic-bezier(0.5, 0, 0.2, 1);
+}
+.zd-ring {
+  animation: zd-ring 4s infinite linear;
+}
+
+@keyframes zd-press {
+  0%, 55%, 100% { transform: translateY(0); }
+  65%, 85% { transform: translateY(5px); }
+}
+@keyframes zd-blink {
+  0%, 50%, 100% { opacity: 0.25; }
+  58%, 66% { opacity: 1; }
+  72% { opacity: 0.25; }
+  78%, 86% { opacity: 1; }
+}
+@keyframes zd-corner {
+  0%, 15% { transform: translate(0, 0); }
+  55%, 85% { transform: translate(86px, -52px); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes zd-glow {
+  0%, 50% { opacity: 0; }
+  58%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes zd-ring {
+  0% { stroke-dashoffset: 264; }
+  80%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes zd-bar {
+  from { transform: scaleY(0.3); }
+  to { transform: scaleY(1); }
+}
+
+/* ---------- 工作区与窗口组 ---------- */
+
+.zd-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.zd-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px 8px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--zd-panel);
+  color: var(--zd-ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* ---------- 进程冻结 ---------- */
+
+.zd-freeze {
+  background: var(--zd-panel);
+}
+.zd-freeze .zd-seg {
+  margin-top: 36px;
+}
+.zd-proc {
+  position: absolute;
+  left: 8%;
+  top: 10%;
+  width: 84%;
+  height: 80%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #022c22;
+  box-shadow: 0 14px 34px rgba(2, 44, 34, 0.22);
+  overflow: hidden;
+}
+.zd-proc-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.zd-proc-head span:last-child {
+  color: #047857;
+}
+.zd-proc-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #3d5750;
+}
+.zd-bars {
+  flex: 1 1 auto;
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2.2%;
+  border-bottom: 3px solid #022c22;
+  transform-origin: 50% 100%;
+  transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.zd-bars.is-mode1 {
+  transform: scaleY(0.32);
+}
+.zd-bars.is-mode2 {
+  transform: scaleY(0.03);
+}
+.zd-bars span {
+  flex: 1 1 0;
+  border-radius: 4px 4px 0 0;
+  background: #10b981;
+  transform-origin: 50% 100%;
+  animation: zd-bar 1s infinite alternate ease-in-out;
+}
+.zd-bars.is-mode2 span {
+  animation-play-state: paused;
+}
+.zd-frost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(236, 253, 245, 0.78);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.zd-frost.is-on {
+  opacity: 1;
+}
+
+/* ---------- 单独设置 ---------- */
+
+.zd-matrix-scroll {
+  margin-top: 40px;
+  overflow-x: auto;
+}
+.zd-matrix {
+  min-width: 640px;
+}
+.zd-matrix-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.5fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  margin-top: 6px;
+  padding: 6px 20px;
+  border-radius: 18px;
+  background: var(--zd-panel);
+  font-size: 16px;
+  font-weight: 700;
+}
+.zd-matrix-row.is-head {
+  margin-top: 0;
+  padding-bottom: 6px;
+  background: transparent;
+  font-size: 15px;
+  text-align: center;
+}
+.zd-matrix-row.is-head span:nth-child(2) {
+  color: var(--zd-sub);
+}
+.zd-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.zd-cell button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+}
+/* 单独设置过的格子旁边出现「改回全局」按钮；没有单独设置时它只占位，保持各列对齐。 */
+.zd-cell .zd-reset {
+  flex: 0 0 auto;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--zd-accent);
+  opacity: 0;
+  transition: opacity 0.3s, background 0.2s;
+}
+.zd-cell .zd-reset.is-on {
+  opacity: 1;
+}
+.zd-cell .zd-reset.is-on:hover {
+  background: var(--zd-card);
+}
+.zd-cell .zd-reset:disabled {
+  cursor: default;
+}
+
+/* ---------- 功能轮播 ---------- */
+
+.zd-features {
+  background: var(--zd-tint);
+}
+.zd-features-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zd-arrows {
+  display: flex;
+  gap: 10px;
+}
+.zd-arrows button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--zd-card);
+  color: var(--zd-ink);
+}
+.zd-arrows button:last-child {
+  background: var(--zd-solid);
+  color: var(--zd-on-solid);
+}
+.zd-track {
+  margin-top: 48px;
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.zd-track::-webkit-scrollbar {
+  display: none;
+}
+.zd-feat {
+  flex: 0 0 min(264px, 76%);
+  box-sizing: border-box;
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--zd-card);
+  scroll-snap-align: start;
+}
+.zd-feat svg {
+  color: var(--zd-accent);
+}
+.zd-feat h3 {
+  margin-top: auto;
+  padding-top: 40px;
+}
+
+/* ---------- 下载与页脚 ---------- */
+
+.zd-download .zd-wrap {
+  padding-bottom: 40px;
+}
+.zd-download-card {
+  padding: clamp(48px, 7vw, 88px) 24px;
+  border-radius: clamp(28px, 4vw, 48px);
+  background: var(--zd-panel);
+  text-align: center;
+}
+.zd-download-card img {
+  display: inline-block;
+  width: 104px;
+  height: 104px;
+}
+.zd-download-card .zd-h2 {
+  margin: 24px 0 36px;
+}
+.zd-download-note {
+  margin: 18px 0 0;
+  font-size: 14px;
+  color: var(--zd-sub);
+}
+.zd-footer {
+  margin-top: 48px;
+  font-size: 14px;
+  color: var(--zd-mute);
+}
+/* 四条并排；放不下就两行、每行两条，不出现 3 + 1。 */
+.zd-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 20px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--zd-line);
+}
+@media (min-width: 1080px) {
+  .zd-facts {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 28px 32px;
+  }
+  .zd-fact p {
+    white-space: nowrap;
+  }
+}
+.zd-fact {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.zd-fact svg {
+  flex: 0 0 auto;
+  color: var(--zd-accent);
+}
+.zd-fact h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--zd-ink);
+}
+.zd-fact p {
+  margin: 4px 0 0;
+  line-height: 1.6;
+  color: var(--zd-sub);
+}
+.zd-legal {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 32px;
+}
+.zd-legal nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.zd-legal a {
+  color: var(--zd-accent);
+  text-decoration: none;
+}
+.zd-legal a:hover {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zd-home *,
+  .zd-home *::before,
+  .zd-home *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

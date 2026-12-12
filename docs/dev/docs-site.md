@@ -14,7 +14,7 @@ docs/
 │   ├── config.mts        站点配置（三语 locales：导航、侧边栏、主题）
 │   └── theme/            自定义主题（组件文案随 useData().lang 切换）
 ├── public/               静态资源（图片 / 图标，按根路径引用；三语共用）
-├── index.md              简体中文首页（hero + features）
+├── index.md              简体中文首页（内容在 theme/components/home/）
 ├── guide/                简体中文使用文档（面向用户）
 ├── dev/                  简体中文开发文档（面向开发者）
 ├── changelog/            更新日志（由 GitHub Releases 动态生成）

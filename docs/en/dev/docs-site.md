@@ -14,7 +14,7 @@ docs/
 │   ├── config.mts        Site configuration (three locales: nav, sidebar, theme)
 │   └── theme/            Custom theme (component strings follow useData().lang)
 ├── public/               Static assets (images / icons, referenced from the root path; shared by all languages)
-├── index.md              Simplified Chinese home page (hero + features)
+├── index.md              Simplified Chinese home page (content lives in theme/components/home/)
 ├── guide/                Simplified Chinese user guide
 ├── dev/                  Simplified Chinese development docs
 ├── changelog/            Changelog (generated dynamically from GitHub Releases)
