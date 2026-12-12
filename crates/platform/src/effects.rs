@@ -139,44 +139,41 @@ impl Effects for WinEffects {
         if targets.is_empty() {
             return;
         }
-        let paths = distinct_paths(targets);
-
         // 先走 SMTC 精确暂停：只停目标自己的会话，不惊动别的播放器。
-        let paused = session::pause_sessions(&paths);
+        let outcome = session::pause_sessions(targets);
 
-        // 剩下的够不着 SMTC——没注册媒体会话，或 AUMID 与映像对不上。
-        // 只能回退全局媒体键，且仅在它们确实在出声时才发：那个键是播放/暂停
-        // 切换键，目标没在播时发过去反而会把它切成播放。
+        // 剩下的在 SMTC 里找不到会话，只能回退全局媒体键。那是个播放/暂停切换键，
+        // 发错了会把没在播的切成播放，所以要同时满足两条才发：
+        // 系统当前会话确实在播（按下去是暂停），且目标此刻真的在出声。
         let rest: Vec<&PauseTarget> = targets
             .iter()
-            .filter(|t| {
-                !paused
-                    .iter()
-                    .any(|p: &String| p.as_str().eq_ignore_ascii_case(&t.path))
-            })
+            .enumerate()
+            .filter(|(i, _)| !outcome.handled.contains(i))
+            .map(|(_, t)| t)
             .collect();
         if rest.is_empty() {
             return;
         }
+        if !outcome.key_is_pause {
+            logging::debug("系统当前媒体会话没在播放或属于别的程序，不发送媒体暂停键");
+            return;
+        }
         let rest_pids: Vec<u32> = rest.iter().map(|t| t.pid).collect();
-        let rest_paths: Vec<String> = rest
-            .iter()
-            .filter(|t| !t.path.is_empty())
-            .map(|t| t.path.clone())
-            .collect();
-        if audio::any_target_playing(&rest_pids, &rest_paths) {
+        let rest_paths: Vec<String> =
+            distinct_paths(&rest.into_iter().cloned().collect::<Vec<_>>());
+        if audio::any_target_audible(&rest_pids, &rest_paths) {
+            logging::debug("目标没有媒体会话但正在出声，发送媒体暂停键");
             keys::send_media_pause();
         }
     }
 
     fn resume_media(&self, targets: &[PauseTarget]) {
-        let paths = distinct_paths(targets);
-        if paths.is_empty() {
+        if targets.is_empty() {
             return;
         }
         // 只走 SMTC：全局媒体键既认不准目标，又可能把没在播的切成播放。
         // 续播是锦上添花，不值得冒那个险，够不着就算了。
-        let resumed = session::resume_sessions(&paths);
+        let resumed = session::resume_sessions(targets);
         if resumed > 0 {
             logging::debug(&format!("已续播 {resumed} 个媒体会话"));
         }
