@@ -205,6 +205,10 @@ pub struct Setting {
     /// 开机自启是否以管理员身份启动，仅影响计划任务方式。
     #[serde(default)]
     pub autostart_admin: bool,
+    /// 始终以管理员身份运行：核心以普通权限启动时，经免确认的提权任务把自己换成
+    /// 管理员实例。任务须先授权注册（一次 UAC）；没注册或已过期时照常以普通权限运行。
+    #[serde(default)]
+    pub always_admin: bool,
     /// 界面语言：`auto`／`zh-CN`／`en`／`zh-TW`，核心与配置程序共用。
     #[serde(default = "default_language")]
     pub language: String,
@@ -254,6 +258,7 @@ impl Default for Setting {
             log_retention_days: DEFAULT_LOG_RETENTION_DAYS,
             log_level: default_log_level(),
             autostart_admin: false,
+            always_admin: false,
             language: default_language(),
         }
     }

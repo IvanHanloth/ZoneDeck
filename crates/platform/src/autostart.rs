@@ -103,6 +103,133 @@ impl Autostart {
     }
 }
 
+/// 免确认提权任务的名称。
+pub const ELEVATED_TASK_NAME: &str = "ZoneDeckElevated";
+/// 提权任务拉起核心时带的参数：核心据此等前一个实例交出单实例互斥体，
+/// 也据此不再二次触发任务。
+pub const ELEVATED_ARG: &str = "elevated";
+/// 核心的一次性模式：`admin-task register` / `admin-task unregister`，
+/// 由配置程序经 UAC 提权调用，注册或删除提权任务后立即退出。
+pub const ADMIN_TASK_ARG: &str = "admin-task";
+pub const ADMIN_TASK_REGISTER: &str = "register";
+pub const ADMIN_TASK_UNREGISTER: &str = "unregister";
+/// 记下提权任务指向哪个 exe，供普通权限下判断任务是否已过期（程序挪了位置）。
+/// 只是提示：真正被执行的路径写在任务里，改这个值提不了权。
+const ELEVATED_MARKER_VALUE: &str = "ElevatedTaskExe";
+
+/// 提权任务的状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElevatedTaskStatus {
+    /// 没注册。
+    Missing,
+    /// 注册过，但指向的不是当前这个 exe（程序挪了位置），得重新授权。
+    Stale,
+    /// 可用：触发它就能免确认以管理员身份拉起核心。
+    Ready,
+}
+
+/// 免确认提权：一个不带触发器的最高权限计划任务。注册要管理员权限（一次 UAC），
+/// 之后同一用户随时可以触发，任务里的核心直接以管理员身份启动，不再弹窗。
+///
+/// 只对管理员账户有效：标准用户的「最高权限」仍是普通权限。
+pub struct ElevatedTask {
+    pub task_name: String,
+    pub marker_subkey: String,
+    pub exe_path: PathBuf,
+}
+
+impl ElevatedTask {
+    pub fn standard() -> Result<Self, AutostartError> {
+        let exe_path = std::env::current_exe().map_err(|_| AutostartError::NoExePath)?;
+        Ok(Self::for_exe(exe_path))
+    }
+
+    /// 针对指定的核心 exe 路径构造。
+    pub fn for_exe(exe_path: PathBuf) -> Self {
+        Self {
+            task_name: ELEVATED_TASK_NAME.to_string(),
+            marker_subkey: MIGRATION_MARKER_SUBKEY.to_string(),
+            exe_path,
+        }
+    }
+
+    pub fn status(&self) -> ElevatedTaskStatus {
+        if !task_exists(&self.task_name) {
+            return ElevatedTaskStatus::Missing;
+        }
+        match registry_read(&self.marker_subkey, ELEVATED_MARKER_VALUE) {
+            Some(stored) if Path::new(stored.trim()) == self.exe_path => ElevatedTaskStatus::Ready,
+            _ => ElevatedTaskStatus::Stale,
+        }
+    }
+
+    /// 注册任务；须以管理员身份调用。
+    pub fn register(&self) -> bool {
+        let (Some(exe), Some(user)) = (self.exe_path.to_str(), current_user()) else {
+            return false;
+        };
+        if !task_create_from_xml(&self.task_name, &elevated_task_xml(exe, &user)) {
+            return false;
+        }
+        registry_write(&self.marker_subkey, ELEVATED_MARKER_VALUE, exe);
+        true
+    }
+
+    /// 删除任务；返回任务是否确实不在了。管理员注册的任务普通权限多半删不掉。
+    pub fn unregister(&self) -> bool {
+        if task_exists(&self.task_name) && !task_delete(&self.task_name) {
+            return false;
+        }
+        registry_delete(&self.marker_subkey, ELEVATED_MARKER_VALUE);
+        true
+    }
+
+    /// 触发任务，以管理员身份拉起核心；普通权限即可调用。
+    pub fn run(&self) -> bool {
+        schtasks(&["/Run", "/TN", &self.task_name])
+    }
+}
+
+/// 提权任务的定义：没有触发器，只能按需触发；最高权限；允许并行实例——
+/// 核心是常驻进程，任务一直算「在运行」，重启时前一个实例往往还没退干净，
+/// `IgnoreNew` 会把这次触发直接丢掉。重复实例由核心自己的单实例互斥体挡。
+fn elevated_task_xml(exe: &str, user_id: &str) -> String {
+    let exe = xml_escape(exe);
+    let user = xml_escape(user_id);
+    let level = RunLevel::Highest.as_xml();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>ZoneDeck 免确认以管理员身份运行</Description>
+  </RegistrationInfo>
+  <Triggers />
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>{level}</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{exe}</Command>
+      <Arguments>{ELEVATED_ARG}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    )
+}
+
 /// 安装器在清理旧自启前写下的迁移标记（见 ZoneDeck.iss），核心凭此得知用户
 /// 此前开着自启。
 pub const MIGRATION_MARKER_SUBKEY: &str = r"Software\ZoneDeck";
@@ -562,6 +689,71 @@ mod tests {
             !xml.contains("HighestAvailable"),
             "普通权限不应出现最高权限标记"
         );
+    }
+
+    #[test]
+    fn elevated_task_xml_is_on_demand_highest_and_parallel() {
+        let xml = elevated_task_xml("C:\\Tools & Games\\zonedeck-core.exe", "DESKTOP\\ivan");
+        assert!(xml.contains("<Triggers />"), "不带触发器，只能按需触发");
+        assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
+        assert!(
+            xml.contains("<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>"),
+            "重启时前一个实例还没退干净，不能把新的触发丢掉"
+        );
+        assert!(xml.contains("<Command>C:\\Tools &amp; Games\\zonedeck-core.exe</Command>"));
+        assert!(
+            xml.contains("<Arguments>elevated</Arguments>"),
+            "带上交接参数，核心才会等前一个实例退出"
+        );
+        assert!(!xml.contains("<RestartOnFailure>"), "不是看门狗");
+    }
+
+    #[test]
+    fn elevated_task_missing_when_not_registered() {
+        let task = ElevatedTask {
+            task_name: "ZoneDeckTest_NoSuchElevatedTask".to_string(),
+            marker_subkey: TEST_SUBKEY.to_string(),
+            exe_path: PathBuf::from("C:\\test\\zonedeck-core.exe"),
+        };
+        assert_eq!(task.status(), ElevatedTaskStatus::Missing);
+        assert!(!task.run(), "任务不存在时触发应失败");
+        assert!(task.unregister(), "本来就没有，算已删除");
+    }
+
+    /// 任务在、但记下的路径不是当前 exe：视为过期。用普通权限的任务顶替，
+    /// 注册最高权限任务需要管理员。
+    #[test]
+    fn elevated_task_is_stale_until_marker_matches_exe() {
+        let task_name = "ZoneDeckTest_ElevatedStale";
+        let _guard = TaskCleanup::new(task_name);
+        let _reg = RegCleanup::new(ELEVATED_MARKER_VALUE);
+        let task = ElevatedTask {
+            task_name: task_name.to_string(),
+            marker_subkey: TEST_SUBKEY.to_string(),
+            exe_path: PathBuf::from("C:\\test\\zonedeck-core.exe"),
+        };
+        let user = current_user().expect("测试环境应能取到当前用户");
+        let xml = elevated_task_xml("C:\\test\\zonedeck-core.exe", &user)
+            .replace("HighestAvailable", "LeastPrivilege");
+        if !task_create_from_xml(task_name, &xml) {
+            // 有的环境普通权限注册不了任务，那就没法测。
+            return;
+        }
+        assert_eq!(task.status(), ElevatedTaskStatus::Stale, "没有记录路径");
+        registry_write(
+            TEST_SUBKEY,
+            ELEVATED_MARKER_VALUE,
+            "C:\\elsewhere\\core.exe",
+        );
+        assert_eq!(task.status(), ElevatedTaskStatus::Stale, "路径对不上");
+        registry_write(
+            TEST_SUBKEY,
+            ELEVATED_MARKER_VALUE,
+            "C:\\test\\zonedeck-core.exe",
+        );
+        assert_eq!(task.status(), ElevatedTaskStatus::Ready);
+        assert!(task.unregister());
+        assert_eq!(task.status(), ElevatedTaskStatus::Missing);
     }
 
     #[test]

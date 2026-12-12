@@ -52,6 +52,48 @@ pub async fn autostart_status() -> AutostartStatus {
     .await
 }
 
+/// 免确认提权任务的状态：`"ready"` 可用，`"stale"` 指向的不是当前程序（挪过位置），
+/// `"missing"` 没注册。
+#[tauri::command]
+pub async fn always_admin_status() -> &'static str {
+    blocking(|| {
+        use zonedeck_platform::autostart::{ElevatedTask, ElevatedTaskStatus};
+        match ElevatedTask::for_exe(exe_dir().join(CORE_EXE)).status() {
+            ElevatedTaskStatus::Ready => "ready",
+            ElevatedTaskStatus::Stale => "stale",
+            ElevatedTaskStatus::Missing => "missing",
+        }
+    })
+    .await
+}
+
+/// 注册或删除免确认提权任务。注册要管理员权限，由核心的一次性模式经 UAC 完成；
+/// 删除先以当前权限试，删不掉再走 UAC。返回 `false` 表示用户拒绝了 UAC。
+#[tauri::command]
+pub async fn set_always_admin(enabled: bool) -> Result<bool, String> {
+    blocking(move || {
+        use zonedeck_platform::autostart::{
+            ADMIN_TASK_ARG, ADMIN_TASK_REGISTER, ADMIN_TASK_UNREGISTER, ElevatedTask,
+        };
+        use zonedeck_platform::process::elevation::run_as_admin_wait;
+        let exe = exe_dir().join(CORE_EXE);
+        let action = if enabled {
+            ADMIN_TASK_REGISTER
+        } else {
+            if ElevatedTask::for_exe(exe.clone()).unregister() {
+                return Ok(true);
+            }
+            ADMIN_TASK_UNREGISTER
+        };
+        match run_as_admin_wait(&exe, &format!("{ADMIN_TASK_ARG} {action}")) {
+            None => Ok(false),
+            Some(0) => Ok(true),
+            Some(code) => Err(format!("exit code {code}")),
+        }
+    })
+    .await
+}
+
 /// 启动参数里请求的动作（如 `restore`/`about`），只在启动时读一次。
 #[tauri::command]
 pub fn startup_action() -> Option<String> {

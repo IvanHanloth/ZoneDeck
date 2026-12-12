@@ -76,12 +76,12 @@ $t = $catalog[$lang]
 # 以下各项须与程序保持一致，带 Boss/bosskey 的为改名（Boss Key → ZoneDeck）前的旧名：
 #   用户数据目录    crates/common/src/paths.rs（USER_DIR_NAME / LEGACY_USER_DIR_NAME）
 #   浏览器数据目录  apps/config/src-tauri/tauri.conf.json（identifier）
-#   自启任务与注册表项  crates/platform/src/autostart.rs（TASK_NAME / REG_VALUE_NAME 及 LEGACY_*）
+#   自启任务与注册表项  crates/platform/src/autostart.rs（TASK_NAME / ELEVATED_TASK_NAME / REG_VALUE_NAME 及 LEGACY_*）
 #   开始菜单快捷方式  crates/platform/src/ui/toast.rs（SHORTCUT_NAME）
 $dataDirs = @('ZoneDeck', 'BossKey') | ForEach-Object { Join-Path $env:APPDATA $_ }
 $webViewDirs = @('cn.hanloth.zonedeck.config', 'cn.hanloth.bosskey.config') |
     ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }
-$taskNames = @('ZoneDeckAutostart', 'BossKeyAutostart')
+$taskNames = @('ZoneDeckAutostart', 'ZoneDeckElevated', 'BossKeyAutostart')
 $runSubkey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $runValueNames = @('ZoneDeck Application', 'Boss Key Application')
 # Toast 通知只认注册过 AppUserModelID 的程序，而未打包程序靠开始菜单里的快捷方式携带它，

@@ -207,6 +207,37 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     BOOL(1)
 }
 
+/// 隐藏没生效时记一条警告，写明是谁的窗口、为什么藏不住。
+///
+/// 最常见的原因是权限：目标以管理员身份运行而本程序没有，系统（UIPI）会拒绝
+/// 低权限进程操作高权限进程的窗口，且不报任何错。
+fn log_hide_failure(hwnd: HWND) {
+    use crate::process::elevation::{is_elevated, process_is_elevated};
+    let pid = window_pid(hwnd);
+    let mut process = process_name_from_path(&process_path(pid));
+    if process.is_empty() {
+        process = "未知进程".to_string();
+    }
+    let raw = hwnd_to_i64(hwnd);
+    if is_elevated() {
+        zonedeck_common::log_warn!(
+            "隐藏未生效：{process}(pid={pid}, hwnd={raw}) 的窗口发出隐藏后仍然可见，可能是程序自己拒绝隐藏或受系统保护"
+        );
+        return;
+    }
+    match process_is_elevated(pid) {
+        Some(true) => zonedeck_common::log_warn!(
+            "隐藏失败，权限不足：{process}(pid={pid}, hwnd={raw}) 以管理员身份运行，而本程序是普通权限，系统不允许操作它的窗口。请以管理员身份重启后台服务，或在通用设置里开启「始终以管理员身份运行」"
+        ),
+        Some(false) => zonedeck_common::log_warn!(
+            "隐藏未生效：{process}(pid={pid}, hwnd={raw}) 的窗口发出隐藏后仍然可见，可能是程序自己拒绝隐藏"
+        ),
+        None => zonedeck_common::log_warn!(
+            "隐藏未生效：{process}(pid={pid}, hwnd={raw}) 的窗口发出隐藏后仍然可见，且查不到该进程的权限，多半是它的权限高于本程序。请以管理员身份重启后台服务，或在通用设置里开启「始终以管理员身份运行」"
+        ),
+    }
+}
+
 pub struct WindowsWindowManager;
 
 impl WindowManager for WindowsWindowManager {
@@ -224,8 +255,13 @@ impl WindowManager for WindowsWindowManager {
     }
 
     fn hide(&self, hwnd: i64) {
+        let h = hwnd_from(hwnd);
         unsafe {
-            let _ = ShowWindow(hwnd_from(hwnd), SW_HIDE);
+            let _ = ShowWindow(h, SW_HIDE);
+            // ShowWindow 的返回值说明不了成败；发完还可见，就是没藏住。
+            if IsWindowVisible(h).as_bool() {
+                log_hide_failure(h);
+            }
         }
     }
 

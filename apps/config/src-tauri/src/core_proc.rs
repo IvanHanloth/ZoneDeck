@@ -133,15 +133,24 @@ pub async fn temporary_windows() -> Result<Vec<TemporaryGroup>, String> {
     .await
 }
 
-/// 启动核心。`elevated=true` 走 UAC 提权，返回值表示用户是否同意。
+/// 以管理员身份拉起核心：免确认提权任务可用就触发它（不弹 UAC），否则走 UAC。
+/// 返回值表示是否已发起——用户拒绝 UAC 时为 `false`。
+fn launch_core_elevated(exe: &Path, args: &str) -> bool {
+    use zonedeck_platform::autostart::{ElevatedTask, ElevatedTaskStatus};
+    let task = ElevatedTask::for_exe(exe.to_path_buf());
+    if task.status() == ElevatedTaskStatus::Ready && task.run() {
+        return true;
+    }
+    zonedeck_platform::process::elevation::relaunch_as_admin(exe, args)
+}
+
+/// 启动核心。`elevated=true` 以管理员身份启动，返回值表示用户是否同意。
 #[tauri::command]
 pub async fn start_core(elevated: bool) -> Result<bool, String> {
     let exe = core_exe_path()?;
     blocking(move || {
         if elevated {
-            Ok(zonedeck_platform::process::elevation::relaunch_as_admin(
-                &exe, "",
-            ))
+            Ok(launch_core_elevated(&exe, ""))
         } else {
             spawn_core_detached(&exe, None).map(|_| true)
         }
@@ -157,9 +166,7 @@ pub async fn restart_core(elevated: bool) -> Result<bool, String> {
         let _ = notify_core(&Command::Quit);
         std::thread::sleep(Duration::from_millis(400));
         if elevated {
-            Ok(zonedeck_platform::process::elevation::relaunch_as_admin(
-                &exe, "elevated",
-            ))
+            Ok(launch_core_elevated(&exe, "elevated"))
         } else {
             spawn_core_detached(&exe, Some("elevated")).map(|_| true)
         }

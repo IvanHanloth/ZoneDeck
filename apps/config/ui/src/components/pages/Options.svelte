@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from "svelte";
   import SettingsGroup from "../fluent/SettingsGroup.svelte";
   import SettingsCard from "../fluent/SettingsCard.svelte";
   import IconCrosshair from "~icons/lucide/crosshair";
@@ -21,7 +22,13 @@
   import IconGraduationCap from "~icons/lucide/graduation-cap";
   import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
   import {app, openRestoreTool} from "../../lib/stores/app.svelte.js";
-import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte.js";
+import {
+  refreshAlwaysAdmin,
+  restartCore,
+  setAlwaysAdmin,
+  setAutostart,
+  startCore,
+} from "../../lib/stores/core.svelte.js";
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
   import {openPrivacy} from "../../lib/services/links.js";
@@ -42,6 +49,32 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   }
 
   const s = $derived(app.config.setting);
+
+  // 提权任务的状态不随核心状态轮询（每次都要起一个 schtasks），进页面时查一次。
+  onMount(refreshAlwaysAdmin);
+
+  let authorizing = $state(false);
+
+  async function toggleAlwaysAdmin(enabled) {
+    authorizing = true;
+    try {
+      await setAlwaysAdmin(enabled);
+    } finally {
+      authorizing = false;
+    }
+  }
+
+  // 开关开着，任务却不在或指向别处：程序挪过位置，或任务被删了。
+  const alwaysAdminStale = $derived(
+    s.always_admin && app.alwaysAdmin !== null && app.alwaysAdmin !== "ready",
+  );
+  const alwaysAdminDesc = $derived(
+    alwaysAdminStale
+      ? t("options.alwaysAdminStale")
+      : app.dataLocation && app.dataLocation.kind !== "installed"
+        ? `${t("options.alwaysAdminDesc")} ${t("options.alwaysAdminPortable")}`
+        : t("options.alwaysAdminDesc"),
+  );
 
   // 日志输出等级，由低到高；value 与核心 Setting::log_level 的取值一致。
   // 文案键须为字面量，供 scripts/i18n-check.ps1 静态检查。
@@ -158,6 +191,20 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
       >
         {t(app.status.running ? "options.restartAsAdmin" : "options.startAsAdmin")}
       </button>
+    {/snippet}
+  </SettingsCard>
+
+  <SettingsCard icon={IconShield} label={t("options.alwaysAdmin")} description={alwaysAdminDesc}>
+    {#snippet control()}
+      {#if alwaysAdminStale}
+        <button class="btn" disabled={authorizing} onclick={() => toggleAlwaysAdmin(true)}>
+          {t("options.reauthorize")}
+        </button>
+      {/if}
+      <ToggleSwitch
+        bind:checked={() => s.always_admin, toggleAlwaysAdmin}
+        disabled={authorizing}
+      />
     {/snippet}
   </SettingsCard>
 </SettingsGroup>

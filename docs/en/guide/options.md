@@ -23,6 +23,19 @@ The following features require the core to run as administrator:
 - [Enhanced freezing](/en/guide/freeze#use-enhanced-freezing);
 - [Highest-privilege scheduled-task startup](/en/guide/autostart).
 
+### Always run as administrator
+
+Approve once, and the core starts as administrator every time without another User Account Control (UAC) prompt. Programs that themselves run as administrator can only be hidden when the core runs as administrator too.
+
+- Turning the switch on shows **one** UAC prompt, which registers a highest-privilege scheduled task. From then on, startup with Windows, manual starts and the **Restart as administrator** button all elevate through that task without a prompt.
+- **Works for administrator accounts only.** Under a standard user account, a "highest privileges" task still runs with standard privileges.
+- Moving the program invalidates the approval. An **Approve again** button appears next to the switch; click it and confirm once more.
+- Turning the switch off deletes the scheduled task and may show one more UAC prompt.
+
+::: warning Portable build: mind who can write to the program folder
+Once approved, anyone who can replace the program files gets administrator rights without a prompt. The installed build lives in a system-protected folder and is not affected; keep the portable build somewhere other programs cannot write to.
+:::
+
 ## Language
 
 ### Display language

@@ -76,6 +76,8 @@ pub fn run() {
             commands::power::resume_pids,
             commands::system::set_autostart,
             commands::system::autostart_status,
+            commands::system::always_admin_status,
+            commands::system::set_always_admin,
             core_proc::core_status,
             core_proc::toggle_set,
             core_proc::temporary_windows,

@@ -94,6 +94,7 @@ const mockConfig = {
     log_retention_days: 7,
     log_level: "warn",
     autostart_admin: false,
+    always_admin: false,
     language: "auto",
   },
   notifications: {
@@ -457,6 +458,7 @@ function activeAutoHide(config) {
 
 /** mock 下的开机自启状态（有状态，供预览联动 UI）。 */
 let mockAutostart = false;
+let mockAlwaysAdmin = false;
 /** mock 下的能效统计；重置按钮在预览里也能看出效果。 */
 let mockPowerStats = {
   schema: 1,
@@ -480,6 +482,11 @@ export function mockInvoke(cmd, args) {
     return {};
     case "autostart_status":
     return { enabled: mockAutostart, method: mockAutostart ? "task" : null };
+    case "always_admin_status":
+    return mockAlwaysAdmin ? "ready" : "missing";
+    case "set_always_admin":
+    mockAlwaysAdmin = !!args?.enabled;
+    return true;
     case "core_status":
     return {
       running: true,

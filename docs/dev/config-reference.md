@@ -147,6 +147,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `log_retention_days` | number | `7` | | [日志保留天数](/guide/options#日志保留天数)（0 = 关闭） |
 | `log_level` | string | `"warn"` | | [日志输出等级](/guide/options#日志输出等级)：`debug`｜`info`｜`warn`｜`error` |
 | `autostart_admin` | bool | `false` | | [以管理员身份自启](/guide/autostart)（仅计划任务方式生效） |
+| `always_admin` | bool | `false` | | [始终以管理员身份运行](/guide/options#始终以管理员身份运行)（需先授权注册提权任务） |
 | `language` | string | `"auto"` | | [界面语言](/guide/options#界面语言)：`auto`｜`zh-CN`｜`en`｜`zh-TW` |
 
 ::: details 旧版扁平鼠标开关（已废弃）

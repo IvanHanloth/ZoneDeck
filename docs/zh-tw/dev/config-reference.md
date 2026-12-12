@@ -147,6 +147,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `log_retention_days` | number | `7` | | [記錄檔保留天數](/zh-tw/guide/options#記錄檔保留天數)（0 = 關閉） |
 | `log_level` | string | `"warn"` | | [記錄輸出等級](/zh-tw/guide/options#記錄輸出等級)：`debug`｜`info`｜`warn`｜`error` |
 | `autostart_admin` | bool | `false` | | [以系統管理員身分自動啟動](/zh-tw/guide/autostart)（僅排程工作方式生效） |
+| `always_admin` | bool | `false` | | [一律以系統管理員身分執行](/zh-tw/guide/options#一律以系統管理員身分執行)（需先授權註冊提權工作） |
 | `language` | string | `"auto"` | | [介面語言](/zh-tw/guide/options#介面語言)：`auto`｜`zh-CN`｜`en`｜`zh-TW` |
 
 ::: details 舊版扁平滑鼠開關（已淘汰）

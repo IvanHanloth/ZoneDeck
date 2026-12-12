@@ -147,6 +147,7 @@ The 22 fields marked ✓ can be customized per workspace: their top-level values
 | `log_retention_days` | number | `7` | | [Log retention](/en/guide/options#log-retention) (0 = off) |
 | `log_level` | string | `"warn"` | | [Log level](/en/guide/options#log-level): `debug` \| `info` \| `warn` \| `error` |
 | `autostart_admin` | bool | `false` | | [Start as administrator](/en/guide/autostart) (scheduled-task method only) |
+| `always_admin` | bool | `false` | | [Always run as administrator](/en/guide/options#always-run-as-administrator) (requires the approved elevation task) |
 | `language` | string | `"auto"` | | [Display language](/en/guide/options#display-language): `auto` \| `zh-CN` \| `en` \| `zh-TW` |
 
 ::: details Legacy flat mouse switches (deprecated)

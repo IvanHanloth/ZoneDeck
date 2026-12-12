@@ -134,6 +134,9 @@ Filename: "{app}\{#CoreExe}"; Description: "{cm:LaunchProgram,{#StringChange(MyA
 // Legacy* 为改名（Boss Key → ZoneDeck）前的名称，仅用于清理旧残留。
 const
   AutostartTaskName = 'ZoneDeckAutostart';
+  // 免确认提权任务（autostart.rs 的 ELEVATED_TASK_NAME）及其路径记录值。
+  ElevatedTaskName = 'ZoneDeckElevated';
+  ElevatedMarkerValue = 'ElevatedTaskExe';
   LegacyAutostartTaskName = 'BossKeyAutostart';
   RunSubkey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   RunValueName = 'ZoneDeck Application';
@@ -196,6 +199,11 @@ begin
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
   RegDeleteValue(HKEY_CURRENT_USER, RunSubkey, RunValueName);
   RemoveLegacyAutostart;
+  // 提权任务指向的 exe 即将被删，留着就是一个指向空位置的最高权限任务。
+  Exec(ExpandConstant('{sys}\schtasks.exe'),
+    '/Delete /F /TN "' + ElevatedTaskName + '"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  RegDeleteValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, ElevatedMarkerValue);
   // 未被核心消费的迁移标记一并清掉（装完从未运行核心就卸载的情形）。
   RegDeleteValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, MigrationMarkerValue);
   RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, MigrationMarkerSubkey);

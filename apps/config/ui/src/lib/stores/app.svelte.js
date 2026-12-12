@@ -31,6 +31,8 @@ export const app = $state({
   autostart: false,
   /** 当前自启注册方式："task"｜"registry"｜null。 */
   autostartMethod: null,
+  /** 免确认提权任务的状态："ready"｜"stale"｜"missing"；null 表示还没查过。 */
+  alwaysAdmin: null,
   info: null,
   /** Verhub 上的项目公开链接；null 时用内置回退链接。 */
   project: null,

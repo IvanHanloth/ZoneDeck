@@ -37,7 +37,69 @@ fn warn_legacy_core_running() {
     }
 }
 
+/// 一次性模式 `admin-task register|unregister`：配置程序经 UAC 提权调用，
+/// 注册或删除免确认提权任务。返回进程退出码；不是这个模式时返回 `None`。
+fn run_admin_task_mode(args: &[String]) -> Option<i32> {
+    use zonedeck_platform::autostart::{
+        ADMIN_TASK_ARG, ADMIN_TASK_REGISTER, ADMIN_TASK_UNREGISTER, ElevatedTask,
+    };
+    let action = args
+        .iter()
+        .position(|a| a == ADMIN_TASK_ARG)
+        .and_then(|i| args.get(i + 1))?;
+    let Ok(task) = ElevatedTask::standard() else {
+        return Some(1);
+    };
+    let ok = match action.as_str() {
+        ADMIN_TASK_REGISTER => task.register(),
+        ADMIN_TASK_UNREGISTER => task.unregister(),
+        _ => false,
+    };
+    Some(if ok { 0 } else { 1 })
+}
+
+/// 「始终以管理员身份运行」开着而本实例是普通权限：触发提权任务，让管理员实例来接管。
+/// 返回是否已交接（调用方随即退出）。任务没注册或已过期时留在普通权限继续运行。
+fn hand_over_to_elevated() -> bool {
+    use zonedeck_platform::autostart::{ElevatedTask, ElevatedTaskStatus};
+    let Ok(task) = ElevatedTask::standard() else {
+        return false;
+    };
+    match task.status() {
+        ElevatedTaskStatus::Ready => {
+            if task.run() {
+                logging::info(
+                    "已开启「始终以管理员身份运行」，交由提权任务拉起管理员实例，本实例退出",
+                );
+                true
+            } else {
+                logging::warn(
+                    "已开启「始终以管理员身份运行」，但触发提权任务失败（可能被安全软件拦截），本次以普通权限运行",
+                );
+                false
+            }
+        }
+        ElevatedTaskStatus::Stale => {
+            logging::warn(
+                "已开启「始终以管理员身份运行」，但提权任务指向的不是当前程序（程序挪过位置），本次以普通权限运行；请在配置界面重新授权",
+            );
+            false
+        }
+        ElevatedTaskStatus::Missing => {
+            logging::warn(
+                "已开启「始终以管理员身份运行」，但提权任务不存在，本次以普通权限运行；请在配置界面重新授权",
+            );
+            false
+        }
+    }
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = run_admin_task_mode(&args) {
+        std::process::exit(code);
+    }
+
     // 旧品牌核心还在运行时不得继续：两个核心会抢热键，迁移还会搬走它的数据目录。
     // 探测必须先于 paths::locate()，后者一执行就触发迁移。
     let legacy_probe = SingleInstance::acquire(LEGACY_MUTEX_NAME);
@@ -84,10 +146,10 @@ fn main() {
         ));
     }
 
-    let args: Vec<String> = std::env::args().collect();
-
     // 提权重启时等待旧实例释放互斥后再接管。
-    let elevated_restart = args.iter().any(|a| a == "elevated");
+    let elevated_restart = args
+        .iter()
+        .any(|a| a == zonedeck_platform::autostart::ELEVATED_ARG);
     let instance = if elevated_restart {
         logging::debug("以管理员身份重启，等待前一个实例释放单实例互斥体");
         SingleInstance::acquire_waiting(MUTEX_NAME, ELEVATED_HANDOVER_WAIT)
@@ -110,6 +172,18 @@ fn main() {
                 );
             }
         }
+        return;
+    }
+
+    // 带着 elevated 参数来的就是任务拉起的那个实例，不再触发，免得来回倒手。
+    // 互斥体握到退出为止，管理员实例等它释放后接管。
+    let smoke = args.iter().any(|a| a == "smoke");
+    if startup.config.setting.always_admin
+        && !elevated_restart
+        && !smoke
+        && !zonedeck_platform::process::elevation::is_elevated()
+        && hand_over_to_elevated()
+    {
         return;
     }
 

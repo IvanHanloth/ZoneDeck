@@ -118,6 +118,33 @@ export async function setAutostart(enabled, admin) {
   }
 }
 
+/** 回读免确认提权任务的状态。 */
+export async function refreshAlwaysAdmin() {
+  try {
+    app.alwaysAdmin = await invoke("always_admin_status");
+  } catch {
+    app.alwaysAdmin = null;
+  }
+}
+
+/**
+ * 开关「始终以管理员身份运行」：注册或删除提权任务（可能弹一次 UAC），成功后才改配置。
+ * 刚授权而核心还是普通权限时顺手重启它，这次重启走任务，不再弹窗。
+ */
+export async function setAlwaysAdmin(enabled) {
+  try {
+    const accepted = await invoke("set_always_admin", { enabled });
+    if (accepted === false) return toast(t("state.elevationCancelled"), true);
+    app.config.setting.always_admin = enabled;
+    await refreshAlwaysAdmin();
+    analytics.track("core_action", { action: "always_admin", enabled });
+    toast(t(enabled ? "state.alwaysAdminOn" : "state.alwaysAdminOff"));
+    if (enabled && app.status.running && !app.status.elevated) await restartCore(true);
+  } catch (err) {
+    toast(t("state.alwaysAdminFailed", { err }), true);
+  }
+}
+
 /** 刷新核心状态；失败时视为核心离线。 */
 export async function refreshStatus() {
   try {

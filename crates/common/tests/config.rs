@@ -591,6 +591,15 @@ fn schema_version_and_app_version_are_separate_fields() {
 }
 
 #[test]
+fn always_admin_round_trips() {
+    assert!(!Setting::default().always_admin, "默认关");
+    let c = Config::from_json(r#"{"setting": {"always_admin": true}}"#).unwrap();
+    assert!(c.setting.always_admin);
+    let back = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert!(back.setting.always_admin, "写回后应保留");
+}
+
+#[test]
 fn autostart_admin_round_trips() {
     assert!(!Setting::default().autostart_admin, "默认关（普通权限）");
     let c = Config::from_json(r#"{"setting": {"autostart_admin": true}}"#).unwrap();
