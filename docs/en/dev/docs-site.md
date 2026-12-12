@@ -113,6 +113,8 @@ The documentation is deployed to GitHub Pages by `.github/workflows/deploy-docs.
 
 The workflow runs `pnpm install` → `pnpm docs:build` → upload and deploy to Pages.
 
+The build also generates `/sitemap.xml`, covering every page in all three languages. The site domain comes from `sitemap.hostname` in `config.mts`, and `docs/public/robots.txt` also contains the full sitemap URL; update both if the domain changes.
+
 ## Writing conventions
 
 - Use **professional, objective** descriptions.

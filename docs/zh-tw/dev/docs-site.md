@@ -113,6 +113,8 @@ pnpm docs:preview
 
 工作流程執行 `pnpm install` → `pnpm docs:build` → 上傳並部署到 Pages。
 
+建置時會一併產生 `/sitemap.xml`，收錄三種語言的所有頁面；網站網域由 `config.mts` 的 `sitemap.hostname` 指定。`docs/public/robots.txt` 中也寫有 sitemap 的完整網址，更換網域時兩處需同步修改。
+
 ## 撰寫約定
 
 - 使用**專業、客觀**的描述。

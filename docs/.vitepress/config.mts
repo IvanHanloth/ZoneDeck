@@ -142,6 +142,9 @@ export default defineConfig(async () => {
     cleanUrls: true,
     ignoreDeadLinks: true,
 
+    // 构建时生成 /sitemap.xml；三语对应页面会自动互标 hreflang，lastmod 取自 git 提交时间。
+    sitemap: { hostname: 'https://zonedeck.ivan-hanloth.cn' },
+
     head: [
       ['link', { rel: 'icon', href: '/static/logo.svg', type: 'image/svg+xml' }],
       ['link', { rel: 'icon', href: '/static/icon.png', sizes: 'any' }],
