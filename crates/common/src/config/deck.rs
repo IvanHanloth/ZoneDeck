@@ -77,6 +77,7 @@ deck_scope! {
     hide_current: bool,
     hide_icon_after_hide: bool,
     hide_config_after_hide: bool,
+    hide_app_tray_icons: bool,
     freeze_after_hide: bool,
     enhanced_freeze: bool,
     power_scope: String,

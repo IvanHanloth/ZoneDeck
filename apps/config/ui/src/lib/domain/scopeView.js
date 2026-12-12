@@ -38,6 +38,7 @@ const PAGES = [
             {fields: ["send_before_hide"], labelKey: "hide.sendPause"},
             {fields: ["resume_media_after_show"], labelKey: "hide.resumeMedia"},
             {fields: ["minimize_before_hide"], labelKey: "hide.minimizeBeforeHide"},
+            {fields: ["hide_app_tray_icons"], labelKey: "hide.hideAppIcons"},
             {fields: ["hide_icon_after_hide"], labelKey: "hide.hideIcon"},
             {fields: ["hide_config_after_hide"], labelKey: "hide.hideConfig"},
         ],

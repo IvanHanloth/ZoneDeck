@@ -1571,7 +1571,7 @@ fn deck_scope_only_holds_setting_fields() {
     let scope = serde_json::to_value(DeckScope::default()).unwrap();
     let setting = serde_json::to_value(Setting::default()).unwrap();
     let keys: Vec<&String> = scope.as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 22, "{keys:?}");
+    assert_eq!(keys.len(), 23, "{keys:?}");
     for key in keys {
         assert!(setting.get(key).is_some(), "{key} 不是 Setting 的字段");
     }

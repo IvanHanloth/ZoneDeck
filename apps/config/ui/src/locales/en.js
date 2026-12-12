@@ -426,6 +426,8 @@ export default {
   "hide.needPauseFirst": "Enable “Pause playback as well” first",
   "hide.minimizeBeforeHide": "Minimize windows before hiding",
   "hide.minimizeBeforeHideDesc": "Reduces background load for some game engines.",
+  "hide.hideAppIcons": "Also hide the apps’ tray icons",
+  "hide.hideAppIconsDesc": "Once all of an app’s windows are hidden, hide its tray icon too.",
   "hide.zoneDeckCard": "ZoneDeck itself",
   "hide.hideIcon": "Also hide the tray icon",
   "hide.hideIconDesc": "Hide ZoneDeck’s own tray icon along with the windows.",

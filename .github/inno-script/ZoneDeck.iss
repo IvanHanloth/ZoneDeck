@@ -221,6 +221,7 @@ procedure RemoveRuntimeFiles(Dir: string);
 begin
   DelTree(Dir + '\logs', True, True, True);
   DeleteFile(Dir + '\recovery.json');
+  DeleteFile(Dir + '\tray_icons.json');
   DeleteFile(Dir + '\verhub_cache.json');
   DeleteFile(Dir + '\config.json.tmp');
   DelTree(Dir + '\.ZoneDeck-write-probe-*', False, True, False);

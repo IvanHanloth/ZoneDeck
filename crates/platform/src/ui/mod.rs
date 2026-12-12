@@ -1,4 +1,5 @@
-//! 系统 UI：托盘图标与角标、通知、悬浮窗、屏幕提示、显示器信息、图标提取。
+//! 系统 UI：托盘图标与角标、其他程序的托盘图标、通知、悬浮窗、屏幕提示、显示器信息、图标提取。
+pub mod app_icons;
 pub mod float_window;
 pub mod icon;
 pub mod monitor;

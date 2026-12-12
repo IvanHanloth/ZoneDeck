@@ -113,7 +113,7 @@ ZoneDeck/
 │   │                     / elevation（系統管理員偵測 + UAC 提升權限重啟）
 │   │       media/        audio（Core Audio 工作階段靜音）/ session（SMTC 精確暫停）/ keys（媒體鍵）
 │   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）
-│   │       ui/           tray / tray_badge / toast / float_window / monitor / icon
+│   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 註冊與佔用偵測（組合怎麼解析見 domain）
 │   │       autostart.rs  開機自動啟動（排程工作 XML 含失敗自動重啟 + 登錄檔回退）
 │   │       win_event.rs  SetWinEventHook 視窗事件追蹤（終結/顯示/改標題）
@@ -168,7 +168,7 @@ ZoneDeck/
 
 ## 資料目錄
 
-設定 `config.json`、記錄檔 `logs/`、復原檔 `recovery.json`、統計 `stats.json`、快取 `verhub_cache.json` 共處一個**資料目錄**，由 `crates/common/src/paths.rs` 定位。安裝版與可攜版分開對待：
+設定 `config.json`、記錄檔 `logs/`、復原檔 `recovery.json`、通知區域圖示紀錄 `tray_icons.json`、統計 `stats.json`、快取 `verhub_cache.json` 共處一個**資料目錄**，由 `crates/common/src/paths.rs` 定位。安裝版與可攜版分開對待：
 
 | 情形 | 資料目錄 | `DataDirKind` |
 | --- | --- | --- |
@@ -274,6 +274,19 @@ agent 執行緒本身**不**提優先權：它做的是列舉／凍結／寫入�
 3. **監控程式**：排程工作 `RestartOnFailure`（當機後 1 分鐘內重新啟動，最多 3 次）。release 建置 `panic = "abort"`，panic 掛鉤寫完記錄後以非零碼結束，正好觸發排程工作重新啟動。
 
 使用者視角的說明見 [視窗復原與當機自癒](/zh-tw/guide/recovery)。
+
+### 隱藏其他程式的通知區域圖示
+
+系統沒有列舉通知區域圖示的介面，`ui/app_icons/` 用兩種方式定位，結果合併後去除重複：
+
+| 系統 | 定位方式 |
+| --- | --- |
+| Win11 22H2 起 | 登錄機碼 `HKCU\Control Panel\NotifyIconSettings` 記著各程式用過的圖示識別碼，搭配該程式此刻的視窗，用 `Shell_NotifyIconGetRect` 確認圖示存在 |
+| Win10 與早期 Win11 | 通知區域仍是標準工具列控制項，用 `TB_GETBUTTON` 逐個讀出按鈕，附加資料裡有圖示的視窗與編號 |
+
+隱藏用 `Shell_NotifyIconW(NIM_MODIFY)` 設 `NIS_HIDDEN`，圖示沒有被刪除，原程式仍可照常更新它。
+
+核心不追蹤圖示是誰藏的：每次隱藏紀錄或設定變動，都從啟用工作區、各工作區抽屜與各視窗組的紀錄重新算出該藏的程式名單，交給專職執行緒對齊。工作列重建後重新對齊一遍。藏了哪些圖示先寫入 `tray_icons.json` 再動手，異常結束後下次啟動接手；紀錄帶開機時刻，重新開機後作廢。
 
 ## 記錄分級與去識別化
 

@@ -35,6 +35,7 @@ function fullScope(over = {}) {
         hide_current: false,
         hide_icon_after_hide: false,
         hide_config_after_hide: true,
+        hide_app_tray_icons: false,
         freeze_after_hide: true,
         enhanced_freeze: false,
         power_scope: "tree",

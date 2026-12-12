@@ -53,7 +53,7 @@ title: 通用設定
 開啟後，隱藏視窗時會**連 ZoneDeck 自身的通知區域圖示一起隱藏**，更加隱密；再次觸發復原即可復原視窗與圖示。
 
 - 預設**關閉**。需先開啟[顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)，否則無法使用。
-- 只作用於 ZoneDeck 自己的通知區域圖示，**不會隱藏其他程式的通知區域圖示**（包括被隱藏視窗所屬程式的圖示）。
+- 只作用於 ZoneDeck 自己的通知區域圖示。被隱藏視窗所屬程式的圖示由[一併隱藏程式的通知區域圖示](/zh-tw/guide/hiding#一併隱藏程式的通知區域圖示)控制。
 - 若您想讓圖示**一直不顯示**，請關閉[顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；本項只在隱藏期間生效。
 
 ::: warning
@@ -71,7 +71,9 @@ title: 通用設定
 
 ### 隱藏其他應用程式的通知區域圖示
 
-ZoneDeck 只能隱藏自己的通知區域圖示。其他程式的圖示由 Windows 管理：開啟工作列設定（「隱藏時」分組底部的 **Windows 工作列設定** 連結，或這裡的[工作列設定](ms-settings:taskbar)，該連結僅在 Windows 上有效，瀏覽器會先要求確認），選擇哪些圖示顯示在工作列角落。詳細步驟參見微軟官方教學[在 Windows 中自訂工作列](https://support.microsoft.com/zh-tw/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray)。
+隱藏視窗時想連所屬程式的圖示一起藏起，請開啟[一併隱藏程式的通知區域圖示](/zh-tw/guide/hiding#一併隱藏程式的通知區域圖示)。
+
+想讓某個圖示**一直不顯示**，則由 Windows 管理：開啟工作列設定（「隱藏時」分組底部的 **Windows 工作列設定** 連結，或這裡的[工作列設定](ms-settings:taskbar)，該連結僅在 Windows 上有效，瀏覽器會先要求確認），選擇哪些圖示顯示在工作列角落。詳細步驟參見微軟官方教學[在 Windows 中自訂工作列](https://support.microsoft.com/zh-tw/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray)。
 
 ## 記錄檔
 

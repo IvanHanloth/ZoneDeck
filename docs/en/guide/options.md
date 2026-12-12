@@ -53,7 +53,7 @@ Takes care of ZoneDeck itself when windows are hidden. Both options apply to eve
 When on, hiding the windows **hides ZoneDeck's own tray icon as well** for extra discretion; triggering restore brings back both the windows and the icon.
 
 - **Off** by default. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon); otherwise it is greyed out.
-- It only affects ZoneDeck's own tray icon — it **does not hide other programs' tray icons** (including the icons of the programs whose windows are hidden).
+- It only affects ZoneDeck's own tray icon. Icons of the apps whose windows are hidden are controlled by [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
 - To keep the icon hidden **all the time**, turn off [Show the tray icon](/en/guide/notifications#show-the-tray-icon) instead; this option only applies while windows are hidden.
 
 ::: warning
@@ -71,7 +71,9 @@ When hiding is triggered, the ZoneDeck settings window is **hidden along with ev
 
 ### Hide other apps' tray icons
 
-ZoneDeck can only hide its own tray icon. Other programs' icons are managed by Windows: open the taskbar settings (the **Windows taskbar settings** link at the bottom of the When hiding group, or [taskbar settings](ms-settings:taskbar) here — the link works only on Windows, and the browser asks for confirmation first) and choose which icons appear in the taskbar corner. For detailed steps see Microsoft's guide [Customize the taskbar in Windows](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray).
+To hide an app's icon together with its windows, turn on [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
+
+To keep an icon hidden **all the time**, use Windows itself: open the taskbar settings (the **Windows taskbar settings** link at the bottom of the When hiding group, or [taskbar settings](ms-settings:taskbar) here — the link works only on Windows, and the browser asks for confirmation first) and choose which icons appear in the taskbar corner. For detailed steps see Microsoft's guide [Customize the taskbar in Windows](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray).
 
 ## Logs
 

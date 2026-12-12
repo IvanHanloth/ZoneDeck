@@ -6,6 +6,7 @@
   "hide_current",
   "hide_icon_after_hide",
   "hide_config_after_hide",
+  "hide_app_tray_icons",
   "freeze_after_hide",
   "enhanced_freeze",
   "power_scope",

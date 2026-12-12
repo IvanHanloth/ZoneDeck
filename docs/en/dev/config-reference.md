@@ -72,7 +72,7 @@ Sparse: only Custom items are written. A missing key (or `null`) follows Global 
 
 | Page | Fields |
 | --- | --- |
-| Hiding | `mute_after_hide`, `send_before_hide`, `resume_media_after_show`, `minimize_before_hide`, `hide_current`, `hide_icon_after_hide`, `hide_config_after_hide` |
+| Hiding | `mute_after_hide`, `send_before_hide`, `resume_media_after_show`, `minimize_before_hide`, `hide_current`, `hide_icon_after_hide`, `hide_config_after_hide`, `hide_app_tray_icons` |
 | Power & Memory | `freeze_after_hide`, `enhanced_freeze`, `power_scope`, `efficiency_after_hide`, `efficiency_scope`, `trim_memory_after_freeze` |
 | Mouse & idle | `mouse_enabled`, `mouse`, `corners_enabled`, `top_left_hide`, `top_right_hide`, `bottom_left_hide`, `bottom_right_hide`, `auto_hide_enabled`, `auto_hide_time` |
 
@@ -121,6 +121,7 @@ The 22 fields marked ✓ can be customized per workspace: their top-level values
 | `hide_current` | bool | `true` | ✓ | [Also hide the active window](/en/guide/hiding#also-hide-the-active-window); does not apply when switching workspaces |
 | `hide_icon_after_hide` | bool | `false` | ✓ | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon): uses the active workspace's effective value; window groups do not have it |
 | `hide_config_after_hide` | bool | `false` (`true` when the key is missing from the file) | ✓ | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces; window groups do not have it |
+| `hide_app_tray_icons` | bool | `false` | ✓ | [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons): hides an app's icon once all its windows are hidden; applies to window groups too |
 | `tray_enabled` | bool | `true` | | [Show the tray icon](/en/guide/notifications#show-the-tray-icon); when false the icon never appears and balloons / badges go with it |
 | `tray_clicks` | object | See below | | [Tray icon click actions](/en/guide/notifications#tray-icon-click-actions) |
 | `tray_badges` | object | See below | | [Tray icon status](/en/guide/notifications#tray-icon-status) |

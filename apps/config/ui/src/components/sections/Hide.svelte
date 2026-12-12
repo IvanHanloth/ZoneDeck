@@ -9,6 +9,7 @@
   import IconPlay from "~icons/lucide/play";
   import IconMinimize from "~icons/lucide/minimize-2";
   import IconEyeOff from "~icons/lucide/eye-off";
+  import IconLayoutGrid from "~icons/lucide/layout-grid";
   import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
   import IconCircleHelp from "~icons/lucide/circle-help";
   import IconPanelBottom from "~icons/lucide/panel-bottom";
@@ -77,6 +78,14 @@
     description={t("hide.minimizeBeforeHideDesc")}
   >
     {#snippet control()}<ToggleSwitch bind:checked={s.minimize_before_hide} />{/snippet}
+  </SettingsCard>
+  <SettingsCard
+          field="hide_app_tray_icons"
+    icon={IconLayoutGrid}
+    label={t("hide.hideAppIcons")}
+    description={t("hide.hideAppIconsDesc")}
+  >
+    {#snippet control()}<ToggleSwitch bind:checked={s.hide_app_tray_icons} />{/snippet}
   </SettingsCard>
 </SettingsGroup>
 

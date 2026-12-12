@@ -47,7 +47,9 @@ Use the [window recovery tool](/en/guide/recovery#the-window-recovery-tool) (Gen
 
 ## Can ZoneDeck hide other programs' tray icons?
 
-ZoneDeck can only hide [its own tray icon](/en/guide/options#also-hide-the-tray-icon); it cannot touch tray icons owned by other programs. Those are managed by Windows — see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
+Yes. With [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons) on, an app's tray icon is hidden once all of its windows are hidden, and comes back on restore.
+
+To keep an icon hidden all the time, regardless of hiding windows, use Windows itself — see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
 
 ## The enhanced freezing switch is greyed out
 

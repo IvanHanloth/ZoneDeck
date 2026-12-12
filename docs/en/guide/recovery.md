@@ -49,6 +49,7 @@ When [startup](/en/guide/autostart) is registered as a scheduled task, it carrie
 | `config.json` | Data folder | All your settings and bindings |
 | `logs/ZoneDeck-YYYY-MM-DD.log` | Data folder | Crash / event logs (rotated daily, cleaned up per the retention setting) |
 | `recovery.json` | Data folder | Snapshot of the hidden state, used for crash recovery (deleted on a normal exit) |
+| `tray_icons.json` | Data folder | Other apps' tray icons that are currently hidden, used to bring them back after a crash (deleted once all are restored) |
 
 ::: info Where the data folder is
 Inside the program folder for a portable copy, in `%APPDATA%\ZoneDeck` for an installed one (see [Where the data lives](/en/guide/installation#where-the-data-lives)). A portable copy also switches to `%APPDATA%\ZoneDeck` when its folder is not writable. The **Open log folder** button in the settings window's status bar always opens the folder actually in use, and the log records it on every start.

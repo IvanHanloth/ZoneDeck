@@ -109,6 +109,10 @@ pub struct Setting {
     /// 只对触发那一刻可见的配置窗口生效。
     #[serde(default = "default_true")]
     pub hide_config_after_hide: bool,
+    /// 隐藏窗口时把所属程序的托盘图标一并藏起；程序还有窗口露在桌面上时不藏。
+    /// 与只管 ZoneDeck 自身图标的 `hide_icon_after_hide` 无关，窗口组同样适用。
+    #[serde(default)]
+    pub hide_app_tray_icons: bool,
     /// 是否显示托盘图标。关闭后图标上的点击、悬浮名称与状态角标一并失效；通知走
     /// Toast，不受影响。
     #[serde(default = "default_true")]
@@ -213,6 +217,7 @@ impl Default for Setting {
             click_to_hide: false,
             hide_icon_after_hide: false,
             hide_config_after_hide: false,
+            hide_app_tray_icons: false,
             tray_enabled: true,
             tray_clicks: TrayClicks::default(),
             tray_badges: TrayBadges::default(),

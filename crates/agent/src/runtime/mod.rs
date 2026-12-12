@@ -13,6 +13,7 @@
 //! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
 //! | [`capture`]   | 收录当前窗口                           |
 //! | [`tray_ui`]   | 托盘图标、角标与通知                   |
+//! | [`app_icons`] | 隐藏其他程序的托盘图标                 |
 //! | [`persist`]   | 配置与恢复快照落盘                     |
 //! | [`commands`]  | IPC 命令的执行                         |
 //! | [`menu`]      | 托盘菜单的构建                         |
@@ -20,6 +21,7 @@
 //! | [`log_fmt`]   | 日志文案的格式化                       |
 
 mod adopt;
+mod app_icons;
 mod capture;
 mod click;
 mod commands;
@@ -229,6 +231,8 @@ struct AgentState {
     tray: Option<TrayIcon>,
     /// 托盘图标的角标变体缓存；未启用托盘时为 None。
     tray_icons: Option<TrayIconSet>,
+    /// 被藏起来的其他程序的托盘图标。
+    app_icons: app_icons::AppIcons,
     /// 本次运行是否允许有托盘图标（冒烟测试关掉它，优先于配置）。
     tray_allowed: bool,
     /// 已按下过一次左键，正在等双击判定窗口。
@@ -359,6 +363,7 @@ fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
         .sync(false, hwnd, &state.config, state.input_hooks.as_ref());
     // 先摘钩子，退出过程中不再有输入事件进来。
     state.input_hooks = None;
+    state.app_icons.shutdown();
     // 确保退出前解冻 / 取消静音已生效。
     if let Some(worker) = state.effects_worker.take() {
         worker.shutdown(EFFECTS_SHUTDOWN_TIMEOUT);
@@ -394,6 +399,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         if let Some(tray) = &mut state.tray {
             tray.on_taskbar_created();
         }
+        state.app_icons.on_taskbar_created();
         return LRESULT(0);
     }
 
@@ -768,6 +774,7 @@ pub fn run(mut options: AgentOptions) {
         win_event_hook: None,
         tray: None,
         tray_icons: None,
+        app_icons: app_icons::AppIcons::default(),
         tray_allowed: options.enable_tray,
         tray_click_pending: false,
         tray_swallow_up: false,
@@ -847,6 +854,7 @@ pub fn run(mut options: AgentOptions) {
         // 启动时已在的窗口一律算见过，永不临时归入工作区。
         state.adoption.seed();
         state.sync_monitoring(hwnd);
+        state.resume_app_icons();
     }
 
     let hwnd_value = hwnd.0 as isize;
@@ -903,7 +911,8 @@ pub fn run(mut options: AgentOptions) {
         let _ = DestroyWindow(hwnd);
     }
 
-    // 非 quit() 路径退出时兜底排干两条队列。
+    // 非 quit() 路径退出时兜底放出托盘图标，并排干两条队列。
+    state.borrow_mut().app_icons.shutdown();
     if let Some(worker) = state.borrow_mut().effects_worker.take() {
         worker.shutdown(EFFECTS_SHUTDOWN_TIMEOUT);
     }

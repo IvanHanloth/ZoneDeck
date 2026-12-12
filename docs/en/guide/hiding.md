@@ -58,6 +58,18 @@ When on, each window is **minimised** before it is hidden, and restored to the s
 - A window that was **already minimised** stays minimised: ZoneDeck did not minimise it for you, so it does not restore it for you either.
 - Some programs release resources when they receive the minimise message (pausing rendering, collapsing to the tray). Pair this with [process freezing](/en/guide/freeze) for a more pronounced effect.
 
+## Also hide the apps' tray icons
+
+When on, once **all of an app's windows are hidden**, its tray icon is hidden too, and comes back when the windows are restored.
+
+- **Off** by default. Window groups can set it separately.
+- If the app still has a window on the desktop, its icon stays; so does the icon of any app set to ignore hiding in the [whitelist](/en/guide/whitelist).
+- Icons of all processes with the same name are covered; system icons such as volume and network are never hidden.
+- Only icons showing at that moment are hidden. An icon the app hid on its own is not brought back on restore.
+- Works on Windows 10 and Windows 11. A few apps' icons may not be recognised; their icons stay as they are, and the windows are hidden as usual.
+
+ZoneDeck's own icon is controlled separately; see [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon).
+
 ::: tip Hiding and restoring are one paired switch
 ZoneDeck's "restore" only reverses the changes **it made itself**: a window it never minimised is not resized, and a window it never hid (one the program hid on its own) is not popped back up. Side effects such as muting and freezing are still applied and undone as usual.
 :::

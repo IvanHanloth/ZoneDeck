@@ -72,7 +72,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 
 | 界面页面 | 字段 |
 | --- | --- |
-| 隐藏设置 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current`、`hide_icon_after_hide`、`hide_config_after_hide` |
+| 隐藏设置 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current`、`hide_icon_after_hide`、`hide_config_after_hide`、`hide_app_tray_icons` |
 | 能效控制 | `freeze_after_hide`、`enhanced_freeze`、`power_scope`、`efficiency_after_hide`、`efficiency_scope`、`trim_memory_after_freeze` |
 | 鼠标与空闲 | `mouse_enabled`、`mouse`、`corners_enabled`、`top_left_hide`、`top_right_hide`、`bottom_left_hide`、`bottom_right_hide`、`auto_hide_enabled`、`auto_hide_time` |
 
@@ -121,6 +121,7 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `hide_current` | bool | `true` | ✓ | [同时隐藏当前活动窗口](/guide/hiding#同时隐藏当前活动窗口)；切换工作区时不生效 |
 | `hide_icon_after_hide` | bool | `false` | ✓ | [同时隐藏托盘图标](/guide/options#同时隐藏托盘图标)：取启用工作区的生效值；窗口组没有这一项 |
 | `hide_config_after_hide` | bool | `false`（文件里没有这个键时为 `true`） | ✓ | [同时隐藏配置窗口](/guide/options#同时隐藏配置窗口)：只对触发那一刻可见的配置窗口生效；切换工作区时不生效；窗口组没有这一项 |
+| `hide_app_tray_icons` | bool | `false` | ✓ | [同时隐藏程序的托盘图标](/guide/hiding#同时隐藏程序的托盘图标)：程序的窗口全部隐藏时藏起它的图标；窗口组同样适用 |
 | `tray_enabled` | bool | `true` | | [显示托盘图标](/guide/notifications#显示托盘图标)；为假时图标一直不显示，气泡与角标一并失效 |
 | `tray_clicks` | object | 见下 | | [托盘图标点击行为](/guide/notifications#托盘图标点击行为) |
 | `tray_badges` | object | 见下 | | [图标状态提示](/guide/notifications#图标状态提示) |

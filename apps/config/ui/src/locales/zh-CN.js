@@ -425,6 +425,8 @@ export default {
   "hide.needPauseFirst": "需先开启「同时暂停播放」",
   "hide.minimizeBeforeHide": "隐藏前先最小化窗口",
   "hide.minimizeBeforeHideDesc": "可降低部分游戏引擎的后台占用。",
+  "hide.hideAppIcons": "同时隐藏程序的托盘图标",
+  "hide.hideAppIconsDesc": "窗口全部隐藏后，一并藏起该程序的托盘图标，恢复时还原。",
   "hide.zoneDeckCard": "ZoneDeck 自身",
   "hide.hideIcon": "同时隐藏托盘图标",
   "hide.hideIconDesc": "隐藏窗口时一并藏起 ZoneDeck 的托盘图标。",

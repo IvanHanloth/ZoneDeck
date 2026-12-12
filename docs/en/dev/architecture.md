@@ -116,7 +116,7 @@ ZoneDeck/
 │   │                     / elevation (admin detection + UAC relaunch)
 │   │       media/        audio (Core Audio session mute) / session (precise SMTC pause) / keys (media keys)
 │   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture
-│   │       ui/           tray / tray_badge / toast / float_window / monitor / icon
+│   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey registration and occupancy probing (parsing lives in domain)
 │   │       autostart.rs  Startup entry (scheduled-task XML with auto-restart + registry fallback)
 │   │       win_event.rs  SetWinEventHook window tracking (destroy/show/title change)
@@ -175,7 +175,7 @@ the entire tray runtime just to reach a handful of helpers.
 
 ## Data folder
 
-The configuration (`config.json`), logs (`logs/`), the recovery snapshot (`recovery.json`), the power stats (`stats.json`) and the cache (`verhub_cache.json`) all live in a single **data folder**, resolved by `crates/common/src/paths.rs`. Installed and portable copies are treated differently:
+The configuration (`config.json`), logs (`logs/`), the recovery snapshot (`recovery.json`), the hidden tray icon record (`tray_icons.json`), the power stats (`stats.json`) and the cache (`verhub_cache.json`) all live in a single **data folder**, resolved by `crates/common/src/paths.rs`. Installed and portable copies are treated differently:
 
 | Case | Data folder | `DataDirKind` |
 | --- | --- | --- |
@@ -281,6 +281,19 @@ Muting is the exception: it is **not** gated on the process still being alive. M
 3. **Watchdog**: the scheduled task's `RestartOnFailure` (restart within a minute of a crash, up to 3 times). Release builds use `panic = "abort"`, and the panic hook exits with a non-zero code once the log is written — exactly what triggers the scheduled-task restart.
 
 For the user-facing explanation see [Window recovery & crash self-healing](/en/guide/recovery).
+
+### Hiding other apps' tray icons
+
+Windows offers no way to enumerate tray icons, so `ui/app_icons/` locates them in two ways and merges the results:
+
+| System | How icons are located |
+| --- | --- |
+| Win11 22H2 and later | The registry key `HKCU\Control Panel\NotifyIconSettings` lists the icon identifiers each app has used; they are paired with the app's current windows and checked with `Shell_NotifyIconGetRect` |
+| Win10 and early Win11 | The tray is still a standard toolbar control; its buttons are read one by one with `TB_GETBUTTON`, and their attached data holds the icon's window and ID |
+
+Hiding sets `NIS_HIDDEN` through `Shell_NotifyIconW(NIM_MODIFY)`. The icon is not deleted, and the app can keep updating it.
+
+The core does not track who hid an icon: whenever the hidden records or the configuration change, it recomputes the list of apps from the active workspace, every workspace drawer and every window group, and a dedicated thread brings the tray in line. The same happens after the taskbar is recreated. Hidden icons are written to `tray_icons.json` before anything is hidden, so the next start can take over after an abnormal exit; the record carries the boot time and is discarded after a reboot.
 
 ## Log levels and redaction
 

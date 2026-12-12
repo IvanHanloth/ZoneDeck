@@ -113,7 +113,7 @@ ZoneDeck/
 │   │                     / elevation（管理员检测 + UAC 提权重启）
 │   │       media/        audio（Core Audio 会话静音）/ session（SMTC 精确暂停）/ keys（媒体键）
 │   │       input/        hooks（钩子专职线程）/ keyboard / mouse / modifiers / capture（按键录制）
-│   │       ui/           tray / tray_badge / toast / float_window / monitor / icon
+│   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 注册与占用探测（组合怎么解析见 domain）
 │   │       autostart.rs  开机自启（计划任务 XML 含失败自动重启 + 注册表回退）
 │   │       win_event.rs  SetWinEventHook 窗口事件追踪（销毁/显示/改标题）
@@ -168,7 +168,7 @@ ZoneDeck/
 
 ## 数据目录
 
-配置 `config.json`、日志 `logs/`、恢复文件 `recovery.json`、统计 `stats.json`、缓存 `verhub_cache.json` 共处一个**数据目录**，由 `crates/common/src/paths.rs` 定位。安装版与便携版分开对待：
+配置 `config.json`、日志 `logs/`、恢复文件 `recovery.json`、托盘图标记录 `tray_icons.json`、统计 `stats.json`、缓存 `verhub_cache.json` 共处一个**数据目录**，由 `crates/common/src/paths.rs` 定位。安装版与便携版分开对待：
 
 | 情形 | 数据目录 | `DataDirKind` |
 | --- | --- | --- |
@@ -274,6 +274,19 @@ agent 线程本身**不**提优先级：它干的是枚举 / 冻结 / 落盘这�
 3. **看门狗**：计划任务 `RestartOnFailure`（崩溃后 1 分钟内重启，最多 3 次）。release 构建 `panic = "abort"`，panic 钩子写完日志后以非零码退出，正好触发计划任务重启。
 
 用户视角的说明见 [窗口恢复与崩溃自愈](/guide/recovery)。
+
+### 隐藏其他程序的托盘图标
+
+系统没有枚举托盘图标的接口，`ui/app_icons/` 用两种方式定位，结果合并后去重：
+
+| 系统 | 定位方式 |
+| --- | --- |
+| Win11 22H2 起 | 注册表 `HKCU\Control Panel\NotifyIconSettings` 记着各程序用过的图标标识，搭配该程序此刻的窗口，用 `Shell_NotifyIconGetRect` 确认图标存在 |
+| Win10 与早期 Win11 | 托盘仍是标准工具栏控件，用 `TB_GETBUTTON` 逐个读出按钮，附加数据里有图标的窗口与编号 |
+
+隐藏用 `Shell_NotifyIconW(NIM_MODIFY)` 设 `NIS_HIDDEN`，图标没有被删除，原程序仍可照常更新它。
+
+核心不跟踪图标是谁藏的：每次隐藏记录或配置变动，都从启用工作区、各工作区抽屉与各窗口组的记录重新算出该藏的程序名单，交给专职线程对齐。任务栏重建后重新对齐一遍。藏了哪些图标先写入 `tray_icons.json` 再动手，异常退出后下次启动接管；记录带开机时刻，跨重启作废。
 
 ## 日志分级与脱敏
 

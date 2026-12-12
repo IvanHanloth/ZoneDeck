@@ -72,7 +72,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 | 介面頁面 | 欄位 |
 | --- | --- |
-| 隱藏設定 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current`、`hide_icon_after_hide`、`hide_config_after_hide` |
+| 隱藏設定 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current`、`hide_icon_after_hide`、`hide_config_after_hide`、`hide_app_tray_icons` |
 | 能效控制 | `freeze_after_hide`、`enhanced_freeze`、`power_scope`、`efficiency_after_hide`、`efficiency_scope`、`trim_memory_after_freeze` |
 | 滑鼠與閒置 | `mouse_enabled`、`mouse`、`corners_enabled`、`top_left_hide`、`top_right_hide`、`bottom_left_hide`、`bottom_right_hide`、`auto_hide_enabled`、`auto_hide_time` |
 
@@ -121,6 +121,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `hide_current` | bool | `true` | ✓ | [同時隱藏目前使用中的視窗](/zh-tw/guide/hiding#同時隱藏目前使用中的視窗)；切換工作區時不生效 |
 | `hide_icon_after_hide` | bool | `false` | ✓ | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示)：取啟用工作區的生效值；視窗組沒有這一項 |
 | `hide_config_after_hide` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | ✓ | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效；視窗組沒有這一項 |
+| `hide_app_tray_icons` | bool | `false` | ✓ | [一併隱藏程式的通知區域圖示](/zh-tw/guide/hiding#一併隱藏程式的通知區域圖示)：程式的視窗全部隱藏時藏起它的圖示；視窗組同樣適用 |
 | `tray_enabled` | bool | `true` | | [顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；為假時圖示一直不顯示，氣泡與角標一併失效 |
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications#圖示狀態提示) |

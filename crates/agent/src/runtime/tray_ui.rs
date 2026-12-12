@@ -49,6 +49,7 @@ impl AgentState {
 
     /// 开了 `hide_icon_after_hide` 且处于隐藏状态时撤下托盘图标，否则挂上；随后刷新角标。
     /// 开关取启用工作区的生效值（顶层 `setting`），跟随主隐藏的窗口组藏着也算隐藏状态。
+    /// 其他程序的托盘图标也在此一并对齐。
     pub(super) fn sync_tray(&mut self) {
         let hide_icon = self.config.setting.hide_icon_after_hide && self.main_hidden();
         if let Some(tray) = &mut self.tray {
@@ -59,6 +60,7 @@ impl AgentState {
             }
         }
         self.update_tray_icon();
+        self.sync_app_icons();
     }
 
     /// 让托盘图标的状态角标与悬浮提示对齐当前配置与运行状态。

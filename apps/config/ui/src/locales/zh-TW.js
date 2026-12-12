@@ -424,6 +424,8 @@ export default {
   "hide.needPauseFirst": "需先開啟「同時暫停播放」",
   "hide.minimizeBeforeHide": "隱藏前先最小化視窗",
   "hide.minimizeBeforeHideDesc": "可降低部分遊戲引擎的背景佔用。",
+  "hide.hideAppIcons": "一併隱藏程式的通知區域圖示",
+  "hide.hideAppIconsDesc": "視窗全部隱藏後，一併藏起該程式的通知區域圖示，復原時還原。",
   "hide.zoneDeckCard": "ZoneDeck 本身",
   "hide.hideIcon": "一併隱藏通知區域圖示",
   "hide.hideIconDesc": "隱藏視窗時一併藏起 ZoneDeck 的通知區域圖示。",

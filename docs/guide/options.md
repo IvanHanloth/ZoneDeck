@@ -53,7 +53,7 @@ title: 通用设置
 开启后，隐藏窗口时会**连 ZoneDeck 自身的托盘图标一起隐藏**，更加隐蔽；再次触发恢复即可恢复窗口与图标。
 
 - 默认**关闭**。需先开启[显示托盘图标](/guide/notifications#显示托盘图标)，否则置灰。
-- 只作用于 ZoneDeck 自己的托盘图标，**不会隐藏其他程序的托盘图标**（包括被隐藏窗口所属程序的图标）。
+- 只作用于 ZoneDeck 自己的托盘图标。被隐藏窗口所属程序的图标由[同时隐藏程序的托盘图标](/guide/hiding#同时隐藏程序的托盘图标)控制。
 - 想让图标**一直不显示**，请关闭[显示托盘图标](/guide/notifications#显示托盘图标)；本项只在隐藏期间生效。
 
 ::: warning
@@ -71,7 +71,9 @@ title: 通用设置
 
 ### 隐藏其他应用的托盘图标
 
-ZoneDeck 只能隐藏自己的托盘图标。其他程序的图标由 Windows 管理：打开任务栏设置（「隐藏时」分组底部的 **Windows 任务栏设置** 链接，或这里的[任务栏设置](ms-settings:taskbar)，该链接仅在 Windows 上有效，浏览器会先请求确认），选择哪些图标显示在任务栏角落。详细步骤见微软官方教程[在 Windows 中自定义任务栏](https://support.microsoft.com/zh-cn/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray)。
+隐藏窗口时想连所属程序的图标一起藏起，请开启[同时隐藏程序的托盘图标](/guide/hiding#同时隐藏程序的托盘图标)。
+
+想让某个图标**一直不显示**，则由 Windows 管理：打开任务栏设置（「隐藏时」分组底部的 **Windows 任务栏设置** 链接，或这里的[任务栏设置](ms-settings:taskbar)，该链接仅在 Windows 上有效，浏览器会先请求确认），选择哪些图标显示在任务栏角落。详细步骤见微软官方教程[在 Windows 中自定义任务栏](https://support.microsoft.com/zh-cn/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray)。
 
 ## 日志
 
