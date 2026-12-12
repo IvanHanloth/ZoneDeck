@@ -26,7 +26,7 @@ describe("doneHotkeys", () => {
     sets: [{ id: "chat", order: 0, hotkey: "Ctrl+Alt+C" }, { id: "music", order: 1 }],
   };
 
-  it("只列已设置的，顺序为隐藏、工作区（按 order）、程序集、退出", () => {
+  it("只列已设置的，顺序为隐藏、工作区（按 order）、窗口组、退出", () => {
     expect(doneHotkeys(config).map((r) => [r.kind, r.hotkey, r.group?.id])).toEqual([
       ["hide", "Ctrl+Q", undefined],
       ["deck", "Alt+1", "default"],
@@ -47,7 +47,6 @@ describe("mouseGestures", () => {
     left: { enabled: false, clicks: 1 },
     middle: { enabled: true, clicks: 2, modifiers: "" },
     side1: { enabled: true, clicks: 1, modifiers: "Ctrl" },
-    multi_click_ms: 350,
   };
 
   it("总开关开着时列出启用的按键，顺序同鼠标图示", () => {
@@ -61,7 +60,7 @@ describe("mouseGestures", () => {
 });
 
 describe("trayPreview", () => {
-  it("标出当前工作区与显示着的程序集，超出上限的省略", () => {
+  it("标出当前工作区与显示着的窗口组，超出上限的省略", () => {
     const decks = Array.from({ length: TRAY_MAX_DECKS + 2 }, (_, i) => ({ id: `d${i}`, order: i }));
     const got = trayPreview(
       { decks, active_deck: "d1", sets: [{ id: "a", order: 0 }, { id: "b", order: 1 }] },

@@ -4,6 +4,22 @@
 
 import {resolveScope} from "../domain/scope.js";
 
+/** 窗口组的手势绑定：一律显式写全，默认全关，与后端归一的结果一致。 */
+function gesturesOff() {
+  const off = (clicks = 1) => ({ enabled: false, clicks, modifiers: "" });
+  return {
+    mouse_enabled: false,
+    mouse: { left: off(), middle: off(), right: off(), side1: off(), side2: off() },
+    corners_enabled: false,
+    top_left_hide: false,
+    top_right_hide: false,
+    bottom_left_hide: false,
+    bottom_right_hide: false,
+    auto_hide_enabled: false,
+    auto_hide_time: 5,
+  };
+}
+
 const mockConfig = {
   version: "v3.0.0.0",
   history: [],
@@ -59,9 +75,10 @@ const mockConfig = {
       right: { enabled: false, clicks: 1, modifiers: "" },
       side1: { enabled: false, clicks: 1, modifiers: "" },
       side2: { enabled: false, clicks: 1, modifiers: "" },
-      multi_click_ms: 350,
-      allow_click_restore: true,
     },
+    // 手势机制：全局一份，工作区与窗口组共用。
+    multi_click_ms: 350,
+    allow_click_restore: true,
     mouse_enabled: true,
     corners_enabled: true,
     auto_hide_enabled: false,
@@ -196,6 +213,14 @@ const mockConfig = {
         freeze_after_hide: true,
         auto_hide_enabled: true,
         auto_hide_time: 15,
+        // 这个工作区换成侧键 2 双击隐藏。
+        mouse: {
+          left: { enabled: false, clicks: 1, modifiers: "" },
+          middle: { enabled: false, clicks: 2, modifiers: "" },
+          right: { enabled: false, clicks: 1, modifiers: "" },
+          side1: { enabled: false, clicks: 1, modifiers: "" },
+          side2: { enabled: true, clicks: 2, modifiers: "" },
+        },
       },
       adopt_new_windows: true,
       follow_main_hide: false,
@@ -210,13 +235,15 @@ const mockConfig = {
       overrides: {
         mute_after_hide: false,
         mouse_enabled: false,
+        // 开会时连托盘图标一起藏。
+        hide_icon_after_hide: true,
       },
       // 会议时新开的窗口不收进来。
       adopt_new_windows: false,
       follow_main_hide: false,
     },
   ],
-  // 程序集：各自显示或隐藏，不随工作区切换。
+  // 窗口组：各自显示或隐藏，不随工作区切换。
   sets: [
     {
       id: "set-chat",
@@ -243,7 +270,7 @@ const mockConfig = {
         },
       ],
       order: 0,
-      overrides: {},
+      overrides: { ...gesturesOff() },
       adopt_new_windows: false,
       // 跟着隐藏热键一起藏，如同从 v3.2.0 升级上来的那组绑定。
       follow_main_hide: true,
@@ -265,7 +292,15 @@ const mockConfig = {
       ],
       process_rules: [],
       order: 1,
-      overrides: { mute_after_hide: false },
+      // 侧键 1 单击只切换这个窗口组；空闲 10 分钟也收起它。
+      overrides: {
+        mute_after_hide: false,
+        ...gesturesOff(),
+        mouse_enabled: true,
+        mouse: { ...gesturesOff().mouse, side1: { enabled: true, clicks: 1, modifiers: "" } },
+        auto_hide_enabled: true,
+        auto_hide_time: 10,
+      },
       adopt_new_windows: false,
       follow_main_hide: false,
     },
@@ -276,7 +311,8 @@ const mockConfig = {
       window_rules: [],
       process_rules: [],
       order: 2,
-      overrides: {},
+      // 窗口组的手势绑定各存一份、默认全关；这组只开了右上角。
+      overrides: { ...gesturesOff(), corners_enabled: true, top_right_hide: true },
       adopt_new_windows: false,
       follow_main_hide: false,
     },
@@ -301,6 +337,8 @@ const mockConfig = {
     resume_media_after_show: false,
     minimize_before_hide: false,
     hide_current: true,
+    hide_icon_after_hide: false,
+    hide_config_after_hide: false,
     freeze_after_hide: false,
     enhanced_freeze: false,
     power_scope: "self",
@@ -311,12 +349,23 @@ const mockConfig = {
     corners_enabled: true,
     auto_hide_enabled: false,
     auto_hide_time: 5,
+    mouse: {
+      left: { enabled: false, clicks: 1, modifiers: "" },
+      middle: { enabled: true, clicks: 2, modifiers: "" },
+      right: { enabled: false, clicks: 1, modifiers: "" },
+      side1: { enabled: false, clicks: 1, modifiers: "" },
+      side2: { enabled: false, clicks: 1, modifiers: "" },
+    },
+    top_left_hide: false,
+    top_right_hide: false,
+    bottom_left_hide: false,
+    bottom_right_hide: false,
   },
   // 新手引导：预览默认已走完；地址栏加 ?onboarding=fresh|upgrade 可看两条流程。
   onboarding: { pending: "", version: 1 },
 };
 
-/** 按地址栏的 ?onboarding= 改写引导待办；upgrade 顺带补一个从 v3.2.0 迁移来的程序集。 */
+/** 按地址栏的 ?onboarding= 改写引导待办；upgrade 顺带补一个从 v3.2.0 迁移来的窗口组。 */
 function applyOnboardingQuery(config) {
   const pending = new URLSearchParams(globalThis.location?.search ?? "").get("onboarding");
   if (pending !== "fresh" && pending !== "upgrade") return;
@@ -333,7 +382,8 @@ function applyOnboardingQuery(config) {
     process_rules: [
       { process: "TiMi.exe", path: "D:\\Games\\TiMi.exe", by_name: true, regex: null, include_untitled: false, include_background: false },
     ],
-    overrides: {},
+    // 跟着主隐藏走，自己的手势全关。
+    overrides: gesturesOff(),
     order: -1,
     adopt_new_windows: false,
     follow_main_hide: true,
@@ -391,7 +441,7 @@ function mockTemporaryGroups(config) {
 
 /** mock 下的核心监控状态。 */
 let mockMonitoring = true;
-/** mock 下处于隐藏状态的程序集。 */
+/** mock 下处于隐藏状态的窗口组。 */
 let mockHiddenSets = ["set-music"];
 /** mock 下「磁盘上」的配置：save_config 存下，load_config 读回，状态查询据此回报。 */
 let savedConfig = mockConfig;

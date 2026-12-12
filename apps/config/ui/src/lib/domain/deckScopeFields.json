@@ -4,6 +4,8 @@
   "resume_media_after_show",
   "minimize_before_hide",
   "hide_current",
+  "hide_icon_after_hide",
+  "hide_config_after_hide",
   "freeze_after_hide",
   "enhanced_freeze",
   "power_scope",
@@ -13,5 +15,10 @@
   "mouse_enabled",
   "corners_enabled",
   "auto_hide_enabled",
-  "auto_hide_time"
+  "auto_hide_time",
+  "mouse",
+  "top_left_hide",
+  "top_right_hide",
+  "bottom_left_hide",
+  "bottom_right_hide"
 ]

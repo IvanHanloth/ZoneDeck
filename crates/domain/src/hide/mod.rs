@@ -469,7 +469,7 @@ impl DormantState {
     }
 
     /// 把另一份寄存记录并进来，窗口与进程都不动。
-    /// 供程序集用：恢复某一组时，也属于另一个仍隐藏着的程序集的窗口转交给它继续藏着。
+    /// 供窗口组用：恢复某一组时，也属于另一个仍隐藏着的窗口组的窗口转交给它继续藏着。
     pub fn absorb(&mut self, other: DormantState) {
         let enhanced = self.snapshot.enhanced || other.snapshot.enhanced;
         self.snapshot.hidden.extend(other.snapshot.hidden);

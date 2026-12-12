@@ -67,7 +67,7 @@ const KEY_TAB = {
     "options.privacyPolicy": "options",
 };
 
-/** 手势定义只在「全局配置」里设置，两层的搜索结果都落到那里。 */
+/** 手势机制（连击判定、按键恢复、仅快速移动、角落恢复）只在「全局配置」里设置，两层的搜索结果都落到那里。 */
 const GESTURE_KEYS = new Set([
     "hotkeys.clickRestore",
     "hotkeys.multiClickWindow",
@@ -131,7 +131,7 @@ export function entryText(entry) {
 
 /**
  * 条目的落点 `{tab, section}`：工作区级设置在根层落到「全局配置」的同名分段，
- * 在工作区层落到正在编辑的工作区的对应页；手势定义两层都落到「全局配置」；
+ * 在工作区层落到正在编辑的工作区或窗口组的对应页；手势机制两层都落到「全局配置」；
  * 其余条目原样落位。
  */
 export function routeHit(hit, level) {

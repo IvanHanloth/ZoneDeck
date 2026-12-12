@@ -5,12 +5,14 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::hotkey::MouseSetting;
 use super::setting::Setting;
 
 /// 声明工作区级字段（均取自 [`Setting`]），一并生成 [`DeckScope`] 与 [`DeckOverrides`]。
 macro_rules! deck_scope {
     ($($f:ident: $t:ty),* $(,)?) => {
-        /// 工作区级配置：隐藏行为、能效控制、鼠标与空闲。缺字段时逐项回落程序默认值。
+        /// 工作区级配置：隐藏行为、能效控制、鼠标按键与四角绑定、空闲。缺字段时逐项回落程序默认值。
+        /// 连击判定窗口、按键恢复、角落恢复与「仅快速移动」是全局的，不在这里。
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(default)]
         pub struct DeckScope {
@@ -73,6 +75,8 @@ deck_scope! {
     resume_media_after_show: bool,
     minimize_before_hide: bool,
     hide_current: bool,
+    hide_icon_after_hide: bool,
+    hide_config_after_hide: bool,
     freeze_after_hide: bool,
     enhanced_freeze: bool,
     power_scope: String,
@@ -83,6 +87,11 @@ deck_scope! {
     corners_enabled: bool,
     auto_hide_enabled: bool,
     auto_hide_time: u32,
+    mouse: MouseSetting,
+    top_left_hide: bool,
+    top_right_hide: bool,
+    bottom_left_hide: bool,
+    bottom_right_hide: bool,
 }
 
 impl Default for DeckScope {

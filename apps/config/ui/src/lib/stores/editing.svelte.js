@@ -1,4 +1,4 @@
-// 二级页正在编辑哪一个工作区或程序集。
+// 二级页正在编辑哪一个工作区或窗口组。
 //
 // 编辑不需要先启用它：改的是那个工作区自己那份规则与覆盖项，与顶层无关。
 // 顶层只是「当前启用工作区」的计算结果，由后端归一维护。
@@ -16,7 +16,7 @@ export function setEditingDeck(id) {
     app.editingDeck = id;
 }
 
-/** 正在编辑的是工作区还是程序集。 */
+/** 正在编辑的是工作区还是窗口组。 */
 export function editingKind() {
     return kindOf(editingDeck());
 }

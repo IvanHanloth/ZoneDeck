@@ -1,7 +1,7 @@
 <script>
-    // 工作区 / 程序集概览：预览与改名、热键、替换绑定、单独设置的项与删除。
+    // 工作区 / 窗口组概览：预览与改名、热键、替换绑定、单独设置的项与删除。
     // 两种组共用这一页，差别只在文案、热键的含义与「最后一个工作区不可删」。
-    // 工作区多一个「新开的窗口归入此工作区」开关和它收下的临时窗口；程序集换成「跟随隐藏热键」。
+    // 工作区多一个「新开的窗口归入此工作区」开关和它收下的临时窗口；窗口组换成「跟随隐藏热键」。
     import {onMount, tick} from "svelte";
     import IconAppWindow from "~icons/lucide/app-window";
     import IconEyeOff from "~icons/lucide/eye-off";
@@ -38,6 +38,7 @@
     import {bindTemporary, pinTemporary, refreshTemporary, temporaryOf} from "../../lib/stores/temporary.svelte.js";
     import {capturable, fallbackName, replaceSummary, settleDeckName} from "../../lib/domain/decks.js";
     import {formatField, scopeSections} from "../../lib/domain/scopeView.js";
+    import {isGestureRow} from "../../lib/domain/gestures.js";
     import {listTabOf} from "../../lib/ui/nav.js";
 
     /** 正在配置的工作区，由 App 传入。 */
@@ -47,9 +48,9 @@
     const isSet = $derived(kind === "set");
     const name = $derived(deckName(deck));
     const rules = $derived(deckRules(deck));
-    /** 只剩一个工作区时不可删，同管理对话框；程序集可以一个都没有。 */
+    /** 只剩一个工作区时不可删，同管理对话框；窗口组可以一个都没有。 */
     const last = $derived(!isSet && decks().length < 2);
-    /** 这个工作区收下的临时窗口；程序集没有。 */
+    /** 这个工作区收下的临时窗口；窗口组没有。 */
     const temps = $derived(isSet ? [] : temporaryOf(deck?.id));
 
     onMount(() => {
@@ -75,9 +76,9 @@
     /** 临时窗口整块；最后一行处理完后焦点落在这里。 */
     let tempBlock = $state(null);
 
-    /** 单独设置的行，按页面顺序排成一列。 */
+    /** 单独设置的行，按页面顺序排成一列；窗口组的手势绑定是它自己的，不在此列。 */
     const custom = $derived(
-        scopeSections(effectiveScope(deck), deck?.overrides, t, true).flatMap((s) => s.rows),
+        scopeSections(effectiveScope(deck), deck?.overrides, t, true, isSet).flatMap((s) => s.rows),
     );
 
     /** 改名：点名字就地编辑，回车或失焦落定，Esc 放弃。 */
@@ -155,7 +156,9 @@
     function revertAll(e) {
         block.focus();
         pending = null;
-        revertWithUndo(deck, Object.keys(deck.overrides ?? {}), {focus: e.detail === 0});
+        // 窗口组的手势绑定不跟随全局，「全部改回」不动它们。
+        const fields = Object.keys(deck.overrides ?? {}).filter((f) => !(isSet && isGestureRow([f])));
+        revertWithUndo(deck, fields, {focus: e.detail === 0});
     }
 
     /** 删除后回到根层。 */

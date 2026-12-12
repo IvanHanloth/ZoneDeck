@@ -1,6 +1,7 @@
 //! 低级鼠标钩子：承载鼠标按键绑定与四角触发。
 //!
-//! 回调只做判定与 `PostMessageW`，重活都在代理窗口的消息处理里；
+//! 回调只数连击、判角，再 `PostMessageW` 报给代理（哪颗键第几下 / 哪个角，见
+//! [`MouseTrigger`]）；触发谁、要不要等更长的连击，都在代理窗口的消息处理里定；
 //! 由 [`crate::input::hooks`] 的专职线程安装。
 
 use std::sync::Mutex;
@@ -15,11 +16,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_XBUTTONDOWN,
 };
 use windows::core::PCWSTR;
-use zonedeck_common::{MouseButton as MouseButtonCfg, MouseSetting, Setting};
+use zonedeck_common::config::MAX_CLICKS;
+pub use zonedeck_domain::gesture::{BUTTON_COUNT, CORNER_COUNT, ClickReach, MODIFIER_COMBOS};
 
 use crate::input::modifiers::current_modifiers;
 use crate::ui::monitor::ScreenRect;
-use zonedeck_domain::hotkey::parse_modifiers;
 
 pub const WM_MOUSE_TRIGGER: u32 = WM_APP + 3;
 pub const TRIGGER_BUTTON: usize = 0;
@@ -30,6 +31,8 @@ const F_TR: u32 = 16;
 const F_BL: u32 = 32;
 const F_BR: u32 = 64;
 const CORNER_MASK: u32 = F_TL | F_TR | F_BL | F_BR;
+/// 四个角的标志位，下标顺序同 [`CORNER_COUNT`]：左上、右上、左下、右下。
+const CORNER_BITS: [u32; CORNER_COUNT] = [F_TL, F_TR, F_BL, F_BR];
 /// 只认「快速移动」角落。
 const F_FAST: u32 = 128;
 
@@ -40,13 +43,12 @@ const FAST_SPEED_PX_PER_MS: f32 = 1.5;
 /// 两次移动采样间隔超过此值则不算同一次。
 const SPEED_SAMPLE_MAX_MS: u64 = 120;
 
-/// 五颗键在 [`Buttons`] 数组里的下标，和 `MouseSetting` 的字段一一对应。
+/// 五颗键在 [`Buttons`] 数组里的下标，和 `MouseSetting::buttons` 的次序一一对应。
 const BTN_LEFT: usize = 0;
 const BTN_MIDDLE: usize = 1;
 const BTN_RIGHT: usize = 2;
 const BTN_SIDE1: usize = 3;
 const BTN_SIDE2: usize = 4;
-const BTN_COUNT: usize = 5;
 
 static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
 static CORNER_FLAGS: AtomicU32 = AtomicU32::new(0);
@@ -56,42 +58,119 @@ static LAST_MOVE_POS: AtomicU64 = AtomicU64::new(0);
 static LAST_MOVE_MS: AtomicU64 = AtomicU64::new(0);
 static BUTTONS: Mutex<Buttons> = Mutex::new(Buttons::new());
 
+/// 钩子要盯的东西。由代理按绑定表汇总（见 `zonedeck_domain::gesture::GestureTable`）：
+/// 钩子只数连击、判角，至于触发谁、要不要等更长的连击，由代理定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookConfig {
+    /// 每颗键在每种修饰键组合下最长绑到几连击（见 [`ClickReach`]）；全 0 表示这颗键没有绑定。
+    pub clicks: [ClickReach; BUTTON_COUNT],
+    /// 哪几个角有绑定。
+    pub corners: [bool; CORNER_COUNT],
+    /// 仅快速甩到角落才算（全局）。
+    pub fast_only: bool,
+    /// 连击判定窗口（毫秒，全局）。
+    pub multi_click_ms: u32,
+}
+
+impl HookConfig {
+    /// 有任何按键或角落绑定才需要装钩子。
+    pub fn wants_hook(&self) -> bool {
+        self.clicks.iter().flatten().any(|&c| c > 0) || self.corners.iter().any(|&c| c)
+    }
+
+    fn corner_flags(&self) -> u32 {
+        let mut f = if self.fast_only { F_FAST } else { 0 };
+        for (on, bit) in self.corners.iter().zip(CORNER_BITS) {
+            if *on {
+                f |= bit;
+            }
+        }
+        f
+    }
+}
+
+/// 钩子报给代理的一次触发，经 [`WM_MOUSE_TRIGGER`] 投递。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MouseTrigger {
+    /// 第 `button` 颗键的一串连击数到了第 `count` 下，此刻按住 `modifiers`。
+    Button {
+        button: usize,
+        count: u8,
+        modifiers: u32,
+    },
+    /// 光标进了第 `corner` 个角。
+    Corner { corner: usize },
+}
+
+impl MouseTrigger {
+    /// 打包成消息的 `(wparam, lparam)`。按键：lparam 低 4 位是键、再 4 位是连击数、
+    /// 再往上是修饰键；角落：lparam 就是角的下标。
+    pub fn encode(self) -> (usize, isize) {
+        match self {
+            MouseTrigger::Button {
+                button,
+                count,
+                modifiers,
+            } => (
+                TRIGGER_BUTTON,
+                ((button & 0xF)
+                    | (usize::from(count & 0xF) << 4)
+                    | ((modifiers as usize & 0xFFFF) << 8)) as isize,
+            ),
+            MouseTrigger::Corner { corner } => (TRIGGER_CORNER, corner as isize),
+        }
+    }
+
+    /// [`Self::encode`] 的逆；认不出的消息为 `None`。
+    pub fn decode(wparam: usize, lparam: isize) -> Option<Self> {
+        let l = lparam as usize;
+        match wparam {
+            TRIGGER_BUTTON => {
+                let button = l & 0xF;
+                let count = ((l >> 4) & 0xF) as u8;
+                (button < BUTTON_COUNT && count > 0).then_some(MouseTrigger::Button {
+                    button,
+                    count,
+                    modifiers: ((l >> 8) & 0xFFFF) as u32,
+                })
+            }
+            TRIGGER_CORNER => (l < CORNER_COUNT).then_some(MouseTrigger::Corner { corner: l }),
+            _ => None,
+        }
+    }
+}
+
+/// 一颗键上正在数的连击。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ButtonState {
-    enabled: bool,
-    /// 需要连击几次（1..=3）。
-    clicks: u8,
-    /// 需要按住的修饰键位掩码；0 表示不要求修饰键。
-    modifiers: u32,
+    /// 按住各种修饰键时这颗键最长绑到几连击；数到这里就从头数。全 0 表示没有绑定，不报。
+    reach: ClickReach,
     /// 当前已经连到第几下。
     count: u8,
+    /// 这串连击按住的修饰键；中途换了修饰键就从头数。
+    modifiers: u32,
     /// 上一次计入的点击时刻（`GetTickCount64`）。
     last_ms: u64,
 }
 
 impl ButtonState {
-    const fn new() -> Self {
-        Self {
-            enabled: false,
-            clicks: 1,
-            modifiers: 0,
-            count: 0,
-            last_ms: 0,
-        }
+    fn is_bound(&self) -> bool {
+        self.reach.iter().any(|&c| c > 0)
     }
 
-    fn configure(&mut self, cfg: &MouseButtonCfg) {
-        self.enabled = cfg.enabled;
-        self.clicks = cfg.clicks.max(1);
-        self.modifiers = parse_modifiers(&cfg.modifiers);
-        self.count = 0;
-        self.last_ms = 0;
+    const fn new() -> Self {
+        Self {
+            reach: [0; MODIFIER_COMBOS],
+            count: 0,
+            modifiers: 0,
+            last_ms: 0,
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Buttons {
-    states: [ButtonState; BTN_COUNT],
+    states: [ButtonState; BUTTON_COUNT],
     /// 连击判定窗口（毫秒）。
     window_ms: u64,
 }
@@ -99,25 +178,18 @@ struct Buttons {
 impl Buttons {
     const fn new() -> Self {
         Self {
-            states: [ButtonState::new(); BTN_COUNT],
+            states: [ButtonState::new(); BUTTON_COUNT],
             window_ms: 400,
         }
     }
 }
 
-fn buttons_from(s: &Setting) -> Buttons {
+fn buttons_from(cfg: &HookConfig) -> Buttons {
     let mut b = Buttons::new();
-    let cfgs = [
-        &s.mouse.left,
-        &s.mouse.middle,
-        &s.mouse.right,
-        &s.mouse.side1,
-        &s.mouse.side2,
-    ];
-    for (state, cfg) in b.states.iter_mut().zip(cfgs) {
-        state.configure(cfg);
+    for (state, reach) in b.states.iter_mut().zip(cfg.clicks) {
+        state.reach = reach.map(|c| c.min(MAX_CLICKS));
     }
-    b.window_ms = u64::from(s.mouse.multi_click_ms);
+    b.window_ms = u64::from(cfg.multi_click_ms);
     b
 }
 
@@ -159,66 +231,39 @@ fn is_fast_move(from: MoveSample, to: MoveSample) -> bool {
     (dx * dx + dy * dy).sqrt() / dt as f32 >= FAST_SPEED_PX_PER_MS
 }
 
-fn corner_flags_from(s: &Setting) -> u32 {
-    let mut f = 0;
-    if s.corner_fast_only {
-        f |= F_FAST;
-    }
-    if s.top_left_hide {
-        f |= F_TL;
-    }
-    if s.top_right_hide {
-        f |= F_TR;
-    }
-    if s.bottom_left_hide {
-        f |= F_BL;
-    }
-    if s.bottom_right_hide {
-        f |= F_BR;
-    }
-    f
-}
-
-/// 按工作区的通道开关过滤后的触发配置：关掉的通道当作没有配置。
-/// 手势定义是全局的，`mouse_enabled` / `corners_enabled` 决定这个工作区开不开它们。
-pub fn effective_mouse(s: &Setting) -> Setting {
-    let mut s = s.clone();
-    if !s.mouse_enabled {
-        s.mouse = MouseSetting::all_off();
-    }
-    if !s.corners_enabled {
-        s.top_left_hide = false;
-        s.top_right_hide = false;
-        s.bottom_left_hide = false;
-        s.bottom_right_hide = false;
-    }
-    s
-}
-
-pub fn wants_hook(s: &Setting) -> bool {
-    s.mouse.any_enabled() || corner_flags_from(s) & CORNER_MASK != 0
-}
-
-pub fn set_flags(s: &Setting) {
-    CORNER_FLAGS.store(corner_flags_from(s), Relaxed);
+/// 换上新的绑定：正在数的连击一律作废。
+pub fn configure(cfg: &HookConfig) {
+    CORNER_FLAGS.store(cfg.corner_flags(), Relaxed);
     if let Ok(mut b) = BUTTONS.lock() {
-        *b = buttons_from(s);
+        *b = buttons_from(cfg);
     }
 }
 
-/// 记一次点击：窗口内累加、超时重置。数满 `clicks` 下即触发并清零。
-fn register_click(state: &mut ButtonState, now: u64, window_ms: u64) -> bool {
-    if state.count > 0 && now.wrapping_sub(state.last_ms) <= window_ms {
+/// 记一次点击：窗口内、修饰键没变时累加，否则从 1 重数。返回这一下是第几下；
+/// 数到此刻修饰键下最长的绑定就清零重来：那一下已立即触发（没有更长的可等），
+/// 下一下须算作新的一串，不能当成谁也够不着的第 N+1 下被吞掉。
+/// 没有绑定、或此刻的修饰键下什么都触发不了时返回 `None`。
+fn register_click(state: &mut ButtonState, now: u64, window_ms: u64, modifiers: u32) -> Option<u8> {
+    let reach = state.reach.get(modifiers as usize).copied().unwrap_or(0);
+    if reach == 0 {
+        state.count = 0;
+        return None;
+    }
+    if state.count > 0
+        && now.wrapping_sub(state.last_ms) <= window_ms
+        && state.modifiers == modifiers
+    {
         state.count += 1;
     } else {
         state.count = 1;
     }
+    state.modifiers = modifiers;
     state.last_ms = now;
-    if state.count >= state.clicks {
+    let count = state.count;
+    if count >= reach {
         state.count = 0;
-        return true;
     }
-    false
+    Some(count)
 }
 
 /// 鼠标消息 → 按键下标；不关心的消息返回 None。
@@ -236,36 +281,37 @@ fn button_index(msg: u32, mouse_data: u32) -> Option<usize> {
     }
 }
 
-/// 光标是否落在所在显示器的某个被启用的角上。
+/// 光标落在所在显示器的哪个被启用的角上（下标同 [`CORNER_COUNT`]）。
 ///
 /// `screen` 必须是**光标所在那块显示器**的矩形，不能是主显示器的宽高：钩子给的
 /// 坐标是虚拟屏幕坐标，主屏左边的副屏上 x 恒为负，拿主屏宽高判会把副屏整条
 /// 上下边缘都当成「左上 / 左下角」。
-fn corner_hit(x: i32, y: i32, screen: ScreenRect, flags: u32) -> bool {
+fn corner_hit(x: i32, y: i32, screen: ScreenRect, flags: u32) -> Option<usize> {
     // 落在这块显示器之外不算它的角：显示器非矩形排列时，光标可能停在两块之间的
     // 空隙里，而 `MONITOR_DEFAULTTONEAREST` 仍会给出最近的一块。
     if x < screen.left || x >= screen.right || y < screen.top || y >= screen.bottom {
-        return false;
+        return None;
     }
     let t = CORNER_THRESHOLD;
     let left = x <= screen.left + t;
     let right = x >= screen.right - t;
     let top = y <= screen.top + t;
     let bottom = y >= screen.bottom - t;
-    (top && left && flags & F_TL != 0)
-        || (top && right && flags & F_TR != 0)
-        || (bottom && left && flags & F_BL != 0)
-        || (bottom && right && flags & F_BR != 0)
+    [top && left, top && right, bottom && left, bottom && right]
+        .iter()
+        .zip(CORNER_BITS)
+        .position(|(&inside, bit)| inside && flags & bit != 0)
 }
 
-fn post(source: usize) {
+fn post(trigger: MouseTrigger) {
     let raw = HWND_RAW.load(Relaxed);
     if raw == 0 {
         return;
     }
+    let (wparam, lparam) = trigger.encode();
     unsafe {
         let hwnd = HWND(raw as *mut std::ffi::c_void);
-        let _ = PostMessageW(Some(hwnd), WM_MOUSE_TRIGGER, WPARAM(source), LPARAM(0));
+        let _ = PostMessageW(Some(hwnd), WM_MOUSE_TRIGGER, WPARAM(wparam), LPARAM(lparam));
     }
 }
 
@@ -292,14 +338,14 @@ fn handle_event(msg: u32, data: &MSLLHOOKSTRUCT) {
         else {
             return;
         };
-        if !corner_hit(sample.x, sample.y, screen, flags) {
+        let Some(corner) = corner_hit(sample.x, sample.y, screen, flags) else {
             return;
-        }
+        };
         if flags & F_FAST != 0 && !previous.is_some_and(|p| is_fast_move(p, sample)) {
             return;
         }
         LAST_CORNER.store(now, Relaxed);
-        post(TRIGGER_CORNER);
+        post(MouseTrigger::Corner { corner });
         return;
     }
 
@@ -311,19 +357,19 @@ fn handle_event(msg: u32, data: &MSLLHOOKSTRUCT) {
     };
     let window_ms = buttons.window_ms;
     let state = &mut buttons.states[idx];
-    if !state.enabled {
+    if !state.is_bound() {
         return;
     }
-    // 要求修饰键时必须完全吻合。
-    if state.modifiers != 0 && current_modifiers() != state.modifiers {
-        state.count = 0;
-        return;
-    }
+    let modifiers = current_modifiers();
     let now = unsafe { GetTickCount64() };
-    let fire = register_click(state, now, window_ms);
+    let count = register_click(state, now, window_ms, modifiers);
     drop(buttons);
-    if fire {
-        post(TRIGGER_BUTTON);
+    if let Some(count) = count {
+        post(MouseTrigger::Button {
+            button: idx,
+            count,
+            modifiers,
+        });
     }
 }
 
@@ -344,7 +390,7 @@ pub struct MouseHook {
 
 impl MouseHook {
     /// 安装钩子；须在 [`crate::input::hooks`] 的专职线程上调用。
-    /// 触发条件由 [`set_flags`] 单独设置。
+    /// 触发条件由 [`configure`] 单独设置。
     pub fn install(agent_hwnd: HWND) -> Option<MouseHook> {
         HWND_RAW.store(agent_hwnd.0 as isize, Relaxed);
         // 上一轮的采样已过时。
@@ -372,91 +418,93 @@ mod tests {
     use super::*;
     use zonedeck_domain::hotkey::{MOD_CONTROL, MOD_SHIFT};
 
-    /// 关掉默认开启的中键。
-    fn setting_with(mutate: impl FnOnce(&mut Setting)) -> Setting {
-        let mut s = Setting::default();
-        s.mouse.middle.enabled = false;
-        mutate(&mut s);
-        s
+    /// 是否命中任一被启用的角。
+    fn hits(x: i32, y: i32, screen: ScreenRect, flags: u32) -> bool {
+        corner_hit(x, y, screen, flags).is_some()
     }
 
-    /// 已启用、需要 `clicks` 连击、无修饰键的按键状态。
-    fn armed(clicks: u8) -> ButtonState {
+    /// 不限修饰键的绑定：每颗键在任何修饰键下都最长连到 `max_clicks[i]` 下。
+    fn config(max_clicks: [u8; BUTTON_COUNT], corners: [bool; CORNER_COUNT]) -> HookConfig {
+        HookConfig {
+            clicks: max_clicks.map(|max| [max; MODIFIER_COMBOS]),
+            corners,
+            fast_only: true,
+            multi_click_ms: 350,
+        }
+    }
+
+    /// 不限修饰键、最长绑到 `max` 连击的按键状态。
+    fn armed(max: u8) -> ButtonState {
         ButtonState {
-            enabled: true,
-            clicks,
+            reach: [max; MODIFIER_COMBOS],
             ..ButtonState::new()
         }
     }
 
     #[test]
-    fn wants_hook_only_when_a_trigger_is_enabled() {
-        assert!(!wants_hook(&setting_with(|_| {})));
+    fn wants_hook_only_when_something_is_bound() {
+        assert!(!config([0; 5], [false; 4]).wants_hook());
+        assert!(config([0, 2, 0, 0, 0], [false; 4]).wants_hook());
+        assert!(config([0; 5], [false, false, false, true]).wants_hook());
         assert!(
-            wants_hook(&Setting::default()),
-            "默认开着中键，装钩子是应该的"
-        );
-        assert!(wants_hook(&setting_with(|s| s.mouse.left.enabled = true)));
-        assert!(wants_hook(&setting_with(|s| s.bottom_right_hide = true)));
-        assert!(
-            !wants_hook(&setting_with(|s| s.allow_move_restore = true)),
-            "仅开启移动恢复不应安装钩子"
+            !HookConfig {
+                fast_only: true,
+                ..config([0; 5], [false; 4])
+            }
+            .wants_hook(),
+            "只开「仅快速移动」而没选角落、也没绑按键，不该装钩子"
         );
     }
 
     #[test]
-    fn a_closed_channel_is_filtered_out_before_the_hook_sees_it() {
-        let both_on = setting_with(|s| {
-            s.mouse.middle.enabled = true;
-            s.top_left_hide = true;
+    fn buttons_take_the_longest_streak_and_the_window() {
+        let b = buttons_from(&HookConfig {
+            multi_click_ms: 250,
+            ..config([0, 0, 3, 9, 0], [false; 4])
         });
+        assert_eq!(b.states[BTN_RIGHT].reach, [3; MODIFIER_COMBOS]);
         assert_eq!(
-            effective_mouse(&both_on),
-            both_on,
-            "两个通道都开着时原样下发"
+            b.states[BTN_SIDE1].reach, [MAX_CLICKS; MODIFIER_COMBOS],
+            "夹到上限"
         );
-
-        let mouse_off = effective_mouse(&Setting {
-            mouse_enabled: false,
-            ..both_on.clone()
-        });
-        assert!(!mouse_off.mouse.any_enabled(), "关掉的鼠标按键不该下发");
-        assert!(mouse_off.top_left_hide, "四角通道不受影响");
-
-        let corners_off = effective_mouse(&Setting {
-            corners_enabled: false,
-            ..both_on.clone()
-        });
-        assert_eq!(corner_flags_from(&corners_off) & CORNER_MASK, 0);
-        assert!(corners_off.mouse.middle.enabled, "鼠标通道不受影响");
-    }
-
-    #[test]
-    fn no_hook_when_both_channels_are_closed() {
-        let s = setting_with(|s| {
-            s.mouse.middle.enabled = true;
-            s.bottom_right_hide = true;
-            s.mouse_enabled = false;
-            s.corners_enabled = false;
-        });
-        assert!(wants_hook(&s), "未经过滤时仍以为需要钩子");
-        assert!(!wants_hook(&effective_mouse(&s)), "两个通道都关就不装钩子");
-    }
-
-    #[test]
-    fn buttons_map_each_setting_field() {
-        let s = setting_with(|s| {
-            s.mouse.right.enabled = true;
-            s.mouse.right.clicks = 3;
-            s.mouse.right.modifiers = "Ctrl+Shift".into();
-            s.mouse.multi_click_ms = 250;
-        });
-        let b = buttons_from(&s);
-        assert!(b.states[BTN_RIGHT].enabled);
-        assert_eq!(b.states[BTN_RIGHT].clicks, 3);
-        assert_eq!(b.states[BTN_RIGHT].modifiers, MOD_CONTROL | MOD_SHIFT);
-        assert!(!b.states[BTN_LEFT].enabled);
+        assert!(!b.states[BTN_LEFT].is_bound());
         assert_eq!(b.window_ms, 250);
+    }
+
+    #[test]
+    fn corner_flags_carry_the_fast_only_bit_and_each_corner() {
+        let cfg = config([0; 5], [true, false, false, true]);
+        assert_eq!(cfg.corner_flags(), F_FAST | F_TL | F_BR);
+        let slow = HookConfig {
+            fast_only: false,
+            ..cfg
+        };
+        assert_eq!(slow.corner_flags() & F_FAST, 0);
+    }
+
+    #[test]
+    fn triggers_survive_the_message_round_trip() {
+        for t in [
+            MouseTrigger::Button {
+                button: BTN_SIDE2,
+                count: 3,
+                modifiers: MOD_CONTROL | MOD_SHIFT,
+            },
+            MouseTrigger::Button {
+                button: BTN_LEFT,
+                count: 1,
+                modifiers: 0,
+            },
+            MouseTrigger::Corner { corner: 3 },
+            MouseTrigger::Corner { corner: 0 },
+        ] {
+            let (w, l) = t.encode();
+            assert_eq!(MouseTrigger::decode(w, l), Some(t));
+        }
+        assert_eq!(MouseTrigger::decode(TRIGGER_CORNER, 4), None);
+        assert_eq!(MouseTrigger::decode(TRIGGER_BUTTON, 5), None, "键越界");
+        assert_eq!(MouseTrigger::decode(TRIGGER_BUTTON, 1), None, "连击数为 0");
+        assert_eq!(MouseTrigger::decode(7, 0), None);
     }
 
     #[test]
@@ -471,36 +519,83 @@ mod tests {
     }
 
     #[test]
-    fn single_click_fires_every_time() {
+    fn an_unbound_button_reports_nothing() {
+        let mut st = armed(0);
+        assert_eq!(register_click(&mut st, 100, 400, 0), None);
+    }
+
+    #[test]
+    fn single_click_reports_every_time() {
         let mut st = armed(1);
-        assert!(register_click(&mut st, 100, 400));
-        assert!(register_click(&mut st, 5_000, 400), "单击不受窗口影响");
+        assert_eq!(register_click(&mut st, 100, 400, 0), Some(1));
+        assert_eq!(register_click(&mut st, 200, 400, 0), Some(1), "数满即清零");
+        assert_eq!(register_click(&mut st, 5_000, 400, 0), Some(1));
     }
 
     #[test]
-    fn triple_click_needs_three_clicks_inside_the_window() {
+    fn a_streak_counts_up_to_the_longest_binding_then_restarts() {
         let mut st = armed(3);
-        assert!(!register_click(&mut st, 1000, 400));
-        assert!(!register_click(&mut st, 1300, 400));
-        assert!(register_click(&mut st, 1600, 400), "窗口内第三下触发");
-        assert!(!register_click(&mut st, 1700, 400));
+        assert_eq!(register_click(&mut st, 1000, 400, 0), Some(1));
+        assert_eq!(register_click(&mut st, 1300, 400, 0), Some(2));
+        assert_eq!(register_click(&mut st, 1600, 400, 0), Some(3));
+        assert_eq!(register_click(&mut st, 1700, 400, 0), Some(1), "从头数");
     }
 
     #[test]
-    fn slow_clicks_never_reach_the_third() {
+    fn slow_clicks_never_get_past_the_first() {
         let mut st = armed(3);
         for t in [1000, 1500, 2000, 2500] {
-            assert!(!register_click(&mut st, t, 400), "间隔超窗口不该触发");
+            assert_eq!(register_click(&mut st, t, 400, 0), Some(1), "间隔超窗口");
         }
     }
 
     #[test]
-    fn a_late_click_restarts_the_streak() {
+    fn changing_modifiers_mid_streak_restarts_it() {
         let mut st = armed(3);
-        assert!(!register_click(&mut st, 1000, 400));
-        assert!(!register_click(&mut st, 2000, 400));
-        assert!(!register_click(&mut st, 2200, 400));
-        assert!(register_click(&mut st, 2400, 400), "第 3 下才触发");
+        assert_eq!(register_click(&mut st, 1000, 400, MOD_CONTROL), Some(1));
+        assert_eq!(register_click(&mut st, 1100, 400, MOD_CONTROL), Some(2));
+        assert_eq!(
+            register_click(&mut st, 1200, 400, 0),
+            Some(1),
+            "松开了 Ctrl"
+        );
+        assert_eq!(register_click(&mut st, 1300, 400, 0), Some(2));
+    }
+
+    /// 启用工作区绑中键单击、窗口组绑 Ctrl+中键双击：单击立即触发后，紧接着的下一下单击
+    /// 是新的一串，不能数成第二下而被吞掉；按着 Ctrl 时照旧能连到第二下。
+    #[test]
+    fn a_streak_restarts_at_the_longest_binding_for_the_modifiers_held() {
+        let mut reach = [1; MODIFIER_COMBOS];
+        reach[MOD_CONTROL as usize] = 2;
+        let mut st = ButtonState {
+            reach,
+            ..ButtonState::new()
+        };
+        for t in [1000, 1100, 1200, 1300] {
+            assert_eq!(register_click(&mut st, t, 400, 0), Some(1), "每下都是单击");
+        }
+        assert_eq!(register_click(&mut st, 1400, 400, MOD_CONTROL), Some(1));
+        assert_eq!(register_click(&mut st, 1500, 400, MOD_CONTROL), Some(2));
+        assert_eq!(register_click(&mut st, 1600, 400, MOD_CONTROL), Some(1));
+    }
+
+    #[test]
+    fn a_click_no_binding_can_take_is_not_reported_and_breaks_the_streak() {
+        let mut reach = [0; MODIFIER_COMBOS];
+        reach[MOD_CONTROL as usize] = 2;
+        let mut st = ButtonState {
+            reach,
+            ..ButtonState::new()
+        };
+        assert!(st.is_bound());
+        assert_eq!(register_click(&mut st, 1000, 400, MOD_CONTROL), Some(1));
+        assert_eq!(
+            register_click(&mut st, 1100, 400, 0),
+            None,
+            "没按 Ctrl 不报"
+        );
+        assert_eq!(register_click(&mut st, 1200, 400, MOD_CONTROL), Some(1));
     }
 
     fn sample(x: i32, y: i32, ms: u64) -> MoveSample {
@@ -548,23 +643,6 @@ mod tests {
         assert!(!is_fast_move(sample(0, 0, 1000), sample(1900, 1070, 1000)));
     }
 
-    #[test]
-    fn corner_flags_carry_the_fast_only_bit() {
-        let s = setting_with(|s| {
-            s.top_left_hide = true;
-            s.corner_fast_only = false;
-        });
-        assert_eq!(corner_flags_from(&s) & F_FAST, 0);
-        assert!(
-            corner_flags_from(&Setting::default()) & F_FAST != 0,
-            "默认只认快速移动"
-        );
-        assert!(
-            !wants_hook(&setting_with(|s| s.corner_fast_only = true)),
-            "只开「仅快速移动」而没选角落、也没开按键，不该装钩子"
-        );
-    }
-
     /// 主显示器：虚拟屏幕坐标原点在它的左上角。
     const PRIMARY: ScreenRect = ScreenRect {
         left: 0,
@@ -590,20 +668,26 @@ mod tests {
     };
 
     #[test]
+    fn corner_hit_names_the_corner() {
+        assert_eq!(corner_hit(0, 0, PRIMARY, CORNER_MASK), Some(0));
+        assert_eq!(corner_hit(1919, 0, PRIMARY, CORNER_MASK), Some(1));
+        assert_eq!(corner_hit(0, 1079, PRIMARY, CORNER_MASK), Some(2));
+        assert_eq!(corner_hit(1919, 1079, PRIMARY, CORNER_MASK), Some(3));
+        assert_eq!(corner_hit(1919, 1079, PRIMARY, F_TL), None);
+    }
+
+    #[test]
     fn corner_hit_detects_each_enabled_corner() {
-        assert!(corner_hit(0, 0, PRIMARY, F_TL));
-        assert!(corner_hit(1919, 0, PRIMARY, F_TR));
-        assert!(corner_hit(0, 1079, PRIMARY, F_BL));
-        assert!(corner_hit(1919, 1079, PRIMARY, F_BR));
+        assert!(hits(0, 0, PRIMARY, F_TL));
+        assert!(hits(1919, 0, PRIMARY, F_TR));
+        assert!(hits(0, 1079, PRIMARY, F_BL));
+        assert!(hits(1919, 1079, PRIMARY, F_BR));
     }
 
     #[test]
     fn corner_hit_ignores_disabled_corners_and_center() {
-        assert!(!corner_hit(0, 0, PRIMARY, F_TR), "左上角未启用时不触发");
-        assert!(
-            !corner_hit(960, 540, PRIMARY, CORNER_MASK),
-            "屏幕中心不触发"
-        );
+        assert!(!hits(0, 0, PRIMARY, F_TR), "左上角未启用时不触发");
+        assert!(!hits(960, 540, PRIMARY, CORNER_MASK), "屏幕中心不触发");
     }
 
     // ---- 多显示器 ----------------------------------------------------------
@@ -612,10 +696,10 @@ mod tests {
 
     #[test]
     fn a_monitor_left_of_primary_has_its_corners_at_negative_coordinates() {
-        assert!(corner_hit(-1920, 0, LEFT_OF_PRIMARY, F_TL), "副屏左上角");
-        assert!(corner_hit(-1, 0, LEFT_OF_PRIMARY, F_TR), "副屏右上角");
-        assert!(corner_hit(-1920, 1079, LEFT_OF_PRIMARY, F_BL), "副屏左下角");
-        assert!(corner_hit(-1, 1079, LEFT_OF_PRIMARY, F_BR), "副屏右下角");
+        assert!(hits(-1920, 0, LEFT_OF_PRIMARY, F_TL), "副屏左上角");
+        assert!(hits(-1, 0, LEFT_OF_PRIMARY, F_TR), "副屏右上角");
+        assert!(hits(-1920, 1079, LEFT_OF_PRIMARY, F_BL), "副屏左下角");
+        assert!(hits(-1, 1079, LEFT_OF_PRIMARY, F_BR), "副屏右下角");
     }
 
     #[test]
@@ -623,11 +707,11 @@ mod tests {
         // 旧实现里 `x <= 10` 对整块左副屏恒真，沿上边缘走一趟就会不停误触发。
         for x in [-1500, -1000, -600, -200, -50] {
             assert!(
-                !corner_hit(x, 0, LEFT_OF_PRIMARY, CORNER_MASK),
+                !hits(x, 0, LEFT_OF_PRIMARY, CORNER_MASK),
                 "上边缘中段 x={x} 不该算角落"
             );
             assert!(
-                !corner_hit(x, 1079, LEFT_OF_PRIMARY, CORNER_MASK),
+                !hits(x, 1079, LEFT_OF_PRIMARY, CORNER_MASK),
                 "下边缘中段 x={x} 不该算角落"
             );
         }
@@ -638,19 +722,19 @@ mod tests {
         // 对称的另一半：旧实现里右副屏 `x >= 主屏宽-10` 恒真。
         for x in [2000, 2600, 3200, 3800] {
             assert!(
-                !corner_hit(x, 0, RIGHT_OF_PRIMARY, CORNER_MASK),
+                !hits(x, 0, RIGHT_OF_PRIMARY, CORNER_MASK),
                 "上边缘中段 x={x} 不该算角落"
             );
         }
-        assert!(corner_hit(3839, 0, RIGHT_OF_PRIMARY, F_TR), "真正的右上角");
+        assert!(hits(3839, 0, RIGHT_OF_PRIMARY, F_TR), "真正的右上角");
     }
 
     #[test]
     fn the_seam_between_two_monitors_only_counts_for_the_side_it_belongs_to() {
         // 主屏左边界 x=0 与左副屏右边界 x=-1 紧贴；各自只在自己的矩形里算角。
-        assert!(corner_hit(0, 0, PRIMARY, F_TL), "x=0 是主屏的左上角");
+        assert!(hits(0, 0, PRIMARY, F_TL), "x=0 是主屏的左上角");
         assert!(
-            !corner_hit(0, 0, LEFT_OF_PRIMARY, CORNER_MASK),
+            !hits(0, 0, LEFT_OF_PRIMARY, CORNER_MASK),
             "x=0 已经出了左副屏的范围，不是它的角"
         );
     }
@@ -664,9 +748,9 @@ mod tests {
             right: 3200,
             bottom: 720,
         };
-        assert!(corner_hit(3199, 719, small, F_BR), "小屏自己的右下角");
+        assert!(hits(3199, 719, small, F_BR), "小屏自己的右下角");
         assert!(
-            !corner_hit(1919, 1079, small, CORNER_MASK),
+            !hits(1919, 1079, small, CORNER_MASK),
             "主屏的右下角坐标不该命中小屏"
         );
     }
@@ -679,9 +763,9 @@ mod tests {
             right: 1920,
             bottom: 0,
         };
-        assert!(corner_hit(0, -1080, above, F_TL), "上方副屏的左上角");
+        assert!(hits(0, -1080, above, F_TL), "上方副屏的左上角");
         assert!(
-            !corner_hit(960, -1080, above, CORNER_MASK),
+            !hits(960, -1080, above, CORNER_MASK),
             "上边缘中段不该算角落"
         );
     }
@@ -689,8 +773,8 @@ mod tests {
     #[test]
     fn the_threshold_is_a_small_band_not_half_the_screen() {
         // 边界内 CORNER_THRESHOLD 像素算命中，再往里就不算。
-        assert!(corner_hit(CORNER_THRESHOLD, 0, PRIMARY, F_TL));
-        assert!(!corner_hit(CORNER_THRESHOLD + 1, 0, PRIMARY, F_TL));
+        assert!(hits(CORNER_THRESHOLD, 0, PRIMARY, F_TL));
+        assert!(!hits(CORNER_THRESHOLD + 1, 0, PRIMARY, F_TL));
     }
 
     #[test]
@@ -714,7 +798,7 @@ mod tests {
                     }
                 };
                 assert_eq!(
-                    corner_hit(x, y, PRIMARY, CORNER_MASK),
+                    hits(x, y, PRIMARY, CORNER_MASK),
                     old,
                     "({x}, {y}) 的判定与旧实现不一致"
                 );
@@ -728,11 +812,11 @@ mod tests {
         // 点并不在其中；此时不能把它当成那块的角。
         let gap_point = (-5, 2000);
         assert!(
-            !corner_hit(gap_point.0, gap_point.1, PRIMARY, CORNER_MASK),
+            !hits(gap_point.0, gap_point.1, PRIMARY, CORNER_MASK),
             "主屏之外的点不是主屏的角"
         );
         assert!(
-            !corner_hit(gap_point.0, gap_point.1, LEFT_OF_PRIMARY, CORNER_MASK),
+            !hits(gap_point.0, gap_point.1, LEFT_OF_PRIMARY, CORNER_MASK),
             "左副屏之外的点不是它的角"
         );
     }

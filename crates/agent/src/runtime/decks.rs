@@ -204,7 +204,7 @@ impl AgentState {
                 logging::debug(&format!(
                     "工作区 {id} 寄存的窗口(hwnd={hwnd})被外部恢复显示，移出它的寄存记录"
                 ));
-                // 程序集的窗口全被叫出来了，它也就算显示着了。
+                // 窗口组的窗口全被叫出来了，它也就算显示着了。
                 if self.prune_stashes() {
                     self.sync_tray();
                 }
@@ -233,7 +233,7 @@ impl AgentState {
         for hwnd in state.hidden_hwnds() {
             self.switch_hidden.remove(&hwnd);
         }
-        // 也属于隐藏着的程序集的窗口不跟着回来。
+        // 也属于隐藏着的窗口组的窗口不跟着回来。
         self.withhold_for_hidden_sets(&mut state);
         Some(self.controller.attach(state))
     }

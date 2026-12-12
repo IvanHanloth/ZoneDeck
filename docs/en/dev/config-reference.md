@@ -17,12 +17,13 @@ The settings window reads and writes the configuration automatically. This page 
 | `version` | string | Configuration schema version; only changes when the structure does. Currently `v3.3.2.0` |
 | `app_version` | string | The program version last seen; when it differs from the current one this is the first run after an update, and the core opens the settings window automatically. Empty by default |
 | `hotkey` | object | Keyboard hotkeys, all global; see below |
-| `setting` | object | Main settings; see below. 15 of its fields hold the active workspace's effective values |
+| `setting` | object | Main settings; see below. 22 of its fields hold the active workspace's effective values |
 | `notifications` | object | Notification switches; see below |
 | `verhub` | object | Updates / announcements; see below |
 | `decks` | object[] | Workspace list, never empty; see [Workspaces](#workspaces) |
+| `sets` | object[] | Window group list, same structure as `decks[]`; each group shows / hides on its own. For gestures see [Window group gestures](#window-group-gestures) |
 | `active_deck` | string | Id of the active workspace |
-| `global_scope` | object | Global settings: the defaults for the 15 per-workspace fields |
+| `global_scope` | object | Global settings: the defaults for the 22 per-workspace fields |
 | `window_rules` | object[] | Window rules (fine-grained); a mirror of the active workspace's rules, so hand edits have no effect |
 | `process_rules` | object[] | Process rules (coarse-grained); same as above |
 | `whitelist` | object[] | Whitelist: per-process opt-out of hiding / freezing / muting |
@@ -37,12 +38,12 @@ The configuration is stored in three layers, matching Global settings in the set
 
 | Layer | Fields | Description |
 | --- | --- | --- |
-| Global settings | `global_scope` | Defaults for the 15 per-workspace fields |
+| Global settings | `global_scope` | Defaults for the 22 per-workspace fields |
 | Custom | `decks[].overrides` | One workspace's overrides of Global settings; only Custom items are written |
-| Effective | These 15 fields in the top-level `setting`; the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied, plus its rules. The core only reads this layer at run time |
+| Effective | These 22 fields in the top-level `setting`; the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied, plus its rules. The core only reads this layer at run time |
 
 ::: warning Editing the effective values has no effect
-Every load recomputes these 15 top-level fields from `global_scope` and the active workspace's `overrides`, and replaces the top-level rules with the active workspace's. To edit by hand, change `global_scope`, `decks[].overrides` or `decks[].window_rules` / `process_rules` instead.
+Every load recomputes these 22 top-level fields from `global_scope` and the active workspace's `overrides`, and replaces the top-level rules with the active workspace's. To edit by hand, change `global_scope`, `decks[].overrides` or `decks[].window_rules` / `process_rules` instead.
 :::
 
 Hotkeys (`hotkey`) and the rest of `setting` are global: they are read and written at the top level and apply to every workspace. For the user's view see [Workspaces](/en/guide/workspaces); for how the core switches, see [Architecture](/en/dev/architecture#workspaces-and-configuration-layers).
@@ -63,17 +64,28 @@ If `active_deck` points to a workspace that does not exist, loading switches it 
 
 ### `decks[].overrides`
 
-Sparse: only Custom items are written. A missing key (or `null`) follows Global settings, and keeps following it when Global settings change. The allowed keys are the 15 fields below, with the same values as the matching `setting` fields. A value that happens to equal Global settings still counts as Custom; to make an item follow Global settings again, remove its key.
+Sparse: only Custom items are written. A missing key (or `null`) follows Global settings, and keeps following it when Global settings change. The allowed keys are the 22 fields below, with the same values as the matching `setting` fields. A value that happens to equal Global settings still counts as Custom; to make an item follow Global settings again, remove its key.
 
 ### Per-workspace fields
 
-15 fields, all from `setting`, matching `deck_scope!` in `crates/common/src/config/deck.rs` and `apps/config/ui/src/lib/domain/deckScopeFields.json`:
+22 fields, all from `setting`, matching `deck_scope!` in `crates/common/src/config/deck.rs` and `apps/config/ui/src/lib/domain/deckScopeFields.json`:
 
 | Page | Fields |
 | --- | --- |
-| Hiding | `mute_after_hide`, `send_before_hide`, `resume_media_after_show`, `minimize_before_hide`, `hide_current` |
+| Hiding | `mute_after_hide`, `send_before_hide`, `resume_media_after_show`, `minimize_before_hide`, `hide_current`, `hide_icon_after_hide`, `hide_config_after_hide` |
 | Power & Memory | `freeze_after_hide`, `enhanced_freeze`, `power_scope`, `efficiency_after_hide`, `efficiency_scope`, `trim_memory_after_freeze` |
-| Mouse & idle | `mouse_enabled`, `corners_enabled`, `auto_hide_enabled`, `auto_hide_time` |
+| Mouse & idle | `mouse_enabled`, `mouse`, `corners_enabled`, `top_left_hide`, `top_right_hide`, `bottom_left_hide`, `bottom_right_hide`, `auto_hide_enabled`, `auto_hide_time` |
+
+The mouse button bindings (`mouse`) and the corners (the four `*_hide` fields) vary by workspace; `mouse_enabled` and `corners_enabled` switch a whole channel, and a switched-off channel counts as unbound. The multi-click interval (`multi_click_ms`), restoring by pressing again (`allow_click_restore`), fast movement only (`corner_fast_only`) and restoring from a corner (`allow_move_restore`) are global and shared by every workspace and window group.
+
+### Window group gestures
+
+Window groups (`sets[]`) have the same structure as workspaces, `overrides` included, but `hide_current`, `hide_icon_after_hide` and `hide_config_after_hide` mean nothing to them and are dropped on load; their gestures **never follow Global settings**: on load, every window group gets explicit values for `mouse_enabled`, `mouse`, `corners_enabled`, the four `*_hide` fields, `auto_hide_enabled` and `auto_hide_time`, with missing ones filled in as off (`auto_hide_time` takes the value from `global_scope`). A new window group therefore has no gestures.
+
+- A window group's mouse buttons and corners toggle only that group, like its direct hotkey: a shown group is hidden; a hidden one is shown only if restoring by pressing again / from a corner is on.
+- A window group's idle auto-hide hides only that group, after its own idle time, and only once per idle stretch: if you bring it back during the same stretch it is not hidden again right away.
+- When the same gesture is bound to several targets (the active workspace and window groups, or several window groups), all of them fire, each toggling itself.
+- When the same button is bound with different click counts on different targets and the modifiers also fit (say a double click in one place and a triple click in another), the shorter one waits until the multi-click interval passes with no further click; another click in time cancels it.
 
 ## `hotkey`
 
@@ -81,9 +93,9 @@ All keyboard hotkeys are global and do not change with the workspace; each works
 
 | Combination | Keyboard hook | Don't pass through | Default | Function (group on the Hotkeys page) |
 | --- | --- | --- | --- | --- |
-| `hide_hotkey` | `hide_hook` | `hide_intercept` | `"Ctrl+Q"` | Hide / show windows (Hide & show) |
-| `hide_only_hotkey` | `hide_only_hook` | `hide_only_intercept` | `""` | [Hide windows only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
-| `show_only_hotkey` | `show_only_hook` | `show_only_intercept` | `""` | [Show windows only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
+| `hide_hotkey` | `hide_hook` | `hide_intercept` | `"Ctrl+Q"` | Hide / show current workspace (Hide & show) |
+| `hide_only_hotkey` | `hide_only_hook` | `hide_only_intercept` | `""` | [Hide current workspace only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
+| `show_only_hotkey` | `show_only_hook` | `show_only_intercept` | `""` | [Show current workspace only](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
 | `hide_foreground_hotkey` | `hide_foreground_hook` | `hide_foreground_intercept` | `""` | [Hide foreground window](/en/guide/hotkeys#one-way-hotkeys-and-hiding-the-foreground-window) (Hide & show) |
 | `deck_cycle_hotkey` | `deck_cycle_hook` | `deck_cycle_intercept` | `""` | Cycle workspaces (Workspaces) |
 | `capture_windows_hotkey` | `capture_windows_hook` | `capture_windows_intercept` | `""` | Add open windows (Workspaces) |
@@ -98,7 +110,7 @@ Hotkey strings support [richer combinations](/en/guide/hotkeys#richer-combinatio
 
 ## `setting`
 
-The 15 fields marked ✓ can be customized per workspace: their top-level values are the active workspace's effective values, so hand edits have no effect; see [Workspaces](#workspaces). The other fields are global and are read and written at the top level.
+The 22 fields marked ✓ can be customized per workspace: their top-level values are the active workspace's effective values, so hand edits have no effect; see [Workspaces](#workspaces). The other fields are global and are read and written at the top level.
 
 | Field | Type | Default | Per workspace | Feature |
 | --- | --- | --- | :---: | --- |
@@ -107,8 +119,8 @@ The 15 fields marked ✓ can be customized per workspace: their top-level values
 | `resume_media_after_show` | bool | `false` | ✓ | [Resume playback on restore](/en/guide/hiding#resume-playback-on-restore): depends on `send_before_hide`; the choice is fixed at hide time |
 | `minimize_before_hide` | bool | `false` | ✓ | [Minimise windows before hiding](/en/guide/hiding#minimise-windows-before-hiding) |
 | `hide_current` | bool | `true` | ✓ | [Also hide the active window](/en/guide/hiding#also-hide-the-active-window); does not apply when switching workspaces |
-| `hide_icon_after_hide` | bool | `false` | | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) |
-| `hide_config_after_hide` | bool | `false` (`true` when the key is missing from the file) | | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces |
+| `hide_icon_after_hide` | bool | `false` | ✓ | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon): uses the active workspace's effective value; window groups do not have it |
+| `hide_config_after_hide` | bool | `false` (`true` when the key is missing from the file) | ✓ | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): only applies to a settings window visible at that moment; does not apply when switching workspaces; window groups do not have it |
 | `tray_enabled` | bool | `true` | | [Show the tray icon](/en/guide/notifications#show-the-tray-icon); when false the icon never appears and balloons / badges go with it |
 | `tray_clicks` | object | See below | | [Tray icon click actions](/en/guide/notifications#tray-icon-click-actions) |
 | `tray_badges` | object | See below | | [Tray icon status](/en/guide/notifications#tray-icon-status) |
@@ -120,12 +132,14 @@ The 15 fields marked ✓ can be customized per workspace: their top-level values
 | `efficiency_scope` | string | `"self"` | ✓ | [Efficiency mode scope](/en/guide/freeze#scope), same values as `power_scope`, independent of the freezing scope |
 | `trim_memory_after_freeze` | bool | `false` | ✓ | [Reduce memory usage](/en/guide/freeze#reduce-memory-usage) (frozen processes only) |
 | `show_float_window` | bool | `false` | | Floating window (in development) |
-| `mouse` | object | See below | | The gesture for [hiding with mouse buttons](/en/guide/hotkeys#hiding-with-mouse-buttons): which buttons, how many clicks, which modifiers |
+| `mouse` | object | See below | ✓ | The bindings for [hiding with mouse buttons](/en/guide/hotkeys#hiding-with-mouse-buttons): which buttons, how many clicks, which modifiers |
 | `mouse_enabled` | bool | `true` | ✓ | Whether this workspace uses mouse buttons |
+| `multi_click_ms` | number | `350` | | Multi-click interval (milliseconds, 150–1000), shared by all buttons |
+| `allow_click_restore` | bool | `true` | | Restore by pressing the same button again while hidden |
 | `auto_hide_enabled` | bool | `false` | ✓ | [Auto-hide when idle](/en/guide/hotkeys#auto-hide-when-idle) |
 | `auto_hide_time` | number | `5` | ✓ | Idle time (minutes, 1–120) |
 | `corners_enabled` | bool | `true` | ✓ | Whether this workspace uses screen corners |
-| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | | Which corners [corner hiding](/en/guide/hotkeys#hiding-by-moving-to-a-screen-corner) uses |
+| `top_left_hide` / `top_right_hide` / `bottom_left_hide` / `bottom_right_hide` | bool | `false` | ✓ | Which corners [corner hiding](/en/guide/hotkeys#hiding-by-moving-to-a-screen-corner) uses |
 | `corner_fast_only` | bool | `true` | | Only trigger on fast movement |
 | `allow_move_restore` | bool | `false` | | Restore from a corner |
 | `log_retention_days` | number | `7` | | [Log retention](/en/guide/options#log-retention) (0 = off) |
@@ -162,8 +176,8 @@ Each button is a `MouseButton`: `{ enabled: bool, clicks: 1..=3, modifiers: stri
 | Field | Default | Description |
 | --- | --- | --- |
 | `left` / `middle` / `right` / `side1` / `side2` | See below | The trigger condition for each of the five buttons |
-| `multi_click_ms` | `350` | Multi-click interval (milliseconds, 150–1000) |
-| `allow_click_restore` | `true` | Allow restoring by pressing again |
+
+The multi-click interval and restoring by pressing again live at the top level of `setting` (`multi_click_ms`, `allow_click_restore`), not in `mouse`; values written inside `mouse` by earlier versions are moved up on load.
 
 ::: info Defaults for a fresh installation
 A fresh installation enables **a middle-button double click** (`middle.enabled = true`, `clicks = 2`) and leaves the other four off. An old configuration without a `mouse` section reads as **all off**.
@@ -210,7 +224,7 @@ The settings window reads this on start to decide whether to open the onboarding
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `pending` | `"fresh"` | Which guide is pending: `"fresh"` the full flow for a new install, `"upgrade"` after upgrading from v3.2.0 (old bindings were migrated into an app set), `""` none. Any other value reads as `""` |
+| `pending` | `"fresh"` | Which guide is pending: `"fresh"` the full flow for a new install, `"upgrade"` after upgrading from v3.2.0 (old bindings were migrated into a window group), `""` none. Any other value reads as `""` |
 | `version` | `0` | The guide version last finished or skipped; `0` means never |
 
 A file **without** an `onboarding` key counts as done (`pending` is `""`), so configurations from after v3.2 are not nagged; a file without `decks` (new, or from v3.2.0) is judged by the rule above instead.
@@ -271,30 +285,35 @@ ZoneDeck's own core and settings app (`ZoneDeck.exe` / `core.exe` / `config.exe`
 - **Newer schema**: a file whose `version` is newer than this program supports still loads, but a copy is saved as `config.json.<version>.bak` first; fields this program does not know are lost on the next save.
 - **The current version is written**: saving always writes the current schema version to `version`.
 - **Old bindings migrate automatically**: `hide_binding` → `window_rules`; the old mouse switches → `mouse` click triggers. Migration is **idempotent**.
-- **Configurations without workspaces**: when `decks` is missing, the 15 per-workspace fields of the top-level `setting` become `global_scope`, and the top-level rules move into a default workspace with id `default` (no Custom items), which becomes active.
+- **Configurations without workspaces**: when `decks` is missing, the 22 per-workspace fields of the top-level `setting` become `global_scope` (the old flat mouse switches are folded into `mouse` first, so mouse buttons and corners become Global settings), and a default workspace with id `default` (no Custom items) is created and made active. The v3.2.0 top-level rules move into a window group with id `set-legacy` that follows the main hide; its own gestures are all off.
 - **Switch notification**: a missing `notifications.on_deck_switch` takes the value of `on_show`, so the upgrade does not change whether switching workspaces raises a notification.
 - **Uppercase `PID`**: serialisation emits an uppercase `PID`, compatible with the old Python versions.
 
-### v3.3.1.0: hide / show hotkeys and "When hiding" become global
+### v3.3.1.0: hide / show hotkeys become global
 
-When a configuration's schema is older than `v3.3.1.0`, these 12 fields stop varying by workspace and become global:
+When a configuration's schema is older than `v3.3.1.0`, these 10 fields stop varying by workspace and become global:
 
 - `hotkey`: `hide_hotkey`, `hide_hook`, `hide_intercept`, `hide_only_hotkey`, `hide_only_hook`, `hide_only_intercept`, `show_only_hotkey`, `show_only_hook`, `show_only_intercept`;
-- `setting`: `hide_icon_after_hide`, `hide_config_after_hide`, `show_float_window`.
+- `setting`: `show_float_window`.
+
+The two "When hiding" options (`hide_icon_after_hide`, `hide_config_after_hide`) became global at the same time and later went back to being per-workspace: in such older configurations the values workspaces customized take effect as they are and are not migrated.
 
 1. The global value is the active workspace's effective value before the migration, which is the top-level value in the file. These keys in `global_scope` and in each workspace's `overrides` are no longer read and are not written again.
 2. Wherever another workspace's previous effective value (its own Custom item → Global settings → default) differs from the new global value, the difference is written to the log as a warning.
 3. On startup the core shows a one-time "Settings migrated" notification (not controlled by the notification switches) and writes the configuration back right away, which sets `version` to `v3.3.1.0`, so the next start is quiet. Smoke-test mode does not write back. If the settings app reads such a file first, it only writes the log entry.
 
-### v3.3.2.0: mouse and corner gestures become global
+### v3.3.2.0 development builds: gestures are per-workspace again
 
-When a configuration's schema is older than `v3.3.2.0`, the **gesture definitions** for mouse buttons and screen corners become global: `mouse`, the four `*_hide` fields, `corner_fast_only` and `allow_move_restore` leave the per-workspace fields, and two per-workspace channel switches are added, `mouse_enabled` and `corners_enabled` (both `true` by default). That takes the per-workspace fields from 20 down to 15.
+Development builds of v3.3.2 kept the mouse button and corner bindings in the global `setting`, with none in `global_scope` or the workspaces' `overrides`. They can be customized per workspace again; such a configuration loads without a migration notice, with two fixes:
 
-1. The global value is again the active workspace's effective value before the migration: the active workspace's `overrides`, then `global_scope`, then the top-level `setting` in the file, falling back to the default.
-2. A workspace that had every mouse button off (it has `overrides.mouse` with no button enabled) migrates to `mouse_enabled: false`, and one that overrode any corner and ended up with all four corners off migrates to `corners_enabled: false`. Either way its behaviour is unchanged.
-3. The workspaces whose channel was switched off this way, and every other workspace that differs from the new global value, are listed separately in the same "Settings migrated" notification and warning log, and `version` becomes `v3.3.2.0`.
+1. When there are workspaces and `global_scope` lacks `mouse` or a corner, the value of the same name in the top-level `setting` fills it in, so the old bindings keep working;
+2. When the top level of `setting` lacks `multi_click_ms` / `allow_click_restore`, they are moved up from `setting.mouse`.
+
+The same goes for the two "When hiding" options: development builds from v3.3.1 on kept them in `setting`. When `global_scope` lacks them, the values in `setting` fill them in (if `setting` lacks them too, they are read as a missing key would be: the tray icon stays, the settings window is hidden too).
+
+In older configurations (v3.3.0, v3.3.1) the gestures a workspace customized were already per-workspace and take effect as they are.
 
 ::: warning Hand-edited configurations
-- Numbers are clamped into range on load: `auto_hide_time` to 1–120, `mouse.multi_click_ms` to 150–1000, click counts to 1–3. Out-of-range values edited by hand are corrected silently, without a log entry.
-- Before v3.3.1.0 the hide / show hotkeys and the two "When hiding" options also varied by workspace, and editing any per-workspace field in the top-level `hotkey` / `setting` had no effect: it was overwritten with the active workspace's effective value on load. From v3.3.1.0 on, the top-level hide / show hotkeys (the 9 `hotkey` fields above) and the two "When hiding" options (`hide_icon_after_hide`, `hide_config_after_hide`) become the global values directly, so a value edited by hand back then takes effect now, and the active workspace's behaviour changes with it; from v3.3.2.0 on the same holds for the mouse and corner gestures. Editing the other 15 fields at the top level still has no effect.
+- Numbers are clamped into range on load: `auto_hide_time` to 1–120, `multi_click_ms` to 150–1000, click counts to 1–3 (the same holds inside `global_scope` and the `overrides` of workspaces and window groups). Out-of-range values edited by hand are corrected silently, without a log entry.
+- Before v3.3.1.0 the hide / show hotkeys also varied by workspace, and editing any per-workspace field in the top-level `hotkey` / `setting` had no effect: it was overwritten with the active workspace's effective value on load. From v3.3.1.0 on, the top-level hide / show hotkeys (the 9 `hotkey` fields above) become the global values directly, so a value edited by hand back then takes effect now, and the active workspace's behaviour changes with it. Editing the 22 per-workspace fields at the top level still has no effect.
 :::

@@ -33,6 +33,8 @@ function fullScope(over = {}) {
         resume_media_after_show: false,
         minimize_before_hide: false,
         hide_current: false,
+        hide_icon_after_hide: false,
+        hide_config_after_hide: true,
         freeze_after_hide: true,
         enhanced_freeze: false,
         power_scope: "tree",
@@ -43,6 +45,17 @@ function fullScope(over = {}) {
         corners_enabled: true,
         auto_hide_enabled: false,
         auto_hide_time: 10,
+        mouse: {
+            left: {enabled: false, clicks: 1, modifiers: ""},
+            middle: {enabled: true, clicks: 2, modifiers: ""},
+            right: {enabled: false, clicks: 1, modifiers: ""},
+            side1: {enabled: true, clicks: 1, modifiers: "Ctrl"},
+            side2: {enabled: false, clicks: 1, modifiers: ""},
+        },
+        top_left_hide: false,
+        top_right_hide: true,
+        bottom_left_hide: false,
+        bottom_right_hide: true,
         ...over,
     };
 }
@@ -74,16 +87,15 @@ describe("字段清单对账", () => {
 });
 
 describe("rowFields", () => {
-    it("鼠标与四角只剩两个通道开关，没有手势定义", () => {
-        const hotkeys = rowFields.flat().slice(0, 4);
-        expect(hotkeys).toEqual([
-            "mouse_enabled",
-            "corners_enabled",
-            "auto_hide_enabled",
-            "auto_hide_time",
+    it("鼠标与四角各成一行：通道开关连同它管着的绑定；机制不在工作区级", () => {
+        expect(rowFields.slice(0, 4)).toEqual([
+            ["mouse_enabled", "mouse"],
+            ["corners_enabled", "top_left_hide", "top_right_hide", "bottom_left_hide", "bottom_right_hide"],
+            ["auto_hide_enabled"],
+            ["auto_hide_time"],
         ]);
-        const gestures = ["mouse", "top_left_hide", "bottom_right_hide", "corner_fast_only", "allow_move_restore"];
-        expect(rowFields.flat().filter((f) => gestures.includes(f))).toEqual([]);
+        const mechanics = ["multi_click_ms", "allow_click_restore", "corner_fast_only", "allow_move_restore"];
+        expect(rowFields.flat().filter((f) => mechanics.includes(f))).toEqual([]);
     });
 
     it("不再有热键行", () => {
@@ -141,6 +153,21 @@ describe("scopeSections", () => {
         expect(sections[0].rows.map((r) => r.field)).toEqual(["power_scope", "freeze_after_hide"]);
     });
 
+    it("改了按键或某个角，整行算单独设置", () => {
+        const overrides = {top_left_hide: true, mouse: fullScope().mouse};
+        const rows = rowsByField(scopeSections(fullScope(overrides), overrides, t));
+        expect(rows.mouse_enabled.overridden).toBe(true);
+        expect(rows.corners_enabled.overridden).toBe(true);
+    });
+
+    it("窗口组的手势绑定是自己的，不列进单独设置", () => {
+        const overrides = {mouse_enabled: false, corners_enabled: false, auto_hide_time: 5, mute_after_hide: false};
+        const sections = scopeSections(fullScope(overrides), overrides, t, true, true);
+        expect(sections.flatMap((s) => s.rows).map((r) => r.field)).toEqual(["mute_after_hide"]);
+        expect(overriddenCount(fullScope(overrides), overrides, t, true)).toBe(1);
+        expect(overriddenCount(fullScope(overrides), overrides, t)).toBe(4);
+    });
+
     it("没登记的字段落进「其他」，不静默丢掉", () => {
         const sections = scopeSections(fullScope({some_new_knob: true}), {}, t);
         const other = sections.at(-1);
@@ -155,7 +182,27 @@ describe("formatField", () => {
         expect(formatField("mute_after_hide", scope, t)).toBe(zhCN["common.on"]);
         expect(formatField("power_scope", scope, t)).toBe(zhCN["power.scopeImage"]);
         expect(formatField("auto_hide_time", scope, t)).toBe(`10 ${zhCN["hotkeys.minutes"]}`);
-        expect(formatField("corners_enabled", scope, t)).toBe(zhCN["common.on"]);
+        expect(formatField("corners_enabled", scope, t)).toBe(
+            [zhCN["corner.topRight"], zhCN["corner.bottomRight"]].join(zhCN["common.listSep"]),
+        );
+    });
+
+    it("鼠标行列出绑定了的键与触发方式，不显示 [object Object]", () => {
+        const scope = fullScope();
+        const want = [
+            `${zhCN["mouse.middle"]} ${zhCN["mouse.doubleClick"]}`,
+            `${zhCN["mouse.side1"]} Ctrl + ${zhCN["mouse.singleClick"]}`,
+        ].join(zhCN["common.listSep"]);
+        expect(formatField("mouse_enabled", scope, t)).toBe(want);
+        expect(formatField("mouse", scope, t)).toBe(want);
+    });
+
+    it("通道关着显示「关」，开着却一个都没选显示「未启用」", () => {
+        const none = {top_left_hide: false, top_right_hide: false, bottom_left_hide: false, bottom_right_hide: false};
+        expect(formatField("mouse", fullScope({mouse_enabled: false}), t)).toBe(zhCN["common.off"]);
+        expect(formatField("top_left_hide", fullScope({corners_enabled: false}), t)).toBe(zhCN["common.off"]);
+        expect(formatField("corners_enabled", fullScope(none), t)).toBe(zhCN["mouse.notEnabled"]);
+        expect(formatField("mouse", fullScope({mouse: {}}), t)).toBe(zhCN["mouse.notEnabled"]);
     });
 
     it("没登记的字段按原始值显示", () => {

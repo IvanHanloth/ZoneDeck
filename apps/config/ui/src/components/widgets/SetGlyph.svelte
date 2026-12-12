@@ -1,6 +1,6 @@
 <script>
-    // 程序集的小图标：最多三扇小窗口扇形叠放，显示着时展开，隐藏时收进底下的一道槽里。
-    // 这是程序集列表里唯一的动效，只在显示 / 隐藏状态变化时发生，告诉用户刚才收起了什么。
+    // 窗口组的小图标：最多三扇小窗口扇形叠放，显示着时展开，隐藏时收进底下的一道槽里。
+    // 这是窗口组列表里唯一的动效，只在显示 / 隐藏状态变化时发生，告诉用户刚才收起了什么。
     import IconAppWindow from "~icons/lucide/app-window";
     import IconBoxes from "~icons/lucide/boxes";
     import IconRegex from "~icons/lucide/regex";
@@ -8,7 +8,7 @@
     import {previewItems} from "../../lib/domain/decks.js";
     import {deckRules} from "../../lib/stores/decks.svelte.js";
 
-    /** 画哪个程序集；`hidden` 为它此刻是否隐藏着。 */
+    /** 画哪个窗口组；`hidden` 为它此刻是否隐藏着。 */
     let {set, hidden = false} = $props();
 
     const items = $derived(previewItems(deckRules(set), 3).shown);

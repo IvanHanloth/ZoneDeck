@@ -189,7 +189,7 @@ impl AgentState {
         }
     }
 
-    /// 窗口在不在任何一份隐藏记录里（当前、各工作区抽屉、各程序集）。
+    /// 窗口在不在任何一份隐藏记录里（当前、各工作区抽屉、各窗口组）。
     pub(super) fn tracked_anywhere(&self, hwnd: i64) -> bool {
         self.controller.tracks_window(hwnd)
             || self
@@ -238,7 +238,7 @@ impl AgentState {
         self.adoption.members.insert(hwnd, active);
     }
 
-    /// 窗口是否被任何规则认领：各工作区与各程序集的规则、启用工作区的生效规则，以及常驻列表。
+    /// 窗口是否被任何规则认领：各工作区与各窗口组的规则、启用工作区的生效规则，以及常驻列表。
     fn claimed_by_rules(&self, window: &WindowInfo) -> bool {
         let mut probe = Config {
             window_rules: self.config.window_rules.clone(),
@@ -339,7 +339,7 @@ impl AgentState {
     }
 
     /// 只因切换工作区才寄存在抽屉里的常驻窗口放出来：它们在所有工作区都该显示。
-    /// 隐藏热键与程序集藏着的不动。
+    /// 隐藏热键与窗口组藏着的不动。
     pub(super) fn release_pinned_from_drawers(&mut self) {
         if self.config.pinned_windows.is_empty() || self.switch_hidden.is_empty() {
             return;

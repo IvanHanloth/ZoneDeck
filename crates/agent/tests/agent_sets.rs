@@ -1,5 +1,5 @@
-//! 端到端：程序集各自显示或隐藏，与工作区切换互不干扰，并守住显示规则——
-//! 窗口显示 =（属于当前工作区，或不属于任何工作区）且 不在任何隐藏着的程序集里。
+//! 端到端：窗口组各自显示或隐藏，与工作区切换互不干扰，并守住显示规则——
+//! 窗口显示 =（属于当前工作区，或不属于任何工作区）且 不在任何隐藏着的窗口组里。
 
 mod support;
 
@@ -31,7 +31,7 @@ fn rule(title: &str) -> WindowRule {
     WindowRule::from_regex(format!("^{title}$"))
 }
 
-/// 工作区 a 绑着 chat 与 work，工作区 b 什么都不绑；程序集 chat 只绑 chat。
+/// 工作区 a 绑着 chat 与 work，工作区 b 什么都不绑；窗口组 chat 只绑 chat。
 fn sets_config(t: &Titles) -> Config {
     let mut config = quiet_config();
     config.decks = vec![
@@ -79,12 +79,12 @@ fn a_set_hides_and_shows_only_its_own_windows() {
     let (_dir, agent) = start(r"\\.\pipe\zonedeck_test_sets_basic", &t);
 
     assert_eq!(agent.toggle_set("chat"), ["chat"]);
-    wait_until("隐藏程序集后它的窗口应被藏起", || {
+    wait_until("隐藏窗口组后它的窗口应被藏起", || {
         !chat.is_visible()
     });
     assert!(work.is_visible() && free.is_visible(), "别的窗口不受影响");
     assert_eq!(agent.status().hidden_sets, ["chat"]);
-    assert!(!agent.hidden(), "程序集不占用隐藏热键的状态");
+    assert!(!agent.hidden(), "窗口组不占用隐藏热键的状态");
 
     assert!(agent.toggle_set("chat").is_empty());
     wait_until("再切一次窗口应回来", || chat.is_visible());
@@ -112,11 +112,11 @@ fn a_hidden_set_survives_workspace_switches() {
     wait_until("切回 a，WORK 回来", || work.is_visible());
     assert!(
         !chat.is_visible(),
-        "聊天也属于 a，但程序集还隐藏着，切回 a 也不该露出来"
+        "聊天也属于 a，但窗口组还隐藏着，切回 a 也不该露出来"
     );
 
     agent.toggle_set("chat");
-    wait_until("在 a 里显示程序集，聊天回来", || {
+    wait_until("在 a 里显示窗口组，聊天回来", || {
         chat.is_visible()
     });
     agent.quit();
@@ -134,11 +134,11 @@ fn showing_a_set_leaves_windows_of_another_workspace_in_its_drawer() {
         id: "b".to_string(),
     });
 
-    assert!(agent.toggle_set("chat").is_empty(), "程序集显示着了");
+    assert!(agent.toggle_set("chat").is_empty(), "窗口组显示着了");
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(
         !chat.is_visible(),
-        "聊天只属于 a，当前是 b，显示程序集也不该把它放出来"
+        "聊天只属于 a，当前是 b，显示窗口组也不该把它放出来"
     );
     agent.send(Command::SwitchDeck {
         id: "a".to_string(),
@@ -160,16 +160,16 @@ fn hiding_a_set_takes_over_windows_already_in_a_drawer() {
     assert_eq!(
         agent.toggle_set("chat"),
         ["chat"],
-        "窗口已被工作区藏着，程序集照样算隐藏"
+        "窗口已被工作区藏着，窗口组照样算隐藏"
     );
     agent.send(Command::SwitchDeck {
         id: "a".to_string(),
     });
     std::thread::sleep(std::time::Duration::from_millis(300));
-    assert!(!chat.is_visible(), "程序集隐藏着，切回 a 聊天也不出来");
+    assert!(!chat.is_visible(), "窗口组隐藏着，切回 a 聊天也不出来");
 
     agent.toggle_set("chat");
-    wait_until("显示程序集后聊天回来", || chat.is_visible());
+    wait_until("显示窗口组后聊天回来", || chat.is_visible());
     agent.quit();
 }
 
@@ -182,10 +182,10 @@ fn quitting_brings_back_every_hidden_set() {
     agent.toggle_set("chat");
     wait_until("聊天被藏起", || !chat.is_visible());
     agent.quit();
-    assert!(chat.is_visible(), "退出时程序集藏着的窗口也要还回来");
+    assert!(chat.is_visible(), "退出时窗口组藏着的窗口也要还回来");
 }
 
-/// 默认工作区什么都不绑；程序集 chat 跟随主隐藏，程序集 work 不跟随。
+/// 默认工作区什么都不绑；窗口组 chat 跟随主隐藏，窗口组 work 不跟随。
 fn follower_config(t: &Titles) -> Config {
     let mut config = quiet_config();
     config.sets = vec![
@@ -218,15 +218,15 @@ fn a_set_that_follows_the_main_hide_goes_and_comes_with_it() {
 
     // 切换键：藏起来，再按一下回来。
     agent.send(Command::Toggle);
-    wait_until("主隐藏应把跟随的程序集一并藏起", || {
+    wait_until("主隐藏应把跟随的窗口组一并藏起", || {
         !chat.is_visible()
     });
     assert!(
         work.is_visible() && free.is_visible(),
-        "不跟随的程序集与别的窗口不动"
+        "不跟随的窗口组与别的窗口不动"
     );
     let status = agent.status();
-    assert!(status.hidden, "主隐藏状态算上跟随的程序集");
+    assert!(status.hidden, "主隐藏状态算上跟随的窗口组");
     assert_eq!(status.hidden_sets, ["chat"]);
     assert!(agent.hidden());
     agent.send(Command::Toggle);
@@ -240,18 +240,18 @@ fn a_set_that_follows_the_main_hide_goes_and_comes_with_it() {
     agent.send(Command::Show);
     wait_until("只显示也放出它", || chat.is_visible());
 
-    // 手动隐藏着的不跟随程序集，主显示不放出。
+    // 手动隐藏着的不跟随窗口组，主显示不放出。
     assert_eq!(agent.toggle_set("work"), ["work"]);
     wait_until("work 被手动藏起", || !work.is_visible());
     agent.send(Command::Toggle);
     wait_until("主隐藏藏起 chat", || !chat.is_visible());
     agent.send(Command::Toggle);
     wait_until("主显示放出 chat", || chat.is_visible());
-    assert!(!work.is_visible(), "手动藏起的程序集不归主显示管");
+    assert!(!work.is_visible(), "手动藏起的窗口组不归主显示管");
     assert_eq!(agent.status().hidden_sets, ["work"]);
-    assert!(!agent.status().hidden, "手动藏着的程序集不算主隐藏");
+    assert!(!agent.status().hidden, "手动藏着的窗口组不算主隐藏");
 
-    // 主隐藏之后手动显示跟随的程序集：它就不再算进主隐藏，切换键随之回到「隐藏」。
+    // 主隐藏之后手动显示跟随的窗口组：它就不再算进主隐藏，切换键随之回到「隐藏」。
     agent.send(Command::Toggle);
     wait_until("主隐藏藏起 chat", || !chat.is_visible());
     assert_eq!(
@@ -346,7 +346,7 @@ fn showing_a_set_keeps_its_pinned_windows_out_of_other_workspaces_drawers() {
     let t = titles("pinned");
     let chat = TestWindow::open(&t.chat);
     let mut config = sets_config(&t);
-    // chat 绑在 a 上，又常驻：常驻优先，在 b 里显示程序集也该回到桌面上。
+    // chat 绑在 a 上，又常驻：常驻优先，在 b 里显示窗口组也该回到桌面上。
     config.pinned_windows = vec![rule(&t.chat)];
     let (_dir, agent) = start_with(config, r"\\.\pipe\zonedeck_test_sets_pinned");
 
@@ -357,7 +357,7 @@ fn showing_a_set_keeps_its_pinned_windows_out_of_other_workspaces_drawers() {
     });
     assert!(agent.toggle_set("chat").is_empty());
     wait_until(
-        "常驻窗口不进 a 的抽屉，显示程序集就回来",
+        "常驻窗口不进 a 的抽屉，显示窗口组就回来",
         || chat.is_visible(),
     );
     agent.send(Command::SwitchDeck {
@@ -387,7 +387,7 @@ fn a_set_whose_windows_are_all_ignored_does_not_count_as_hidden() {
 
     assert!(
         agent.toggle_set("chat").is_empty(),
-        "白名单声明忽略隐藏，程序集什么都没藏，不算隐藏"
+        "白名单声明忽略隐藏，窗口组什么都没藏，不算隐藏"
     );
     assert!(chat.is_visible());
     agent.send(Command::Toggle);
@@ -396,7 +396,7 @@ fn a_set_whose_windows_are_all_ignored_does_not_count_as_hidden() {
     let status = agent.status();
     assert!(
         !status.hidden,
-        "主隐藏状态不因只有 Skip 记录的程序集变成隐藏"
+        "主隐藏状态不因只有 Skip 记录的窗口组变成隐藏"
     );
     assert!(status.hidden_sets.is_empty());
     agent.quit();

@@ -9,7 +9,6 @@ import {
     resolveScope,
     revertFields,
     sameValue,
-    settleChanges,
     syncScope,
 } from "./scope.js";
 
@@ -113,70 +112,6 @@ describe("mergeChanges", () => {
         next.mouse.middle.clicks = 3;
         expect(mergeChanges(overrides, next, effective)).toBe(true);
         expect(overrides.mouse.middle.clicks).toBe(3);
-    });
-});
-
-describe("settleChanges", () => {
-    const global = {mute_after_hide: true, freeze_after_hide: false};
-
-    it("进入时跟随全局，改了又改回：撤掉这条覆盖", () => {
-        const entryEffective = resolveScope({}, global);
-        const overrides = {freeze_after_hide: false};
-        expect(settleChanges(overrides, {}, {...entryEffective}, entryEffective)).toEqual([
-            "freeze_after_hide",
-        ]);
-        expect(overrides).toEqual({});
-    });
-
-    it("进入时跟随全局，改成了别的值：保留覆盖", () => {
-        const entryEffective = resolveScope({}, global);
-        const overrides = {freeze_after_hide: true};
-        settleChanges(overrides, {}, {...entryEffective, freeze_after_hide: true}, entryEffective);
-        expect(overrides).toEqual({freeze_after_hide: true});
-    });
-
-    it("进入时已单独设置，改回进入时的值：保留覆盖", () => {
-        const entryOverrides = {freeze_after_hide: true};
-        const entryEffective = resolveScope(entryOverrides, global);
-        const overrides = {freeze_after_hide: true};
-        settleChanges(overrides, entryOverrides, {...entryEffective}, entryEffective);
-        expect(overrides).toEqual({freeze_after_hide: true});
-    });
-
-    it("进入时已单独设置，改成与全局相同的值：仍是单独设置", () => {
-        const entryOverrides = {freeze_after_hide: true};
-        const entryEffective = resolveScope(entryOverrides, global);
-        const overrides = {freeze_after_hide: false};
-        settleChanges(overrides, entryOverrides, {...entryEffective, freeze_after_hide: false}, entryEffective);
-        expect(overrides).toEqual({freeze_after_hide: false});
-    });
-
-    it("同一次进入里打开再关回：覆盖项回到进入时的样子", () => {
-        const entryOverrides = {mute_after_hide: false};
-        const entryEffective = resolveScope(entryOverrides, global);
-        const overrides = structuredClone(entryOverrides);
-        let baseline = {...entryEffective};
-
-        const on = {...baseline, freeze_after_hide: true};
-        mergeChanges(overrides, on, baseline);
-        settleChanges(overrides, entryOverrides, on, entryEffective);
-        baseline = on;
-        expect(overrides).toEqual({mute_after_hide: false, freeze_after_hide: true});
-
-        const off = {...baseline, freeze_after_hide: false};
-        mergeChanges(overrides, off, baseline);
-        settleChanges(overrides, entryOverrides, off, entryEffective);
-        expect(overrides).toEqual(entryOverrides);
-    });
-
-    it("一行里只撤掉回到原值的字段", () => {
-        const g = {top_left_hide: false, top_right_hide: false, bottom_left_hide: false, bottom_right_hide: false};
-        const entryEffective = resolveScope({}, g);
-        const overrides = {top_left_hide: true, bottom_right_hide: false};
-        const snapshot = {...entryEffective, top_left_hide: true};
-        settleChanges(overrides, {}, snapshot, entryEffective);
-        expect(overrides).toEqual({top_left_hide: true});
-        expect(isRowOverridden(overrides, CORNERS)).toBe(true);
     });
 });
 
@@ -354,9 +289,9 @@ describe("syncScope", () => {
         page.outside({freeze_after_hide: true});
         expect(page.editing.freeze_after_hide).toBe(true);
 
-        // 关掉：回到进入时的值，覆盖项一并撤掉。
+        // 关掉：改回与全局相同的值，仍记为单独设置。
         page.set("freeze_after_hide", false);
-        expect(page.overrides).toEqual({});
+        expect(page.overrides).toEqual({freeze_after_hide: false});
         expect(page.editing.freeze_after_hide).toBe(page.effective.freeze_after_hide);
 
         // 再打开：重新记为覆盖，控件与实际值仍然一致。
@@ -365,14 +300,14 @@ describe("syncScope", () => {
         expect(page.editing.freeze_after_hide).toBe(page.effective.freeze_after_hide);
     });
 
-    it("同一次进入里点错又点回不留覆盖，改成别的值才留", () => {
+    it("改了又改回与全局相同的值：仍是单独设置，只有恢复全局才撤掉", () => {
         const page = open({id: "a", overrides: {}});
         page.set("mute_after_hide", false);
         expect(page.overrides).toEqual({mute_after_hide: false});
         page.set("mute_after_hide", true);
-        expect(page.overrides).toEqual({});
+        expect(page.overrides).toEqual({mute_after_hide: true});
         page.set("freeze_after_hide", true);
-        expect(page.overrides).toEqual({freeze_after_hide: true});
+        expect(page.overrides).toEqual({mute_after_hide: true, freeze_after_hide: true});
     });
 
     it("进入时已单独设置的项，改回进入时的值仍是单独设置", () => {
@@ -388,9 +323,9 @@ describe("syncScope", () => {
         page.set("freeze_after_hide", true);
         page.reload();
         expect(page.kinds).toEqual(["noop"]);
-        // 进入时没有这条覆盖，改回原值仍应撤掉它。
+        // 改回原值也仍是单独设置。
         page.set("freeze_after_hide", false);
-        expect(page.overrides).toEqual({});
+        expect(page.overrides).toEqual({freeze_after_hide: false});
     });
 
     it("重读时核心改过覆盖项：控件跟过去", () => {
@@ -411,9 +346,9 @@ describe("syncScope", () => {
         page.set("power_scope", "tree");
         expect(page.overrides).toEqual({power_scope: "tree"});
         page.set("power_scope", base.power_scope);
-        expect(page.overrides).toEqual({});
+        expect(page.overrides).toEqual({power_scope: base.power_scope});
         page.set("auto_hide_time", 30);
-        expect(page.overrides).toEqual({auto_hide_time: 30});
+        expect(page.overrides).toEqual({power_scope: base.power_scope, auto_hide_time: 30});
     });
 
     it("重读时核心改过全局值：没覆盖这一项的控件跟过去", () => {
@@ -441,19 +376,19 @@ describe("syncScope", () => {
         page.setGlobal({power_scope: "image"});
         expect(page.editing.power_scope).toBe("tree");
 
-        // 改别的行会走一次 settleChanges，刚点出的单独设置要留住。
+        // 改别的行时，刚点出的单独设置要留住。
         page.set("mute_after_hide", false);
         expect(page.overrides).toEqual({power_scope: "tree", mute_after_hide: false});
         expect(page.editing.power_scope).toBe(page.effective.power_scope);
     });
 
-    it("全局改过之后点错又点回：以新的全局值为准，不留覆盖", () => {
+    it("全局改过之后改了又改回：仍是单独设置", () => {
         const page = open({id: "a", overrides: {}});
         page.setGlobal({mute_after_hide: false});
         page.set("mute_after_hide", true);
         expect(page.overrides).toEqual({mute_after_hide: true});
         page.set("mute_after_hide", false);
-        expect(page.overrides).toEqual({});
+        expect(page.overrides).toEqual({mute_after_hide: false});
         expect(page.editing.mute_after_hide).toBe(page.effective.mute_after_hide);
     });
 });

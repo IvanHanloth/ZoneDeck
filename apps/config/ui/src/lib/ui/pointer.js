@@ -1,29 +1,16 @@
 // 鼠标 / 屏幕四角图示的元数据。
 
 import { t } from "../stores/i18n.svelte.js";
+import {describeTrigger as describe, MAX_CLICKS, MOUSE_PARTS} from "../domain/gestures.js";
 
-// 五颗键，对应 setting.mouse 的同名字段。
-export const MOUSE_PARTS = [
-  { key: "left", labelKey: "mouse.left" },
-  { key: "middle", labelKey: "mouse.middle" },
-  { key: "right", labelKey: "mouse.right" },
-  { key: "side1", labelKey: "mouse.side1" },
-  { key: "side2", labelKey: "mouse.side2" },
-];
-
-export const MAX_CLICKS = 3;
+// 五颗键，对应 mouse 的同名字段。
+export {MAX_CLICKS, MOUSE_PARTS};
 export const MIN_MULTI_CLICK_MS = 150;
 export const MAX_MULTI_CLICK_MS = 1000;
 
 /** 把一颗键的触发条件格式化为可读文本，如「Ctrl + 三击」。 */
 export function describeTrigger(button) {
-  if (!button?.enabled) return t("mouse.notEnabled");
-  const clicks = t(
-    ["mouse.singleClick", "mouse.doubleClick", "mouse.tripleClick"][
-      Math.min(Math.max(button.clicks, 1), MAX_CLICKS) - 1
-    ],
-  );
-  return button.modifiers ? `${button.modifiers} + ${clicks}` : clicks;
+  return describe(button, t);
 }
 
 // labelKey 用于演示配文，hideKey 是开关的读屏名称；cursor：该角在四角图示 viewBox 中的光标停靠点。

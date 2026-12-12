@@ -123,7 +123,6 @@
 
 {#snippet winLine(w)}
   <span class="wtitle">{w.title === NO_TITLE ? t("common.noTitleWindow") : w.title}</span>
-  <span class="meta">PID {w.PID}</span>
 {/snippet}
 
 {#snippet section(list, label)}
@@ -317,10 +316,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .meta {
-    color: var(--text-2);
-    font-size: 12px;
-    flex: none;
   }
 </style>

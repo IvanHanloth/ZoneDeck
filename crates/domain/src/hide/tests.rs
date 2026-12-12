@@ -3287,7 +3287,7 @@ fn hide_whitelist_can_skip_a_process_known_only_by_name() {
     );
 }
 
-/// 程序集：恢复某一组前，把也属于另一个隐藏着的程序集的窗口摘出来交给它。
+/// 窗口组：恢复某一组前，把也属于另一个隐藏着的窗口组的窗口摘出来交给它。
 #[test]
 fn split_off_moves_only_the_named_windows_and_their_lone_processes() {
     let mut config = Config {

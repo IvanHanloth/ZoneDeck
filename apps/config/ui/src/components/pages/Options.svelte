@@ -15,19 +15,18 @@
   import IconLifeBuoy from "~icons/lucide/life-buoy";
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
   import IconFileText from "~icons/lucide/file-text";
-  import IconEyeOff from "~icons/lucide/eye-off";
-  import IconSlidersHorizontal from "~icons/lucide/sliders-horizontal";
-  import IconCircleHelp from "~icons/lucide/circle-help";
-  import IconPanelBottom from "~icons/lucide/panel-bottom";
   import IconSunMoon from "~icons/lucide/sun-moon";
+  import IconBlend from "~icons/lucide/blend";
+  import IconGraduationCap from "~icons/lucide/graduation-cap";
+  import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
   import {app, openRestoreTool} from "../../lib/stores/app.svelte.js";
 import {restartCore, setAutostart, startCore} from "../../lib/stores/core.svelte.js";
 import {setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
 import {openInspector} from "../../lib/stores/windows.svelte.js";
-  import { openExternalOrToast } from "../../lib/services/verhub.js";
   import {openPrivacy} from "../../lib/services/links.js";
   import { LANGS, LANG_AUTO, LANG_NAMES, t } from "../../lib/stores/i18n.svelte.js";
   import { applyTheme, loadPreference, savePreference, themeOptions } from "../../lib/ui/theme.js";
+  import { backdropState, setMica } from "../../lib/stores/backdrop.svelte.js";
 
   let elevating = $state(false);
 
@@ -93,11 +92,6 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
 
   // 「以管理员身份自启」需先开启开机自启。
   const autostartOff = $derived(!app.autostart);
-
-  const trayOff = $derived(!s.tray_enabled);
-
-  // 系统设置的「任务栏」页，其他程序的托盘图标在那里逐个开关。
-  const TASKBAR_SETTINGS_URI = "ms-settings:taskbar";
 
   /** 检查器运行期间按钮置灰，避免叠开第二个覆盖层。 */
   let inspecting = $state(false);
@@ -181,43 +175,22 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
       <ComboBox bind:value={() => theme, setTheme} options={themeChoices} ariaLabel={t("options.appearance")} />
     {/snippet}
   </SettingsCard>
-</SettingsGroup>
-
-<TrayPanel />
-
-<SettingsGroup title={t("options.hidingCard")}>
   <SettingsCard
-    icon={IconEyeOff}
-    label={t("options.hideIcon")}
-    description={t("options.hideIconDesc")}
-    disabled={trayOff}
+    icon={IconBlend}
+    label={t("options.mica")}
+    description={backdropState.support === "solid" ? t("options.micaUnsupported") : t("options.micaDesc")}
+    disabled={backdropState.support === "solid"}
   >
     {#snippet control()}
       <ToggleSwitch
-        bind:checked={s.hide_icon_after_hide}
-        disabled={trayOff}
-        title={trayOff ? t("options.needTrayFirst") : ""}
+        bind:checked={() => backdropState.mica && backdropState.support !== "solid", setMica}
+        disabled={backdropState.support === "solid"}
       />
     {/snippet}
   </SettingsCard>
-  <SettingsCard
-    icon={IconSlidersHorizontal}
-    label={t("options.hideConfig")}
-    description={t("options.hideConfigDesc")}
-  >
-    {#snippet control()}<ToggleSwitch bind:checked={s.hide_config_after_hide} />{/snippet}
-  </SettingsCard>
-  <div class="links">
-    <button class="link" type="button" onclick={() => openExternalOrToast(t("options.helpOtherIconsUrl"))}>
-      <IconCircleHelp width="16" height="16" />
-      <span class="label">{t("options.helpOtherIcons")}</span>
-    </button>
-    <button class="link" type="button" onclick={() => openExternalOrToast(TASKBAR_SETTINGS_URI)}>
-      <IconPanelBottom width="16" height="16" />
-      <span class="label">{t("options.taskbarSettings")}</span>
-    </button>
-  </div>
 </SettingsGroup>
+
+<TrayPanel />
 
 <SettingsGroup title={t("options.logCard")}>
   <SettingsCard icon={IconCalendarClock} label={t("options.logRetention")} description={t("options.logRetentionDesc")}>
@@ -269,6 +242,15 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   />
 </SettingsGroup>
 
+<SettingsGroup title={t("options.onboardingCard")}>
+  <SettingsCard
+    icon={IconGraduationCap}
+    label={t("options.onboarding")}
+    description={t("options.onboardingDesc")}
+    onclick={() => openOnboarding("fresh")}
+  />
+</SettingsGroup>
+
 <SettingsGroup title={t("options.toolsCard")}>
   <SettingsCard icon={IconLifeBuoy} label={t("options.restoreTool")} description={t("options.restoreToolDesc")}>
     {#snippet control()}
@@ -293,27 +275,5 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
     font-size: 12px;
     color: var(--text-2);
     white-space: nowrap;
-  }
-
-  /* 左缘对齐分组标题 */
-  .links {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 8px 1px 2px;
-  }
-  .link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0;
-    color: var(--accent);
-  }
-  .link:hover .label {
-    text-decoration: underline;
-  }
-  .link:active {
-    color: var(--accent-pressed);
   }
 </style>

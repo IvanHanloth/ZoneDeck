@@ -17,12 +17,13 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `version` | string | 設定 schema 版本，結構變動時才動；目前為 `v3.3.2.0` |
 | `app_version` | string | 上次執行過的**程式**版本；與目前程式版本不符即「更新後首次啟動」，核心據此自動開啟設定介面。預設留空 |
 | `hotkey` | object | 鍵盤快速鍵，全部為全域設定，見下 |
-| `setting` | object | 主要設定，見下；其中 15 個欄位是啟用工作區的生效值 |
+| `setting` | object | 主要設定，見下；其中 22 個欄位是啟用工作區的生效值 |
 | `notifications` | object | 通知開關，見下 |
 | `verhub` | object | 更新／公告相關，見下 |
 | `decks` | object[] | 工作區清單，至少有一個，見[工作區](#工作區) |
+| `sets` | object[] | 視窗組清單，結構同 `decks[]`，各自獨立顯示／隱藏；手勢見[視窗組的手勢](#視窗組的手勢) |
 | `active_deck` | string | 目前啟用的工作區 id |
-| `global_scope` | object | 全域設定：可單獨設定的 15 個欄位的預設值 |
+| `global_scope` | object | 全域設定：可單獨設定的 22 個欄位的預設值 |
 | `window_rules` | object[] | 視窗規則（細粒度）；啟用工作區規則的鏡像，手動修改無效 |
 | `process_rules` | object[] | 處理程序規則（粗粒度）；同上 |
 | `whitelist` | object[] | 白名單：逐處理程序宣告略過隱藏／凍結／靜音 |
@@ -37,12 +38,12 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 | 層 | 欄位 | 說明 |
 | --- | --- | --- |
-| 全域設定 | `global_scope` | 可單獨設定的 15 個欄位的預設值 |
+| 全域設定 | `global_scope` | 可單獨設定的 22 個欄位的預設值 |
 | 單獨設定 | `decks[].overrides` | 某個工作區對全域設定的覆寫，只寫出單獨設定的項目 |
-| 生效值 | 頂層 `setting` 中的這 15 個欄位；頂層 `window_rules`／`process_rules` | 全域設定疊上啟用工作區的單獨設定，規則取自啟用工作區；核心執行時只讀這一層 |
+| 生效值 | 頂層 `setting` 中的這 22 個欄位；頂層 `window_rules`／`process_rules` | 全域設定疊上啟用工作區的單獨設定，規則取自啟用工作區；核心執行時只讀這一層 |
 
 ::: warning 頂層的生效值手動修改無效
-每次讀入設定都會依 `global_scope` 與啟用工作區的 `overrides` 重算頂層的這 15 個欄位，並以啟用工作區的規則覆寫頂層規則。要手動修改，請改 `global_scope`、`decks[].overrides` 或 `decks[].window_rules`／`process_rules`。
+每次讀入設定都會依 `global_scope` 與啟用工作區的 `overrides` 重算頂層的這 22 個欄位，並以啟用工作區的規則覆寫頂層規則。要手動修改，請改 `global_scope`、`decks[].overrides` 或 `decks[].window_rules`／`process_rules`。
 :::
 
 快速鍵（`hotkey`）與 `setting` 的其餘欄位是全域的，直接讀寫頂層，對所有工作區生效。使用者角度的說明見[工作區](/zh-tw/guide/workspaces)，核心如何切換見[系統架構](/zh-tw/dev/architecture#工作區與設定分層)。
@@ -63,17 +64,28 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 ### `decks[].overrides`
 
-稀疏存放：只寫出單獨設定的項目，鍵不存在或為 `null` 即跟隨全域設定，全域設定改了它也跟著變。可用的鍵就是下面 15 個欄位，取值與 `setting` 中的同名欄位相同。新值恰好等於全域設定時仍記為單獨設定；要讓某項重新跟隨全域，刪掉這個鍵即可。
+稀疏存放：只寫出單獨設定的項目，鍵不存在或為 `null` 即跟隨全域設定，全域設定改了它也跟著變。可用的鍵就是下面 22 個欄位，取值與 `setting` 中的同名欄位相同。新值恰好等於全域設定時仍記為單獨設定；要讓某項重新跟隨全域，刪掉這個鍵即可。
 
 ### 可單獨設定的欄位
 
-共 15 個，全部取自 `setting`，與 `crates/common/src/config/deck.rs` 的 `deck_scope!` 及 `apps/config/ui/src/lib/domain/deckScopeFields.json` 一致：
+共 22 個，全部取自 `setting`，與 `crates/common/src/config/deck.rs` 的 `deck_scope!` 及 `apps/config/ui/src/lib/domain/deckScopeFields.json` 一致：
 
 | 介面頁面 | 欄位 |
 | --- | --- |
-| 隱藏設定 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current` |
+| 隱藏設定 | `mute_after_hide`、`send_before_hide`、`resume_media_after_show`、`minimize_before_hide`、`hide_current`、`hide_icon_after_hide`、`hide_config_after_hide` |
 | 能效控制 | `freeze_after_hide`、`enhanced_freeze`、`power_scope`、`efficiency_after_hide`、`efficiency_scope`、`trim_memory_after_freeze` |
-| 滑鼠與閒置 | `mouse_enabled`、`corners_enabled`、`auto_hide_enabled`、`auto_hide_time` |
+| 滑鼠與閒置 | `mouse_enabled`、`mouse`、`corners_enabled`、`top_left_hide`、`top_right_hide`、`bottom_left_hide`、`bottom_right_hide`、`auto_hide_enabled`、`auto_hide_time` |
+
+滑鼠按鍵（`mouse`）與四角（四個 `*_hide`）的綁定隨工作區變化；`mouse_enabled`、`corners_enabled` 是整個通道的開關，關掉時綁定視同未設定。連按判定時間（`multi_click_ms`）、按鍵復原（`allow_click_restore`）、僅快速移動（`corner_fast_only`）與角落復原（`allow_move_restore`）是全域的，所有工作區與視窗組共用。
+
+### 視窗組的手勢
+
+視窗組（`sets[]`）與工作區結構相同，也有 `overrides`，但 `hide_current`、`hide_icon_after_hide`、`hide_config_after_hide` 對它沒有意義，讀入時捨棄；手勢**不跟隨全域設定**：讀入時每個視窗組的 `mouse_enabled`、`mouse`、`corners_enabled`、四個 `*_hide`、`auto_hide_enabled`、`auto_hide_time` 一律寫成明確的值，缺少的以「關」補上（`auto_hide_time` 取 `global_scope` 的值）。新建的視窗組因此沒有任何手勢。
+
+- 視窗組的滑鼠按鍵與四角只切換它自己，效果同它的直達快速鍵：顯示著就隱藏；隱藏著時，按鍵復原／角落復原開著才顯示出來。
+- 視窗組的閒置自動隱藏只隱藏它自己，依它自己的閒置時間；同一段閒置裡只隱藏一次，期間被叫出來的不會馬上又被隱藏。
+- 同一個手勢綁定給多個目標（啟用工作區與視窗組，或幾個視窗組）時全部觸發，各自切換自己。
+- 同一顆按鍵在不同目標上綁定了不同的連按次數、且輔助鍵也對得上時（如一處連按兩下、一處連按三下），較短的那個要等連按判定時間過去、確認沒有下一下才觸發；下一下來了它就作廢。
 
 ## `hotkey`
 
@@ -82,8 +94,8 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | 組合 | 低階鍵盤掛鉤 | 不傳遞 | 預設組合 | 功能（「快速鍵」頁的分組） |
 | --- | --- | --- | --- | --- |
 | `hide_hotkey` | `hide_hook` | `hide_intercept` | `"Ctrl+Q"` | 隱藏／顯示視窗（隱藏與顯示） |
-| `hide_only_hotkey` | `hide_only_hook` | `hide_only_intercept` | `""` | [僅隱藏視窗](/zh-tw/guide/hotkeys#單向快速鍵與隱藏前景視窗)（隱藏與顯示） |
-| `show_only_hotkey` | `show_only_hook` | `show_only_intercept` | `""` | [僅顯示視窗](/zh-tw/guide/hotkeys#單向快速鍵與隱藏前景視窗)（隱藏與顯示） |
+| `hide_only_hotkey` | `hide_only_hook` | `hide_only_intercept` | `""` | [僅隱藏目前工作區](/zh-tw/guide/hotkeys#單向快速鍵與隱藏前景視窗)（隱藏與顯示） |
+| `show_only_hotkey` | `show_only_hook` | `show_only_intercept` | `""` | [僅顯示目前工作區](/zh-tw/guide/hotkeys#單向快速鍵與隱藏前景視窗)（隱藏與顯示） |
 | `hide_foreground_hotkey` | `hide_foreground_hook` | `hide_foreground_intercept` | `""` | [隱藏前景視窗](/zh-tw/guide/hotkeys#單向快速鍵與隱藏前景視窗)（隱藏與顯示） |
 | `deck_cycle_hotkey` | `deck_cycle_hook` | `deck_cycle_intercept` | `""` | 循環切換工作區（工作區） |
 | `capture_windows_hotkey` | `capture_windows_hook` | `capture_windows_intercept` | `""` | 收錄目前視窗（工作區） |
@@ -98,7 +110,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 ## `setting`
 
-標 ✓ 的 15 個欄位可依工作區單獨設定：頂層的這些值是啟用工作區的生效值，手動修改無效，見[工作區](#工作區)。其餘欄位是全域設定，直接讀寫頂層。
+標 ✓ 的 22 個欄位可依工作區單獨設定：頂層的這些值是啟用工作區的生效值，手動修改無效，見[工作區](#工作區)。其餘欄位是全域設定，直接讀寫頂層。
 
 | 欄位 | 型別 | 預設 | 隨工作區 | 對應功能 |
 | --- | --- | --- | :---: | --- |
@@ -107,8 +119,8 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `resume_media_after_show` | bool | `false` | ✓ | [復原時繼續播放](/zh-tw/guide/hiding#復原時繼續播放)：依附於 `send_before_hide`，是否續播在隱藏那一刻定下 |
 | `minimize_before_hide` | bool | `false` | ✓ | [隱藏前先最小化視窗](/zh-tw/guide/hiding#隱藏前先最小化視窗) |
 | `hide_current` | bool | `true` | ✓ | [同時隱藏目前使用中的視窗](/zh-tw/guide/hiding#同時隱藏目前使用中的視窗)；切換工作區時不生效 |
-| `hide_icon_after_hide` | bool | `false` | | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示) |
-| `hide_config_after_hide` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效 |
+| `hide_icon_after_hide` | bool | `false` | ✓ | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示)：取啟用工作區的生效值；視窗組沒有這一項 |
+| `hide_config_after_hide` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | ✓ | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效；視窗組沒有這一項 |
 | `tray_enabled` | bool | `true` | | [顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；為假時圖示一直不顯示，氣泡與角標一併失效 |
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications#圖示狀態提示) |
@@ -120,12 +132,14 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `efficiency_scope` | string | `"self"` | ✓ | [效率模式範圍](/zh-tw/guide/freeze#作用範圍)，取值同 `power_scope`，與凍結的範圍互不影響 |
 | `trim_memory_after_freeze` | bool | `false` | ✓ | [降低記憶體佔用](/zh-tw/guide/freeze#降低記憶體佔用)（僅對被凍結的處理程序生效） |
 | `show_float_window` | bool | `false` | | 浮動視窗（開發中） |
-| `mouse` | object | 見下 | | [滑鼠按鍵隱藏](/zh-tw/guide/hotkeys#滑鼠按鍵隱藏)的手勢定義：哪幾顆按鍵、連按幾次、輔助鍵 |
+| `mouse` | object | 見下 | ✓ | [滑鼠按鍵隱藏](/zh-tw/guide/hotkeys#滑鼠按鍵隱藏)的綁定：哪幾顆按鍵、連按幾次、輔助鍵 |
 | `mouse_enabled` | bool | `true` | ✓ | 本工作區是否啟用滑鼠按鍵觸發 |
+| `multi_click_ms` | number | `350` | | 連按判定時間（毫秒，150–1000），所有按鍵共用 |
+| `allow_click_restore` | bool | `true` | | 按鍵復原：隱藏著時再按一次同樣的按鍵顯示出來 |
 | `auto_hide_enabled` | bool | `false` | ✓ | [閒置自動隱藏](/zh-tw/guide/hotkeys#閒置自動隱藏) |
 | `auto_hide_time` | number | `5` | ✓ | 閒置時間（分鐘，1–120） |
 | `corners_enabled` | bool | `true` | ✓ | 本工作區是否啟用螢幕四角觸發 |
-| `top_left_hide`／`top_right_hide`／`bottom_left_hide`／`bottom_right_hide` | bool | `false` | | [四角隱藏](/zh-tw/guide/hotkeys#移動到螢幕四角隱藏)開哪幾個角 |
+| `top_left_hide`／`top_right_hide`／`bottom_left_hide`／`bottom_right_hide` | bool | `false` | ✓ | [四角隱藏](/zh-tw/guide/hotkeys#移動到螢幕四角隱藏)開哪幾個角 |
 | `corner_fast_only` | bool | `true` | | 僅快速移動觸發 |
 | `allow_move_restore` | bool | `false` | | 角落復原 |
 | `log_retention_days` | number | `7` | | [記錄檔保留天數](/zh-tw/guide/options#記錄檔保留天數)（0 = 關閉） |
@@ -162,8 +176,8 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
 | `left`／`middle`／`right`／`side1`／`side2` | 見下 | 五顆按鍵各自的觸發條件 |
-| `multi_click_ms` | `350` | 連按判定時間（毫秒，150–1000） |
-| `allow_click_restore` | `true` | 允許再按一次復原 |
+
+連按判定時間與按鍵復原在 `setting` 頂層（`multi_click_ms`、`allow_click_restore`），不在 `mouse` 裡；早先寫在 `mouse` 裡的值讀入時移到頂層。
 
 ::: info 全新安裝預設
 全新安裝預設開啟**中鍵連按兩下**（`middle.enabled = true`，`clicks = 2`），其餘四顆關閉。設定檔缺 `mouse` 一節的舊設定讀進來則**全關**。
@@ -210,7 +224,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
-| `pending` | `"fresh"` | 待走的引導：`"fresh"` 全新安裝的完整流程，`"upgrade"` 從 v3.2.0 升級（移轉出了舊綁定的程式集），`""` 無需引導。其餘取值讀入時歸為 `""` |
+| `pending` | `"fresh"` | 待走的引導：`"fresh"` 全新安裝的完整流程，`"upgrade"` 從 v3.2.0 升級（移轉出了舊綁定的視窗組），`""` 無需引導。其餘取值讀入時歸為 `""` |
 | `version` | `0` | 最近一次走完或略過的引導版本，`0` 表示從未走過 |
 
 檔案裡**沒有** `onboarding` 鍵時按已走完處理（`pending` 為 `""`），v3.2 之後的舊設定不會被打擾；沒有 `decks` 的檔案（全新或 v3.2.0）則按上面的規則重新判定。
@@ -271,30 +285,35 @@ ZoneDeck 自身的核心與設定程式（`ZoneDeck.exe` / `core.exe` / `config.
 - **來自更高版本**：檔案的 `version` 高於本程式支援的版本時照常讀入，但先複製一份 `config.json.<版本>.bak` 留底；本程式不認識的欄位會在下次儲存時遺失。
 - **寫出目前版本**：儲存時 `version` 一律寫為目前的 schema 版本。
 - **舊綁定自動移轉**：`hide_binding` → `window_rules`；舊滑鼠開關 → `mouse` 連按觸發。移轉是**冪等**的。
-- **舊設定移轉出預設工作區**：沒有 `decks` 的設定讀入時，頂層 `setting` 中可單獨設定的 15 個欄位成為 `global_scope`，頂層規則收進 id 為 `default` 的預設工作區（不帶單獨設定），並設為啟用。
+- **舊設定移轉出預設工作區**：沒有 `decks` 的設定讀入時，頂層 `setting` 中可單獨設定的 22 個欄位成為 `global_scope`（舊的扁平滑鼠開關先併入 `mouse`，滑鼠按鍵與四角隨之成為全域設定），並新建 id 為 `default` 的預設工作區（不帶單獨設定）設為啟用。v3.2.0 的頂層規則收進 id 為 `set-legacy`、跟隨主隱藏的視窗組，它自己的手勢全關。
 - **切換通知**：缺 `notifications.on_deck_switch` 時取 `on_show` 的值，升級前後切換工作區是否顯示通知不變。
 - **`PID` 大寫**：序列化輸出使用大寫 `PID`，與舊 Python 版本相容。
 
-### v3.3.1.0：隱藏類快速鍵與「隱藏時」改為全域
+### v3.3.1.0：隱藏類快速鍵改為全域
 
-schema 早於 `v3.3.1.0` 的設定讀入時，以下 12 個欄位不再隨工作區變化，改為全域：
+schema 早於 `v3.3.1.0` 的設定讀入時，以下 10 個欄位不再隨工作區變化，改為全域：
 
 - `hotkey`：`hide_hotkey`、`hide_hook`、`hide_intercept`、`hide_only_hotkey`、`hide_only_hook`、`hide_only_intercept`、`show_only_hotkey`、`show_only_hook`、`show_only_intercept`；
-- `setting`：`hide_icon_after_hide`、`hide_config_after_hide`、`show_float_window`。
+- `setting`：`show_float_window`。
+
+「隱藏時」兩項（`hide_icon_after_hide`、`hide_config_after_hide`）當時也一併改為全域，後來又回到工作區層級：這類舊設定裡工作區的單獨設定原樣生效，不在移轉之列。
 
 1. 全域值取移轉前啟用工作區的生效值，也就是檔案頂層的值。`global_scope` 與各工作區 `overrides` 裡的這些鍵不再讀取，下次儲存時不再寫出。
 2. 其他工作區原本的生效值（自身的單獨設定 → 全域設定 → 預設值）與新的全域值不同時，逐項寫進警告記錄。
 3. 核心啟動時顯示一次「設定已移轉」通知（不受通知開關控制），並立即寫回設定，`version` 隨之變為 `v3.3.1.0`，下次啟動不再提示；冒煙測試模式不寫回。若設定程式先讀到這份檔案，只寫記錄檔。
 
-### v3.3.2.0：滑鼠與四角的手勢改為全域
+### v3.3.2.0 開發版：手勢回到工作區層級
 
-schema 早於 `v3.3.2.0` 的設定讀入時，滑鼠按鍵與四角的**手勢定義**改為全域：`mouse`、四個 `*_hide`、`corner_fast_only`、`allow_move_restore` 移出可單獨設定的欄位，新增 `mouse_enabled`、`corners_enabled` 兩個可單獨設定的通道開關（預設 `true`）。可單獨設定的欄位因此從 20 個減到 15 個。
+v3.3.2 的開發版曾把滑鼠按鍵與四角的綁定放在全域的 `setting` 裡，`global_scope` 與各工作區 `overrides` 裡沒有。現在它們重新可依工作區單獨設定，這類設定讀入時不報移轉，只做兩處修補：
 
-1. 全域值同樣取移轉前啟用工作區的生效值：依序取啟用工作區的 `overrides`、`global_scope`、檔案頂層 `setting`，都沒有時取預設值。
-2. 某個工作區原先把滑鼠按鍵全關（有 `overrides.mouse` 且其中沒有啟用的按鍵），移轉為它的 `mouse_enabled: false`；覆蓋過任一個角、且疊加後四個角都沒開的，移轉為 `corners_enabled: false`。這兩種情況下它的行為不變。
-3. 被這樣關掉通道的工作區，以及其餘與新全域值不同的工作區，分別寫進同一則「設定已移轉」通知與警告記錄檔，`version` 隨之變為 `v3.3.2.0`。
+1. 已有工作區、而 `global_scope` 缺 `mouse` 或某個角時，以頂層 `setting` 裡的同名值補上，原來的綁定照舊生效；
+2. `setting` 頂層缺 `multi_click_ms`／`allow_click_restore` 時，從 `setting.mouse` 裡移上來。
+
+「隱藏時」兩項同理：v3.3.1 起的開發版把它們放在 `setting` 裡，`global_scope` 缺這兩個鍵時以 `setting` 裡的值補上（`setting` 裡也沒有時依缺鍵的讀法，即通知區域圖示不隱藏、設定視窗一併隱藏）。
+
+更早的設定（v3.3.0、v3.3.1）裡工作區單獨設定的手勢本就是工作區層級的，原樣生效。
 
 ::: warning 手動修改過的設定
-- 讀入時數值會被限制在合法範圍：`auto_hide_time` 為 1–120，`mouse.multi_click_ms` 為 150–1000，連按次數為 1–3。手動改成的超出範圍值會被靜默修正，不寫記錄檔。
-- v3.3.1.0 之前，隱藏類快速鍵與「隱藏時」兩項也隨工作區變化，手動修改頂層 `hotkey`／`setting` 裡隨工作區變化的欄位不會生效，讀入時會被啟用工作區的生效值覆寫。升級到 v3.3.1.0 後，頂層的隱藏類快速鍵（上面 9 個 `hotkey` 欄位）和「隱藏時」兩項（`hide_icon_after_hide`、`hide_config_after_hide`）直接成為全域值；升級到 v3.3.2.0 後，滑鼠與四角的手勢定義同樣如此。其餘 15 個欄位手動修改仍然無效。
+- 讀入時數值會被限制在合法範圍：`auto_hide_time` 為 1–120，`multi_click_ms` 為 150–1000，連按次數為 1–3（`global_scope`、各工作區與視窗組的 `overrides` 裡同樣如此）。手動改成的超出範圍值會被靜默修正，不寫記錄檔。
+- v3.3.1.0 之前，隱藏類快速鍵也隨工作區變化，手動修改頂層 `hotkey`／`setting` 裡隨工作區變化的欄位不會生效，讀入時會被啟用工作區的生效值覆寫。升級到 v3.3.1.0 後，頂層的隱藏類快速鍵（上面 9 個 `hotkey` 欄位）直接成為全域值。可單獨設定的 22 個欄位手動修改頂層仍然無效。
 :::

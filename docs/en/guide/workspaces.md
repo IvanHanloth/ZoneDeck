@@ -47,7 +47,7 @@ Every item on the Mouse & idle, Hiding and Power & Memory pages has a global val
 - **Custom settings** on the Overview lists every Custom item of the workspace; reset them one by one, or all at once with **Reset all to global**.
 - In Global settings, a row that some workspaces customize shows "Custom in workspaces: N"; open it to see each workspace's value and reset them one at a time.
 
-Changing an item and then changing it back during the same visit to a workspace page leaves nothing Custom behind.
+Once you change an item it stays Custom, even if its value now matches the global one. Only **Reset to global** makes it follow the global value again.
 
 ### What follows the workspace
 

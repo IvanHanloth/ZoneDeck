@@ -12,6 +12,9 @@
   import IconRegex from "~icons/lucide/regex";
   import StepFrame from "../StepFrame.svelte";
   import TextBox from "../../fluent/TextBox.svelte";
+  import SettingsCard from "../../fluent/SettingsCard.svelte";
+  import ToggleSwitch from "../../fluent/ToggleSwitch.svelte";
+  import IconMonitor from "~icons/lucide/monitor";
   import HotkeyRecorder from "../../widgets/HotkeyRecorder.svelte";
   import { back, next } from "../../../lib/stores/onboarding.svelte.js";
   import { t } from "../../../lib/stores/i18n.svelte.js";
@@ -338,6 +341,22 @@
       {/if}
     </div>
 
+    <!-- 切换时在屏幕中央显示工作区名；与「通用设置」里的同一开关，默认关闭。 -->
+    <div class="osd">
+      <SettingsCard
+        icon={IconMonitor}
+        label={t("notify.deckSwitchOsd")}
+        description={t("notify.deckSwitchOsdDesc")}
+      >
+        {#snippet control()}
+          <ToggleSwitch
+            bind:checked={app.config.notifications.deck_switch_osd}
+            ariaLabel={t("notify.deckSwitchOsd")}
+          />
+        {/snippet}
+      </SettingsCard>
+    </div>
+
     {#snippet footer()}
       <button type="button" class="ob-btn secondary" onclick={back}>{t("onboarding.common.back")}</button>
       <span class="ob-spacer"></span>
@@ -349,6 +368,9 @@
 <style>
   .ws-step {
     height: 100%;
+  }
+  .osd {
+    margin-top: 14px;
   }
   /* 导语按设计稿分两行 */
   .ws-step :global(.ob-lead) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   GLOBAL_HOTKEYS,
   collectHotkeys,
+  hotkeyTable,
   findDuplicate,
   isModifierKey,
   isModifierOnly,
@@ -183,6 +184,30 @@ describe("collectHotkeys", () => {
     const entries = collectHotkeys({}, t);
     expect(entries).toHaveLength(8);
     expect(entries.every((e) => e.combo === "")).toBe(true);
+  });
+});
+
+describe("hotkeyTable", () => {
+  const t = (key, vars) => (vars ? `t:${key}:${vars.name}` : `t:${key}`);
+
+  it("只列已设置的热键，顺序为热键页、工作区、窗口组", () => {
+    const config = {
+      hotkey: { hide_hotkey: "Ctrl+Q", hide_only_hotkey: "", close_hotkey: "  " },
+      decks: [
+        { id: "a", name: "工作", hotkey: "Alt+1" },
+        { id: "b", name: "摸鱼", hotkey: "" },
+      ],
+      sets: [{ id: "s", name: "音乐", hotkey: "Alt+M" }],
+    };
+    expect(hotkeyTable(config, t)).toEqual([
+      { combo: "Ctrl+Q", action: "t:hotkeys.hideShow" },
+      { combo: "Alt+1", action: "t:globalHotkeys.tableDeck:工作" },
+      { combo: "Alt+M", action: "t:globalHotkeys.tableSet:音乐" },
+    ]);
+  });
+
+  it("什么都没设置时为空", () => {
+    expect(hotkeyTable({}, t)).toEqual([]);
   });
 });
 

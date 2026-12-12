@@ -59,7 +59,7 @@ pub enum Msg {
     DeckOsdPosition,
     DeckUnnamed,
     DeckDefault,
-    // 程序集：切换键的功能名、未命名时的显示名、从 v3.2.0 迁移来的那一组未命名时的显示名、托盘菜单里的勾选项。
+    // 窗口组：切换键的功能名、未命名时的显示名、从 v3.2.0 迁移来的那一组未命名时的显示名、托盘菜单里的勾选项。
     HotkeyNameSetToggle,
     SetUnnamed,
     SetLegacy,
@@ -71,24 +71,14 @@ pub enum Msg {
     CaptureNoneTitle,
     CaptureNoneBody,
     ScopeMigratedTitle,
-    // 迁移通知的正文按实际发生的波次选一条。
+    // 迁移通知的正文。
     ScopeMigratedBody,
-    GestureMigratedBody,
-    ScopeAndGestureMigratedBody,
-    // 迁移明细：逐波的引子、逐项的写法与取值的写法。
+    // 迁移明细：引子、逐项的写法与取值的写法。
     MigrationMovedFields,
-    MigrationGestures,
-    MigrationChannelsClosed,
     MigrationDeckField,
-    MigrationDeckItems,
     MigrationValueOn,
     MigrationValueOff,
     MigrationValueUnset,
-    // 迁移明细里点名的手势，与配置界面的标题一致。
-    GestureNameMouse,
-    GestureNameCorners,
-    GestureNameFastOnly,
-    GestureNameCornerRestore,
     ErrReloadConfig,
     ErrCoreExited,
     ErrNotifyCore,
@@ -158,10 +148,10 @@ impl Msg {
             Msg::HotkeyDuplicateBody => {
                 "「{name}」的热键 {hotkey} 与 ZoneDeck 的「{other}」热键重复，本次不生效。请在设置里为它换一个组合。"
             }
-            Msg::HotkeyNameHideShow => "隐藏 / 显示窗口",
+            Msg::HotkeyNameHideShow => "隐藏 / 显示当前工作区",
             Msg::HotkeyNameCloseApp => "关闭核心",
-            Msg::HotkeyNameHideOnly => "仅隐藏窗口",
-            Msg::HotkeyNameShowOnly => "仅显示窗口",
+            Msg::HotkeyNameHideOnly => "仅隐藏当前工作区",
+            Msg::HotkeyNameShowOnly => "仅显示当前工作区",
             Msg::HotkeyNameHideForeground => "隐藏前台窗口",
             Msg::HotkeyNameDeckCycle => "循环切换工作区",
             Msg::HotkeyNameDeckDirect => "切换到工作区『{name}』",
@@ -170,8 +160,8 @@ impl Msg {
             Msg::DeckOsdPosition => "工作区 {index} / {count}",
             Msg::DeckUnnamed => "工作区 {index}",
             Msg::DeckDefault => "默认工作区",
-            Msg::HotkeyNameSetToggle => "显示 / 隐藏程序集『{name}』",
-            Msg::SetUnnamed => "程序集 {index}",
+            Msg::HotkeyNameSetToggle => "显示 / 隐藏窗口组『{name}』",
+            Msg::SetUnnamed => "窗口组 {index}",
             Msg::SetLegacy => "原隐藏列表",
             Msg::MenuSetItem => "显示「{name}」",
             Msg::HotkeyNameCaptureWindows => "收录当前窗口",
@@ -182,32 +172,15 @@ impl Msg {
             Msg::CaptureNoneBody => "当前没有可见且带标题的窗口，或它们都已经绑定过了",
             Msg::ScopeMigratedTitle => "设置已迁移",
             Msg::ScopeMigratedBody => {
-                "隐藏类热键与「隐藏时」选项改为全局设置，个别工作区原来的值已统一，详见日志。"
-            }
-            Msg::GestureMigratedBody => {
-                "鼠标与四角的手势改为全局设置，个别工作区原来的设置已统一，详见日志。"
-            }
-            Msg::ScopeAndGestureMigratedBody => {
-                "隐藏类热键、「隐藏时」选项与鼠标、四角的手势改为全局设置，个别工作区原来的值已统一，详见日志。"
+                "隐藏类热键与悬浮窗开关改为全局设置，个别工作区原来的值已统一，详见日志。"
             }
             Msg::MigrationMovedFields => {
-                "隐藏类热键与「隐藏时」选项改为全局设置，以下工作区原来的值已统一：{items}"
-            }
-            Msg::MigrationGestures => {
-                "鼠标与四角的手势改为全局设置，以下工作区原来的设置已统一：{items}"
-            }
-            Msg::MigrationChannelsClosed => {
-                "以下工作区原来没开这类手势，已改为关掉对应的通道开关，行为不变：{items}"
+                "隐藏类热键与悬浮窗开关改为全局设置，以下工作区原来的值已统一：{items}"
             }
             Msg::MigrationDeckField => "「{deck}」{field}：{old} → {new}",
-            Msg::MigrationDeckItems => "「{deck}」{items}",
             Msg::MigrationValueOn => "开",
             Msg::MigrationValueOff => "关",
             Msg::MigrationValueUnset => "未设置",
-            Msg::GestureNameMouse => "鼠标按键隐藏",
-            Msg::GestureNameCorners => "移动到屏幕四角隐藏",
-            Msg::GestureNameFastOnly => "仅快速移动触发",
-            Msg::GestureNameCornerRestore => "角落恢复",
             Msg::ErrReloadConfig => "重载配置失败：{err}",
             Msg::ErrCoreExited => "核心已退出",
             Msg::ErrNotifyCore => "无法通知核心",
@@ -274,10 +247,10 @@ impl Msg {
             Msg::HotkeyDuplicateBody => {
                 "{hotkey} for \"{name}\" is the same as ZoneDeck's \"{other}\" hotkey and will not work. Pick another combination for it in the settings."
             }
-            Msg::HotkeyNameHideShow => "Hide / show windows",
+            Msg::HotkeyNameHideShow => "Hide / show current workspace",
             Msg::HotkeyNameCloseApp => "Close the core",
-            Msg::HotkeyNameHideOnly => "Hide windows only",
-            Msg::HotkeyNameShowOnly => "Show windows only",
+            Msg::HotkeyNameHideOnly => "Hide current workspace only",
+            Msg::HotkeyNameShowOnly => "Show current workspace only",
             Msg::HotkeyNameHideForeground => "Hide foreground window",
             Msg::HotkeyNameDeckCycle => "Cycle workspaces",
             Msg::HotkeyNameDeckDirect => "Switch to workspace “{name}”",
@@ -286,8 +259,8 @@ impl Msg {
             Msg::DeckOsdPosition => "Workspace {index} of {count}",
             Msg::DeckUnnamed => "Workspace {index}",
             Msg::DeckDefault => "Default workspace",
-            Msg::HotkeyNameSetToggle => "Show / hide app set “{name}”",
-            Msg::SetUnnamed => "App set {index}",
+            Msg::HotkeyNameSetToggle => "Show / hide window group “{name}”",
+            Msg::SetUnnamed => "Window group {index}",
             Msg::SetLegacy => "Previous hide list",
             Msg::MenuSetItem => "Show “{name}”",
             Msg::HotkeyNameCaptureWindows => "Add open windows",
@@ -300,32 +273,15 @@ impl Msg {
             }
             Msg::ScopeMigratedTitle => "Settings migrated",
             Msg::ScopeMigratedBody => {
-                "The hide / show hotkeys and the “When hiding” options are now shared by all workspaces. Values that differed in some workspaces were unified; see the log for details."
-            }
-            Msg::GestureMigratedBody => {
-                "The mouse and screen-corner gestures are now shared by all workspaces. Settings that differed in some workspaces were unified; see the log for details."
-            }
-            Msg::ScopeAndGestureMigratedBody => {
-                "The hide / show hotkeys, the “When hiding” options and the mouse and screen-corner gestures are now shared by all workspaces. Values that differed in some workspaces were unified; see the log for details."
+                "The hide / show hotkeys and the floating window switch are now shared by all workspaces. Values that differed in some workspaces were unified; see the log for details."
             }
             Msg::MigrationMovedFields => {
-                "The hide / show hotkeys and the “When hiding” options are now shared by all workspaces. These workspace values were unified: {items}"
-            }
-            Msg::MigrationGestures => {
-                "The mouse and screen-corner gestures are now shared by all workspaces. These workspace settings were unified: {items}"
-            }
-            Msg::MigrationChannelsClosed => {
-                "These workspaces had no such gesture switched on, so the matching channel is now off for them and nothing changes: {items}"
+                "The hide / show hotkeys and the floating window switch are now shared by all workspaces. These workspace values were unified: {items}"
             }
             Msg::MigrationDeckField => "“{deck}” {field}: {old} → {new}",
-            Msg::MigrationDeckItems => "“{deck}”: {items}",
             Msg::MigrationValueOn => "on",
             Msg::MigrationValueOff => "off",
             Msg::MigrationValueUnset => "not set",
-            Msg::GestureNameMouse => "Hide with mouse buttons",
-            Msg::GestureNameCorners => "Hide by moving to a screen corner",
-            Msg::GestureNameFastOnly => "Only trigger on fast movement",
-            Msg::GestureNameCornerRestore => "Restore from a corner",
             Msg::ErrReloadConfig => "Failed to reload configuration: {err}",
             Msg::ErrCoreExited => "The core has exited",
             Msg::ErrNotifyCore => "Cannot reach the core",
@@ -392,10 +348,10 @@ impl Msg {
             Msg::HotkeyDuplicateBody => {
                 "「{name}」的快速鍵 {hotkey} 與 ZoneDeck 的「{other}」快速鍵重複，本次不生效。請在設定中為它改用其他組合。"
             }
-            Msg::HotkeyNameHideShow => "隱藏 / 顯示視窗",
+            Msg::HotkeyNameHideShow => "隱藏 / 顯示目前工作區",
             Msg::HotkeyNameCloseApp => "關閉核心",
-            Msg::HotkeyNameHideOnly => "僅隱藏視窗",
-            Msg::HotkeyNameShowOnly => "僅顯示視窗",
+            Msg::HotkeyNameHideOnly => "僅隱藏目前工作區",
+            Msg::HotkeyNameShowOnly => "僅顯示目前工作區",
             Msg::HotkeyNameHideForeground => "隱藏前景視窗",
             Msg::HotkeyNameDeckCycle => "循環切換工作區",
             Msg::HotkeyNameDeckDirect => "切換到工作區『{name}』",
@@ -404,8 +360,8 @@ impl Msg {
             Msg::DeckOsdPosition => "工作區 {index} / {count}",
             Msg::DeckUnnamed => "工作區 {index}",
             Msg::DeckDefault => "預設工作區",
-            Msg::HotkeyNameSetToggle => "顯示 / 隱藏程式集『{name}』",
-            Msg::SetUnnamed => "程式集 {index}",
+            Msg::HotkeyNameSetToggle => "顯示 / 隱藏視窗組『{name}』",
+            Msg::SetUnnamed => "視窗組 {index}",
             Msg::SetLegacy => "原隱藏清單",
             Msg::MenuSetItem => "顯示「{name}」",
             Msg::HotkeyNameCaptureWindows => "收錄目前視窗",
@@ -416,32 +372,15 @@ impl Msg {
             Msg::CaptureNoneBody => "目前沒有可見且帶標題的視窗，或它們都已經綁定過了",
             Msg::ScopeMigratedTitle => "設定已移轉",
             Msg::ScopeMigratedBody => {
-                "隱藏類快速鍵與「隱藏時」選項改為所有工作區共用，個別工作區原本的值已統一，詳見記錄檔。"
-            }
-            Msg::GestureMigratedBody => {
-                "滑鼠與四角的手勢改為所有工作區共用，個別工作區原本的設定已統一，詳見記錄檔。"
-            }
-            Msg::ScopeAndGestureMigratedBody => {
-                "隱藏類快速鍵、「隱藏時」選項與滑鼠、四角的手勢改為所有工作區共用，個別工作區原本的值已統一，詳見記錄檔。"
+                "隱藏類快速鍵與懸浮視窗開關改為所有工作區共用，個別工作區原本的值已統一，詳見記錄檔。"
             }
             Msg::MigrationMovedFields => {
-                "隱藏類快速鍵與「隱藏時」選項改為所有工作區共用，以下工作區原本的值已統一：{items}"
-            }
-            Msg::MigrationGestures => {
-                "滑鼠與四角的手勢改為所有工作區共用，以下工作區原本的設定已統一：{items}"
-            }
-            Msg::MigrationChannelsClosed => {
-                "以下工作區原本沒開這類手勢，已改為關掉對應的通道開關，行為不變：{items}"
+                "隱藏類快速鍵與懸浮視窗開關改為所有工作區共用，以下工作區原本的值已統一：{items}"
             }
             Msg::MigrationDeckField => "「{deck}」{field}：{old} → {new}",
-            Msg::MigrationDeckItems => "「{deck}」{items}",
             Msg::MigrationValueOn => "開",
             Msg::MigrationValueOff => "關",
             Msg::MigrationValueUnset => "未設定",
-            Msg::GestureNameMouse => "滑鼠按鍵隱藏",
-            Msg::GestureNameCorners => "移動到螢幕四角隱藏",
-            Msg::GestureNameFastOnly => "僅快速移動觸發",
-            Msg::GestureNameCornerRestore => "角落復原",
             Msg::ErrReloadConfig => "重新載入設定失敗：{err}",
             Msg::ErrCoreExited => "核心已結束",
             Msg::ErrNotifyCore => "無法通知核心",

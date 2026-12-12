@@ -72,7 +72,7 @@ The error message names the path it failed on, which tells you which folder is a
 
 ## Will updating lose my configuration?
 
-No. Older `config.json` files load as they are, so your bindings, hotkeys and options are preserved, and the flat bindings from v2 are migrated to the new rule format automatically. The first upgrade to a version with workspaces puts your existing bindings into the "Default workspace" and turns your existing settings into Global settings. When upgrading from a version before v3.3.1.0, the three hide / show hotkeys and the two "When hiding" options become shared by all workspaces; if some workspace had different values, the core shows a one-time "Settings migrated" notification and the log lists the details.
+No. Older `config.json` files load as they are, so your bindings, hotkeys and options are preserved, and the flat bindings from v2 are migrated to the new rule format automatically. The first upgrade to a version with workspaces puts your existing bindings into the "Default workspace" and turns your existing settings into Global settings. When upgrading from a version before v3.3.1.0, the three hide / show hotkeys become shared by all workspaces; if some workspace had different values, the core shows a one-time "Settings migrated" notification and the log lists the details.
 
 ## Which systems does ZoneDeck support?
 

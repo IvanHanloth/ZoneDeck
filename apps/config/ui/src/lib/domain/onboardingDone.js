@@ -4,7 +4,7 @@
 /** 鼠标按键字段，顺序同 setting.mouse 与 MousePicker。 */
 const MOUSE_KEYS = ["left", "middle", "right", "side1", "side2"];
 
-/** 托盘示意里最多列几个工作区 / 程序集，再多就省略，免得示意图比卡片还高。 */
+/** 托盘示意里最多列几个工作区 / 窗口组，再多就省略，免得示意图比卡片还高。 */
 export const TRAY_MAX_DECKS = 4;
 export const TRAY_MAX_SETS = 2;
 
@@ -23,7 +23,7 @@ export function hotkeyKeys(hotkey) {
 }
 
 /**
- * 「热键列表」的行：隐藏 / 显示、各工作区直达、各程序集开关、退出后台服务，
+ * 「热键列表」的行：隐藏 / 显示、各工作区直达、各窗口组开关、退出后台服务，
  * 只收已设置的。每行 `{kind, hotkey, group?}`，kind 为 hide | deck | set | close。
  */
 export function doneHotkeys(config) {
@@ -42,7 +42,7 @@ export function doneHotkeys(config) {
 
 /**
  * 启用了的鼠标触发：`mouseEnabled` 为当前工作区生效的「鼠标按键隐藏」总开关，
- * `mouse` 为 setting.mouse。返回 `[{key, button}]`，key 同 MOUSE_PARTS。
+ * `mouse` 为当前工作区生效的按键绑定。返回 `[{key, button}]`，key 同 MOUSE_PARTS。
  */
 export function mouseGestures(mouse, mouseEnabled) {
   if (!mouseEnabled || !mouse) return [];
@@ -50,8 +50,8 @@ export function mouseGestures(mouse, mouseEnabled) {
 }
 
 /**
- * 托盘右键菜单示意的数据：前几个工作区（标出当前那个）与前几个程序集（标出显示着的），
- * 顺序同配置里的 order。`hiddenSets` 为核心报告的已隐藏程序集 id。
+ * 托盘右键菜单示意的数据：前几个工作区（标出当前那个）与前几个窗口组（标出显示着的），
+ * 顺序同配置里的 order。`hiddenSets` 为核心报告的已隐藏窗口组 id。
  */
 export function trayPreview(config, hiddenSets = []) {
   const hidden = new Set(hiddenSets);

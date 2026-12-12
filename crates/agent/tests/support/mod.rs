@@ -190,7 +190,7 @@ impl TestWindow {
 /// `GetStatus` 应答里测试关心的几项。
 #[derive(Debug)]
 pub struct Status {
-    /// 主隐藏状态：隐藏热键藏着东西，或跟随主隐藏的程序集被一并藏着。
+    /// 主隐藏状态：隐藏热键藏着东西，或跟随主隐藏的窗口组被一并藏着。
     pub hidden: bool,
     pub auto_hide_enabled: bool,
     pub active_deck: String,
@@ -256,7 +256,7 @@ impl Agent {
         );
     }
 
-    /// 显示或隐藏一个程序集，返回此刻隐藏着的程序集。
+    /// 显示或隐藏一个窗口组，返回此刻隐藏着的窗口组。
     pub fn toggle_set(&self, id: &str) -> Vec<String> {
         match self
             .client

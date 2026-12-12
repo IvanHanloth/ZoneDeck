@@ -8,6 +8,7 @@ import {sanitizeConfig} from "../ui/sanitize.js";
 import {createAutosave} from "../domain/autosave.js";
 import {coreRestarted, needsReload, saveWouldOverwrite} from "../domain/coreSync.js";
 import {sameValue} from "../domain/scope.js";
+import {normalizeGestures} from "../domain/gestures.js";
 import {createBreadthGuard} from "../domain/regexcheck.js";
 import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
@@ -64,6 +65,7 @@ let syncedRev = null;
 function adoptLoaded(config, rev) {
   syncedRev = rev;
   trackedConfig = sanitizeConfig(structuredClone(config));
+  normalizeGestures(config);
   if (!sameValue(config, $state.snapshot(app.config))) app.config = config;
 }
 

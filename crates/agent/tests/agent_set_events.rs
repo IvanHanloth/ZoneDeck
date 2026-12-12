@@ -1,4 +1,4 @@
-//! 端到端：程序集碰上窗口事件——窗口被关掉、被外部叫回来、被恢复工具放出来。
+//! 端到端：窗口组碰上窗口事件——窗口被关掉、被外部叫回来、被恢复工具放出来。
 //!
 //! 窗口事件钩子把事件转发给本进程里最后启动的那个核心（见 `zonedeck_platform::win_event`），
 //! 并行跑的话一个核心收不到自己窗口的销毁 / 显示事件。本文件的用例因此串行执行。
@@ -36,7 +36,7 @@ fn rule(title: &str) -> WindowRule {
     WindowRule::from_regex(format!("^{title}$"))
 }
 
-/// 工作区 a 绑着 chat 与 work，工作区 b 什么都不绑；程序集 chat 只绑 chat。
+/// 工作区 a 绑着 chat 与 work，工作区 b 什么都不绑；窗口组 chat 只绑 chat。
 fn sets_config(t: &Titles) -> Config {
     let mut config = quiet_config();
     config.decks = vec![
@@ -62,7 +62,7 @@ fn sets_config(t: &Titles) -> Config {
     config
 }
 
-/// 默认工作区什么都不绑；程序集 chat 跟随主隐藏（同 v3.2.0 迁移来的那一组）。
+/// 默认工作区什么都不绑；窗口组 chat 跟随主隐藏（同 v3.2.0 迁移来的那一组）。
 fn follower_config(t: &Titles) -> Config {
     let mut config = quiet_config();
     config.sets = vec![Deck {
@@ -98,7 +98,7 @@ fn closing_the_last_window_of_a_followed_set_ends_the_main_hide() {
     assert!(agent.status().hidden);
     chat.close();
     wait_until(
-        "窗口关掉后程序集与主隐藏状态都应撤掉",
+        "窗口关掉后窗口组与主隐藏状态都应撤掉",
         || {
             let status = agent.status();
             !status.hidden && status.hidden_sets.is_empty()
@@ -161,7 +161,7 @@ fn the_restore_tool_releases_windows_held_by_sets_and_drawers() {
         r"\\.\pipe\zonedeck_test_set_events_restore",
     );
 
-    // 程序集藏着的窗口：放出来，程序集随之算显示着。
+    // 窗口组藏着的窗口：放出来，窗口组随之算显示着。
     agent.toggle_set("chat");
     wait_until("聊天被藏起", || !chat.is_visible());
     agent.send(Command::ReleaseWindows {
@@ -172,7 +172,7 @@ fn the_restore_tool_releases_windows_held_by_sets_and_drawers() {
     assert!(chat.is_visible(), "放出来就不再被当成自我显示压回去");
     assert!(
         agent.status().hidden_sets.is_empty(),
-        "程序集的记录随之清掉"
+        "窗口组的记录随之清掉"
     );
 
     // 工作区抽屉里的窗口同样放出来，且不在抽屉里留记录。

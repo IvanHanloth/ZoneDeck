@@ -133,6 +133,16 @@ describe("routeHit", () => {
         expect(routeHit(hit, "deck")).toEqual({tab: "hide"});
     });
 
+    it.each([
+        ["隐藏托盘图标", "hide.hideIcon"],
+        ["隐藏配置窗口", "hide.hideConfig"],
+    ])("搜「%s」在根层进全局配置的隐藏设置，在工作区层进隐藏设置页", (query, labelKey) => {
+        const [hit] = search(query);
+        expect(hit.labelKey).toBe(labelKey);
+        expect(routeHit(hit, "root")).toEqual({tab: "globalScope", section: "hide"});
+        expect(routeHit(hit, "deck")).toEqual({tab: "hide"});
+    });
+
     it("搜「直达热键」在两层都落到概览", () => {
         const hit = search("直达热键").find((h) => h.labelKey === "home.deckHotkey");
         expect(routeHit(hit, "root")).toEqual({tab: "deckHome"});

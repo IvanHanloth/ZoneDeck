@@ -49,10 +49,10 @@ describe("toggleCell", () => {
     expect(ov).toEqual({ auto_hide_enabled: true });
   });
 
-  it("翻回与全局相同就删掉覆盖", () => {
+  it("翻回与全局相同也仍是单独设置", () => {
     const ov = { auto_hide_enabled: true };
     expect(toggleCell(ov, { auto_hide_enabled: false }, "auto_hide_enabled")).toBe(false);
-    expect(ov).toEqual({});
+    expect(ov).toEqual({ auto_hide_enabled: false });
   });
 
   it("不碰其他字段", () => {

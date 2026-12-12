@@ -294,7 +294,7 @@ describe("ruleKey / groupsSharing", () => {
   });
 });
 
-describe("legacy app set name", () => {
+describe("legacy window group name", () => {
   it("names the set migrated from v3.2.0 so its old bindings are recognisable", () => {
     expect(fallbackName({id: "set-legacy", order: 0}, t, "set")).toBe("sets.legacyName");
     expect(fallbackName({id: "set-legacy", order: 0}, t, "workspace")).toBe("home.unnamed#1");

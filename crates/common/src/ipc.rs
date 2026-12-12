@@ -42,7 +42,7 @@ pub enum Command {
     },
     /// 循环切换到下一个工作区。
     CycleDeck,
-    /// 显示或隐藏指定程序集；回 [`Response::HiddenSets`]。
+    /// 显示或隐藏指定窗口组；回 [`Response::HiddenSets`]。
     ToggleSet {
         id: String,
     },
@@ -79,11 +79,11 @@ pub enum Response {
         /// 核心自行写配置的次数，启动时为 0；配置界面据此判断手里的副本是否过期。
         #[serde(default)]
         config_rev: u64,
-        /// 此刻处于隐藏状态的程序集 id，按配置里的次序。
+        /// 此刻处于隐藏状态的窗口组 id，按配置里的次序。
         #[serde(default)]
         hidden_sets: Vec<String>,
     },
-    /// 切换程序集之后，此刻处于隐藏状态的程序集 id。
+    /// 切换窗口组之后，此刻处于隐藏状态的窗口组 id。
     HiddenSets {
         ids: Vec<String>,
     },

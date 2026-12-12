@@ -53,7 +53,7 @@ pub(crate) struct CoreStatus {
     active_deck: String,
     /// 核心自行写配置的次数；核心未运行时为 0。
     config_rev: u64,
-    /// 此刻处于隐藏状态的程序集 id。
+    /// 此刻处于隐藏状态的窗口组 id。
     hidden_sets: Vec<String>,
 }
 
@@ -102,17 +102,17 @@ pub async fn core_status() -> CoreStatus {
     .await
 }
 
-/// 显示或隐藏一个程序集，返回此刻处于隐藏状态的程序集 id。核心没在运行时报错。
+/// 显示或隐藏一个窗口组，返回此刻处于隐藏状态的窗口组 id。核心没在运行时报错。
 #[tauri::command]
 pub async fn toggle_set(id: String) -> Result<Vec<String>, String> {
-    blocking(move || {
-        match PipeClient::connect_default().send(&Command::ToggleSet { id }) {
+    blocking(
+        move || match PipeClient::connect_default().send(&Command::ToggleSet { id }) {
             Ok(Response::HiddenSets { ids }) => Ok(ids),
             Ok(Response::Error { message }) => Err(message),
             Ok(other) => Err(format!("unexpected response: {other:?}")),
             Err(e) => Err(e.to_string()),
-        }
-    })
+        },
+    )
     .await
 }
 

@@ -4,7 +4,6 @@
   import IconStar from "~icons/lucide/star";
   import IconFlask from "~icons/lucide/flask-conical";
   import IconFileText from "~icons/lucide/file-text";
-  import IconGraduationCap from "~icons/lucide/graduation-cap";
   import SettingsGroup from "../fluent/SettingsGroup.svelte";
   import SettingsCard from "../fluent/SettingsCard.svelte";
   import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
@@ -18,7 +17,6 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   import { MIT_LICENSE } from "../../lib/ui/license.js";
   import { feedbackOptions, formatTime, openExternalOrToast, submitFeedback } from "../../lib/services/verhub.js";
   import {openPrivacy} from "../../lib/services/links.js";
-  import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   const info = $derived(app.info);
@@ -133,15 +131,6 @@ import {checkForUpdate, loadAnnouncements} from "../../lib/stores/updates.svelte
   <SettingsCard icon={IconFlask} label={t("about.includePreview")} description={t("about.includePreviewDesc")}>
     {#snippet control()}<ToggleSwitch bind:checked={v.include_preview} />{/snippet}
   </SettingsCard>
-</SettingsGroup>
-
-<SettingsGroup title={t("onboarding.about.group")}>
-  <SettingsCard
-    icon={IconGraduationCap}
-    label={t("onboarding.about.reopen")}
-    description={t("onboarding.about.reopenDesc")}
-    onclick={() => openOnboarding("fresh")}
-  />
 </SettingsGroup>
 
 <SettingsGroup title={t("about.announceCard")}>

@@ -202,8 +202,8 @@ body {
   cursor: default;
 }
 
-/* Mica 生效时窗口背景交给 DWM；不可用时（Win10、浏览器预览）用纯色兜底。
-   两个 class 由 main.js 按后端探测结果写到 <html>。 */
+/* Mica 生效时窗口背景交给 DWM；不可用（Win10、浏览器预览）或用户在通用设置里关掉时用纯色。
+   两个 class 由 lib/ui/backdrop.js 按后端探测结果与偏好写到 <html>，切换时互斥。 */
 html.backdrop-mica body {
   background: transparent;
 }

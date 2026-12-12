@@ -113,7 +113,7 @@ impl AgentState {
         self.power_targets_with(&self.config.setting, dormant)
     }
 
-    /// 同 [`Self::power_targets`]，按指定设置算；程序集用它自己的那一套。
+    /// 同 [`Self::power_targets`]，按指定设置算；窗口组用它自己的那一套。
     pub(super) fn power_targets_with(
         &self,
         setting: &Setting,
@@ -137,19 +137,19 @@ impl AgentState {
     }
 
     /// 主隐藏：按规则隐藏（枚举 → 解析规则 → 展开能效目标 → 执行并记日志），
-    /// 再把此刻显示着的「跟随主隐藏」程序集一并藏起来。
+    /// 再把此刻显示着的「跟随主隐藏」窗口组一并藏起来。
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
         let windows = self.controller.enumerate();
         let plan = self.apply_hide_sparing(trigger, &windows, &Spared::default(), &[]);
         let followed = self.hide_main_followers(trigger);
-        // 规则什么都没藏、只藏了程序集时，通知由这里补上（从 v3.2.0 升级来的用户就是这样）。
+        // 规则什么都没藏、只藏了窗口组时，通知由这里补上（从 v3.2.0 升级来的用户就是这样）。
         if followed && plan.fresh.is_empty() && self.config.notifications.on_hide {
             self.notify(Msg::HiddenTitle, Msg::HiddenBody);
         }
         self.sync_tray();
     }
 
-    /// 主隐藏状态：隐藏热键藏着东西，或有跟随主隐藏的程序集被它一并藏着。
+    /// 主隐藏状态：隐藏热键藏着东西，或有跟随主隐藏的窗口组被它一并藏着。
     /// 切换键的去向、状态回报与托盘显示都以它为准。
     pub(super) fn main_hidden(&self) -> bool {
         self.controller.is_hidden()
@@ -227,7 +227,7 @@ impl AgentState {
                     self.persist_recovery();
                     self.sync_tray();
                 } else if self.forget_dormant_window(hwnd) {
-                    // 程序集最后一个窗口关掉了，它就算显示着了；不撤掉的话主隐藏状态
+                    // 窗口组最后一个窗口关掉了，它就算显示着了；不撤掉的话主隐藏状态
                     // 一直为真，托盘显示错、空闲自动隐藏不再触发、下次切换键成了空显示。
                     self.prune_stashes();
                     self.persist_recovery();
@@ -276,10 +276,10 @@ impl AgentState {
         }
     }
 
-    /// 主显示：先放出被主隐藏一并藏起来的程序集，再恢复隐藏热键藏起来的窗口。
+    /// 主显示：先放出被主隐藏一并藏起来的窗口组，再恢复隐藏热键藏起来的窗口。
     pub(super) fn apply_show(&mut self, trigger: Trigger) {
         self.show_main_followers(trigger);
-        // 也属于隐藏着的程序集的窗口不跟着回来。
+        // 也属于隐藏着的窗口组的窗口不跟着回来。
         self.withhold_current_for_hidden_sets();
         let outcome = self.controller.show();
         log_show(trigger, outcome);

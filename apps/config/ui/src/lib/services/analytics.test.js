@@ -108,8 +108,8 @@ describe("trackConfigChanges：工作区级设置", () => {
   const config = () => ({
     active_deck: "a",
     hotkey: { hide_hotkey: "Ctrl+Q" },
-    setting: { freeze_after_hide: false, mute_after_hide: true, hide_icon_after_hide: false },
-    global_scope: { freeze_after_hide: false, mute_after_hide: true },
+    setting: { freeze_after_hide: false, mute_after_hide: true, hide_icon_after_hide: false, show_float_window: false },
+    global_scope: { freeze_after_hide: false, mute_after_hide: true, hide_icon_after_hide: false },
     decks: [
       { id: "a", overrides: {} },
       { id: "b", overrides: { freeze_after_hide: true, mute_after_hide: false } },
@@ -150,13 +150,20 @@ describe("trackConfigChanges：工作区级设置", () => {
 
   it("已移为全局的项仍按顶层比较", () => {
     const after = config();
-    after.setting.hide_icon_after_hide = true;
+    after.setting.show_float_window = true;
     after.hotkey.hide_hotkey = "F12";
     trackConfigChanges(config(), after);
     expect(changed()).toEqual([
-      { group: "hide", item: "hide_tray_icon", value: true },
+      { group: "hide", item: "float_window", value: true },
       { group: "hotkey", item: "hide", value: "F12" },
     ]);
+  });
+
+  it("「同时隐藏托盘图标」随工作区，按启用工作区的覆盖上报", () => {
+    const after = config();
+    after.decks[0].overrides.hide_icon_after_hide = true;
+    trackConfigChanges(config(), after);
+    expect(changed()).toEqual([{ group: "hide", item: "hide_tray_icon", value: true }]);
   });
 });
 

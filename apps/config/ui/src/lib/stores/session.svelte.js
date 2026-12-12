@@ -6,6 +6,7 @@
 import {invoke} from "../ipc/index.js";
 import {setLangPref, t} from "./i18n.svelte.js";
 import {sanitizeConfig} from "../ui/sanitize.js";
+import {normalizeGestures} from "../domain/gestures.js";
 import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
 import {resetTrackingBaseline} from "./save.svelte.js";
@@ -17,7 +18,8 @@ export async function loadAll() {
   // 各项并行加载；核心状态由轮询单独负责。
   const tasks = [
     invoke("load_config").then((loaded) => {
-      app.config = loaded.config;
+      // 手势字段按当前形状补齐；后端已写全时不改动。
+      app.config = normalizeGestures(loaded.config);
       // 界面语言先于首帧生效。
       setLangPref(loaded.config?.setting?.language);
       // 配置损坏已回退默认值，原因与备份去向必须让用户看到。

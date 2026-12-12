@@ -5,8 +5,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::default_true;
-
 pub const DEFAULT_CLOSE_HOTKEY: &str = "Win+Esc";
 
 pub const DEFAULT_HIDE_HOTKEY: &str = "Ctrl+Q";
@@ -20,9 +18,6 @@ fn default_close_hotkey() -> String {
 
 fn default_clicks() -> u8 {
     1
-}
-fn default_multi_click_ms() -> u32 {
-    DEFAULT_MULTI_CLICK_MS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,7 +175,8 @@ impl MouseButton {
     }
 }
 
-/// 五颗鼠标键各自的触发条件 + 全局的连击判定窗口。
+/// 五颗鼠标键各自的触发条件。工作区与窗口组各有一套（见 [`super::DeckScope`]）；
+/// 连击判定窗口与「按键恢复」是全局的，在 [`super::Setting`] 顶层。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MouseSetting {
     #[serde(default)]
@@ -195,15 +191,9 @@ pub struct MouseSetting {
     /// 侧键 2（后退键）。
     #[serde(default)]
     pub side2: MouseButton,
-    /// 连击判定窗口（毫秒），[`MIN_MULTI_CLICK_MS`]..=[`MAX_MULTI_CLICK_MS`]。
-    #[serde(default = "default_multi_click_ms")]
-    pub multi_click_ms: u32,
-    /// 是否允许再按一次同样的键恢复窗口。
-    #[serde(default = "default_true")]
-    pub allow_click_restore: bool,
 }
 
-/// 全新安装的默认：中键双击隐藏，允许再按一次恢复。
+/// 全新安装的默认：中键双击隐藏。
 impl Default for MouseSetting {
     fn default() -> Self {
         Self {
@@ -218,7 +208,7 @@ impl Default for MouseSetting {
 }
 
 impl MouseSetting {
-    /// 鼠标触发全部关闭。配置文件没有 `mouse` 一节时回落到它。
+    /// 鼠标触发全部关闭。配置文件没有 `mouse` 一节时、以及窗口组的默认都是它。
     pub fn all_off() -> Self {
         Self {
             left: MouseButton::default(),
@@ -226,8 +216,6 @@ impl MouseSetting {
             right: MouseButton::default(),
             side1: MouseButton::default(),
             side2: MouseButton::default(),
-            multi_click_ms: default_multi_click_ms(),
-            allow_click_restore: true,
         }
     }
 
@@ -255,9 +243,6 @@ impl MouseSetting {
         ] {
             b.normalize();
         }
-        self.multi_click_ms = self
-            .multi_click_ms
-            .clamp(MIN_MULTI_CLICK_MS, MAX_MULTI_CLICK_MS);
     }
 }
 

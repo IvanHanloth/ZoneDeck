@@ -1,4 +1,4 @@
-// 工作区（Deck）与程序集的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
+// 工作区（Deck）与窗口组的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
 
 import {NO_TITLE} from "./grouping.js";
 
@@ -18,28 +18,28 @@ const WIN_H = 55;
 /** 线框窗口标题栏的高度（px），与 .mw-bar 一致。 */
 const BAR_H = 25;
 
-/** 两种组：工作区（同一时刻只有一个当前）与程序集（各自显示或隐藏）。 */
+/** 两种组：工作区（同一时刻只有一个当前）与窗口组（各自显示或隐藏）。 */
 export const WORKSPACE = "workspace";
 export const SET = "set";
 
 /** 名称留空时「{种类} {n}」用的文案键。 */
 const UNNAMED_KEY = { [WORKSPACE]: "home.unnamed", [SET]: "sets.unnamed" };
 
-/** 从 v3.2.0 迁移来的程序集的 id，与核心 `LEGACY_SET_ID` 一致。 */
+/** 从 v3.2.0 迁移来的窗口组的 id，与核心 `LEGACY_SET_ID` 一致。 */
 export const LEGACY_SET_ID = "set-legacy";
 
 /**
- * 名称留空时的显示名：默认工作区有专名，其余为「工作区 {n}」或「程序集 {n}」，
+ * 名称留空时的显示名：默认工作区有专名，其余为「工作区 {n}」或「窗口组 {n}」，
  * n 为序号，与核心一致。
  */
 export function fallbackName(deck, t, kind = WORKSPACE) {
   if (kind === WORKSPACE && deck?.id === DEFAULT_DECK_ID) return t("home.defaultDeck");
-  // 从 v3.2.0 迁移来的程序集：用户的旧绑定都在这里，起个认得出的名字（与核心一致）
+  // 从 v3.2.0 迁移来的窗口组：用户的旧绑定都在这里，起个认得出的名字（与核心一致）
   if (kind === SET && deck?.id === LEGACY_SET_ID) return t("sets.legacyName");
   return t(UNNAMED_KEY[kind], { n: (deck?.order ?? 0) + 1 });
 }
 
-/** 工作区或程序集的显示名；`t` 为取文案的函数。 */
+/** 工作区或窗口组的显示名；`t` 为取文案的函数。 */
 export function deckName(deck, t, kind = WORKSPACE) {
   return deck?.name || fallbackName(deck, t, kind);
 }
@@ -83,7 +83,7 @@ export function cascadeStyle(i, n, height = 0) {
   return `left: ${left}%; top: ${top}%; z-index: ${i + 1};`;
 }
 
-/** 新工作区的 id；程序集换成 `set-` 前缀。`rand` 可注入以便测试。 */
+/** 新工作区的 id；窗口组换成 `set-` 前缀。`rand` 可注入以便测试。 */
 export function newDeckId(rand = Math.random, prefix = "deck") {
   return `${prefix}-${Date.now().toString(36)}${rand().toString(36).slice(2, 6)}`;
 }

@@ -102,6 +102,7 @@ ZoneDeck/
 │   │       stats.rs      能效统计的累计与节流落盘
 │   │       hotkey.rs     热键组合的解析、格式化与虚拟键码互转
 │   │       idle.rs       自动隐藏的判定规则（读空闲时长见平台层）
+│   │       gesture.rs    鼠标按键与四角的绑定表：连击该触发谁、要不要等更长的连击
 │   │
 │   ├── platform/                   Win32 适配器：domain 端口的实现 + 系统设施
 │   │   └── src/
@@ -245,6 +246,8 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 `WH_MOUSE_LL` / `WH_KEYBOARD_LL` 的回调由**安装线程的消息泵**派发，且系统的输入线程要等钩子链返回才继续投递事件。若与 agent 同线程，枚举窗口、写恢复文件、处理全系统窗口事件这类操作会直接拖慢全局鼠标与键盘输入，单次超过 `LowLevelHooksTimeout`（默认 300ms）时系统还会丢弃该事件。
 
 故 `input_hooks.rs` 单起一条只跑消息泵的线程承载这两个钩子，线程优先级提到 above normal，回调里只做纯内存判定与 `PostMessageW`（鼠标移动这条最热的路径上不加锁，采样存在原子里）。agent 线程通过一个仅消息窗口向它同步下发装卸请求，并据返回值决定是否回退（键盘钩子装不上时，走钩子的热键退化为 `RegisterHotKey`，`RegisterHotKey` 表达不了的组合则本次不生效）。
+
+鼠标钩子只数连击、判角：每颗键在连击窗口内数到第几下、光标进了哪个角，经 `WM_MOUSE_TRIGGER` 报给 agent。触发谁由 agent 查绑定表（`zonedeck_domain::gesture::GestureTable`，启用工作区与每个窗口组各一套）决定：同一个手势绑给了多个目标时全部触发；同一颗键还绑着更长的连击时，短的先挂起一个连击窗口，下一下来了就作废。钩子只在有任何按键或角落绑定时安装。
 
 agent 线程本身**不**提优先级：它干的是枚举 / 冻结 / 落盘这类重活，抬高只会从前台程序手里抢 CPU。
 

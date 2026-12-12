@@ -16,8 +16,8 @@ use zonedeck_platform::input::keyboard;
 use zonedeck_platform::logging;
 
 use super::decks::deck_label;
-use super::sets::set_label;
 use super::log_fmt::{hotkey_duplicate_message, hotkey_failure_message, is_hotkey_taken};
+use super::sets::set_label;
 
 /// 固定功能的热键 ID。工作区直达键另从 [`HK_DECK_BASE`] 起排。
 pub(super) const HK_HIDE: i32 = 1;
@@ -30,7 +30,7 @@ pub(super) const HK_CAPTURE_WINDOWS: i32 = 7;
 pub(super) const HK_CAPTURE_DECK: i32 = 8;
 /// 工作区直达键的起始 ID，第 n 个工作区占 `HK_DECK_BASE + n`。
 pub(super) const HK_DECK_BASE: i32 = 100;
-/// 程序集切换键的起始 ID，第 n 个程序集占 `HK_SET_BASE + n`；须排在所有工作区之后。
+/// 窗口组切换键的起始 ID，第 n 个窗口组占 `HK_SET_BASE + n`；须排在所有工作区之后。
 pub(super) const HK_SET_BASE: i32 = 5000;
 
 /// 一条没能生效的热键。
@@ -352,7 +352,7 @@ fn hotkey_specs(config: &Config, lang: Lang) -> Vec<HotkeySpec<'_>> {
         let name = set_label(set, i, lang);
         HotkeySpec {
             id: HK_SET_BASE + i as i32,
-            label: format!("程序集「{name}」切换"),
+            label: format!("窗口组「{name}」切换"),
             name: i18n::tf_in(lang, Msg::HotkeyNameSetToggle, &[("name", &name)]),
             raw: &set.hotkey,
             hook: false,
@@ -440,7 +440,7 @@ mod tests {
 
     #[test]
     fn only_new_conflicts_are_worth_a_toast() {
-        let hide = (HK_HIDE, occupied("隐藏 / 显示窗口", "Ctrl+Q"));
+        let hide = (HK_HIDE, occupied("隐藏 / 显示当前工作区", "Ctrl+Q"));
         let close = (HK_CLOSE, occupied("关闭核心", "Win+Esc"));
         let mut memo = ConflictMemo::default();
 

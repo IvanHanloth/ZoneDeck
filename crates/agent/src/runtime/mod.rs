@@ -8,7 +8,8 @@
 //! | [`hotkeys`]   | 热键的注册、撤销与占用记忆（自带状态） |
 //! | [`decks`]     | 工作区的切换、寄存与取回               |
 //! | [`adopt`]     | 新窗口临时归入启用的工作区             |
-//! | [`sets`]      | 程序集的显示 / 隐藏与跟随主隐藏        |
+//! | [`sets`]      | 窗口组的显示 / 隐藏与跟随主隐藏        |
+//! | [`gestures`]  | 鼠标按键、四角与空闲隐藏的派发         |
 //! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
 //! | [`capture`]   | 收录当前窗口                           |
 //! | [`tray_ui`]   | 托盘图标、角标与通知                   |
@@ -23,6 +24,7 @@ mod capture;
 mod click;
 mod commands;
 mod decks;
+mod gestures;
 mod hide_flow;
 mod hotkeys;
 mod log_fmt;
@@ -58,7 +60,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 use zonedeck_common::ipc::{Command, Response};
-use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote, ScopeMigration};
+use zonedeck_common::{ARG_ABOUT, ARG_RESTORE, Config, LoadNote};
 
 use std::collections::{HashMap, HashSet};
 use zonedeck_platform::effects::WinEffects;
@@ -73,7 +75,7 @@ use zonedeck_domain::stats::{PowerStatsStore, STATS_FILE_NAME};
 use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
 use zonedeck_platform::input::keyboard::WM_KEY_TRIGGER;
-use zonedeck_platform::input::mouse::{TRIGGER_CORNER, WM_MOUSE_TRIGGER};
+use zonedeck_platform::input::mouse::{BUTTON_COUNT, WM_MOUSE_TRIGGER};
 use zonedeck_platform::logging;
 use zonedeck_platform::ui::toast::{ToastSender, ToastWorker};
 use zonedeck_platform::ui::tray::TrayIcon;
@@ -99,7 +101,7 @@ pub const MENU_AUTO_HIDE: usize = 1007;
 /// 托盘菜单里工作区条目的 ID 起点：第 i 个工作区占 `MENU_DECK_BASE + i`。
 /// 与上面几项留出足够间距，加菜单项时不必回头挪。
 const MENU_DECK_BASE: usize = 1100;
-/// 托盘菜单里程序集条目的 ID 起点：第 i 个程序集占 `MENU_SET_BASE + i`。
+/// 托盘菜单里窗口组条目的 ID 起点：第 i 个窗口组占 `MENU_SET_BASE + i`。
 /// 工作区最多也排不到这里，两段不会重叠。
 const MENU_SET_BASE: usize = 3000;
 
@@ -240,6 +242,8 @@ struct AgentState {
     ipc_rx: Receiver<(Command, Sender<Response>)>,
     /// 承载两个低级输入钩子的专职线程；起不来时为 None。
     input_hooks: Option<InputHooks>,
+    /// 手势绑定表、挂起的短连击与窗口组的空闲闩，见 [`gestures`]。
+    gestures: gestures::Gestures,
     /// 上一轮在监控中算出的「要不要装鼠标钩子」；只在它变了时记一次日志。
     /// 监控停用时清空，恢复监控算一次变化。
     mouse_hook_wanted: Option<bool>,
@@ -255,14 +259,14 @@ struct AgentState {
     /// 各工作区休眠期间寄存的隐藏记录，键为工作区 id。
     /// 当前启用的那个不在这里——它的记录就在 `controller` 手上。
     deck_stash: HashMap<String, DormantState>,
-    /// 隐藏着的程序集寄存的记录，键为程序集 id；在这里就是隐藏着。
+    /// 隐藏着的窗口组寄存的记录，键为窗口组 id；在这里就是隐藏着。
     set_stash: HashMap<String, DormantState>,
     /// 新窗口的临时归属，见 [`adopt`]。
     adoption: adopt::Adoption,
     /// 因切换工作区才藏进抽屉的窗口；与隐藏热键藏起来、随工作区一起寄存的区分开。
     /// 常驻窗口只从抽屉里放出这一类。
     switch_hidden: HashSet<i64>,
-    /// 主隐藏顺带藏起来的「跟随主隐藏」程序集，主显示时一并放出；手动切换过的移出。
+    /// 主隐藏顺带藏起来的「跟随主隐藏」窗口组，主显示时一并放出；手动切换过的移出。
     main_followers: Vec<String>,
     /// 核心自行写配置的次数，经 `Response::Status` 回报给配置界面。
     config_rev: u64,
@@ -301,29 +305,8 @@ impl AgentState {
     }
 
     fn refresh_runtime(&mut self, hwnd: HWND) {
-        // 启用工作区关掉的通道当作没配；监控停用期间不装鼠标钩子。
-        let mouse = zonedeck_platform::input::mouse::effective_mouse(&self.config.setting);
-        let want_mouse = self.monitoring && zonedeck_platform::input::mouse::wants_hook(&mouse);
-        if want_mouse {
-            zonedeck_platform::input::mouse::set_flags(&mouse);
-        } else if self.monitoring && self.mouse_hook_wanted != Some(false) {
-            logging::debug("鼠标按键与四角均未启用，不安装鼠标钩子");
-        }
-        self.mouse_hook_wanted = self.monitoring.then_some(want_mouse);
-        let mouse_armed = self
-            .input_hooks
-            .as_ref()
-            .is_some_and(|hooks| hooks.set_mouse(want_mouse));
-        if want_mouse && !mouse_armed {
-            log_warn!("鼠标钩子安装失败，鼠标按键绑定与四角触发不生效");
-        }
-
-        unsafe {
-            let _ = KillTimer(Some(hwnd), AUTO_HIDE_TIMER_ID);
-            if self.config.setting.auto_hide_enabled {
-                SetTimer(Some(hwnd), AUTO_HIDE_TIMER_ID, AUTO_HIDE_INTERVAL_MS, None);
-            }
-        }
+        // 启用工作区与各窗口组的手势、空闲隐藏；关掉的通道当作没配。
+        self.configure_gestures(hwnd);
 
         if self.config.setting.show_float_window {
             if self.float_window.is_none() {
@@ -355,7 +338,7 @@ fn state_cell<'a>(hwnd: HWND) -> Option<&'a RefCell<AgentState>> {
 }
 /// 退出核心。`reason` 写进会话结束标记。
 fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
-    // 启用工作区、各工作区抽屉与各程序集里藏着的窗口都还回来。
+    // 启用工作区、各工作区抽屉与各窗口组里藏着的窗口都还回来。
     let parked: Vec<String> = state.deck_stash.keys().cloned().collect();
     let mut outcomes = vec![state.controller.show()];
     outcomes.extend(state.release_all_sets());
@@ -509,24 +492,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_MOUSE_TRIGGER => {
-            // 隐藏一律生效，恢复取决于各自的开关。
-            let allow_restore = if wparam.0 == TRIGGER_CORNER {
-                state.config.setting.allow_move_restore
-            } else {
-                state.config.setting.mouse.allow_click_restore
-            };
-            let trigger = if wparam.0 == TRIGGER_CORNER {
-                Trigger::Corner
-            } else {
-                Trigger::MouseButton
-            };
-            if state.main_hidden() {
-                if allow_restore {
-                    state.apply_show(trigger);
-                }
-            } else {
-                state.apply_hide(trigger);
-            }
+            // 隐藏一律生效，恢复取决于各自的开关；触发谁由绑定表定。
+            state.on_mouse_trigger(hwnd, wparam.0, lparam.0);
             LRESULT(0)
         }
         WM_TIMER => {
@@ -562,15 +529,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
                 // 双击判定窗口到点，此前那次抬起确实是单击。
                 TRAY_CLICK_TIMER_ID => click::on_click_timer(state, hwnd),
-                AUTO_HIDE_TIMER_ID if state.config.setting.auto_hide_enabled => {
-                    let idle_ms = zonedeck_platform::idle::idle_millis().unwrap_or(0);
-                    if zonedeck_domain::idle::should_auto_hide(
-                        idle_ms,
-                        state.config.setting.auto_hide_time,
-                        state.controller.tracks_any() || state.main_hidden(),
-                    ) {
-                        state.apply_hide(Trigger::Idle);
-                    }
+                AUTO_HIDE_TIMER_ID => state.on_idle_tick(),
+                // 挂起的短连击到点：连击窗口里没有下一下。
+                id if (gestures::CLICK_DEFER_TIMER_BASE
+                    ..gestures::CLICK_DEFER_TIMER_BASE + BUTTON_COUNT)
+                    .contains(&id) =>
+                {
+                    state.on_deferred_click(hwnd, id - gestures::CLICK_DEFER_TIMER_BASE);
                 }
                 _ => {}
             }
@@ -631,7 +596,7 @@ fn log_load_note(path: &Path, note: Option<&LoadNote>, when: &str) {
 
 /// 发生作用域迁移时写回配置，下次启动不再重复提示；返回通知该用哪条正文。
 fn persist_scope_migration(path: &Path, loaded: &StartupConfig) -> Option<Msg> {
-    let Some(LoadNote::ScopeMigrated(migration)) = &loaded.note else {
+    let Some(LoadNote::ScopeMigrated(_)) = &loaded.note else {
         return None;
     };
     if let Err(e) = loaded.config.save(path) {
@@ -640,16 +605,8 @@ fn persist_scope_migration(path: &Path, loaded: &StartupConfig) -> Option<Msg> {
             path.display()
         );
     }
-    Some(migration_body(migration))
-}
-
-/// 按这次实际发生的迁移波次选通知正文。
-fn migration_body(migration: &ScopeMigration) -> Msg {
-    match (migration.has_moved_fields(), migration.has_moved_gestures()) {
-        (true, true) => Msg::ScopeAndGestureMigratedBody,
-        (false, true) => Msg::GestureMigratedBody,
-        _ => Msg::ScopeMigratedBody,
-    }
+    // 手势已回到工作区级，迁移只剩「隐藏类热键与选项改为全局」这一项。
+    Some(Msg::ScopeMigratedBody)
 }
 
 /// 把启动加载的说明写进日志。须在日志系统就绪之后调用。
@@ -818,6 +775,7 @@ pub fn run(mut options: AgentOptions) {
         toast_worker: Some(toast_worker),
         ipc_rx,
         input_hooks,
+        gestures: gestures::Gestures::default(),
         mouse_hook_wanted: None,
         float_window: None,
         osd: None,
@@ -1011,48 +969,25 @@ mod tests {
         );
     }
 
-    /// 通知正文按这次实际发生的波次选，两波不共用同一条。
+    /// 手势回到工作区级之后，v3.3.1 的工作区手势覆盖原样保留，不再报迁移。
     #[test]
-    fn the_migration_notice_names_the_wave_that_happened() {
+    fn deck_gesture_overrides_no_longer_count_as_a_migration() {
         let dir = tempfile::tempdir().unwrap();
-        let body = |name: &str, json: &str| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, json).unwrap();
-            persist_scope_migration(&path, &StartupConfig::load(&path))
-        };
-        let moved = r#"{
-            "version": "v3.3.0.0",
-            "hotkey": {"hide_hotkey": "F12"},
-            "decks": [{"id": "a"}, {"id": "b", "overrides": {"hide_hotkey": "Ctrl+W"}}],
-            "active_deck": "a",
-            "global_scope": {"hide_hotkey": "F12"}
-        }"#;
-        let gestures = r#"{
-            "version": "v3.3.1.0",
-            "decks": [
-                {"id": "a"},
-                {"id": "b", "overrides": {"mouse": {"right": {"enabled": true}}}}
-            ],
-            "active_deck": "a"
-        }"#;
-        let both = r#"{
-            "version": "v3.3.0.0",
-            "hotkey": {"hide_hotkey": "F12"},
-            "decks": [
-                {"id": "a"},
-                {"id": "b", "overrides": {
-                    "hide_hotkey": "Ctrl+W", "mouse": {"right": {"enabled": true}}
-                }}
-            ],
-            "active_deck": "a",
-            "global_scope": {"hide_hotkey": "F12"}
-        }"#;
-        for (name, json, expected) in [
-            ("moved.json", moved, Msg::ScopeMigratedBody),
-            ("gestures.json", gestures, Msg::GestureMigratedBody),
-            ("both.json", both, Msg::ScopeAndGestureMigratedBody),
-        ] {
-            assert_eq!(body(name, json), Some(expected), "{name}");
-        }
+        let path = dir.path().join("gestures.json");
+        std::fs::write(
+            &path,
+            r#"{
+                "version": "v3.3.1.0",
+                "decks": [
+                    {"id": "a"},
+                    {"id": "b", "overrides": {"mouse": {"right": {"enabled": true}}}}
+                ],
+                "active_deck": "a"
+            }"#,
+        )
+        .unwrap();
+        let loaded = StartupConfig::load(&path);
+        assert!(persist_scope_migration(&path, &loaded).is_none());
+        assert!(loaded.config.effective_scope("b").mouse.right.enabled);
     }
 }

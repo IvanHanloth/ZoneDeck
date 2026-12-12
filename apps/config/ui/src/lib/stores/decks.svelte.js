@@ -1,8 +1,8 @@
-// 工作区（Deck）与程序集状态助手：读取与维护 config.decks 与 config.sets。
+// 工作区（Deck）与窗口组状态助手：读取与维护 config.decks 与 config.sets。
 //
 // 两种组结构相同、id 共用一个命名空间：
 //   工作区 —— 同一时刻只有一个当前工作区，切换时收起上一个的窗口。
-//   程序集 —— 各自显示或隐藏一组窗口，不随工作区切换，也没有「当前」。
+//   窗口组 —— 各自显示或隐藏一组窗口，不随工作区切换，也没有「当前」。
 //
 // 两条约定，与后端 `Config::normalize` 一致：
 //   规则   —— 各工作区存自己的一份；顶层 window_rules / process_rules 是
@@ -17,6 +17,7 @@ import { t } from "./i18n.svelte.js";
 import {invoke} from "../ipc/index.js";
 import * as pure from "../domain/decks.js";
 import {resolveScope} from "../domain/scope.js";
+import {normalizeGestures, setGestureDefaults} from "../domain/gestures.js";
 import {windowRuleFromWindow} from "../domain/grouping.js";
 import {refreshTemporary} from "./temporary.svelte.js";
 
@@ -37,12 +38,12 @@ export function groupsOf(kind) {
   return kind === pure.SET ? sets() : decks();
 }
 
-/** 按 id 取工作区或程序集；找不到时返回 null。 */
+/** 按 id 取工作区或窗口组；找不到时返回 null。 */
 export function deckById(id) {
   return decks().find((d) => d.id === id) ?? sets().find((d) => d.id === id) ?? null;
 }
 
-/** 这一组是工作区还是程序集。 */
+/** 这一组是工作区还是窗口组。 */
 export function kindOf(group) {
   return group && sets().some((s) => s.id === group.id) ? pure.SET : pure.WORKSPACE;
 }
@@ -52,7 +53,7 @@ export function deckName(deck) {
   return pure.deckName(deck, t, kindOf(deck));
 }
 
-/** 核心报告的、此刻处于隐藏状态的程序集 id。 */
+/** 核心报告的、此刻处于隐藏状态的窗口组 id。 */
 export function hiddenSets() {
   return app.status?.hidden_sets ?? [];
 }
@@ -62,7 +63,7 @@ export function isSetHidden(id) {
 }
 
 /**
- * 显示或隐藏一个程序集。这是运行时状态，不写进配置；
+ * 显示或隐藏一个窗口组。这是运行时状态，不写进配置；
  * 先就地翻转让开关立即响应，核心回报后以它为准。
  */
 export async function toggleSet(id) {
@@ -127,6 +128,7 @@ export function ensureDecks() {
   if (!cfg.decks.some((d) => d.id === cfg.active_deck)) {
     cfg.active_deck = cfg.decks[0].id;
   }
+  normalizeGestures(cfg);
 }
 
 /** 启用指定工作区：把它的规则与生效配置装载到顶层，核心据此换窗口。 */
@@ -153,7 +155,7 @@ export function addDeck(name = "", hotkey = "") {
   return addGroup(pure.WORKSPACE, name, hotkey);
 }
 
-/** 新建程序集，返回其 id；名称留空时写入「程序集 {n}」。 */
+/** 新建窗口组，返回其 id；名称留空时写入「窗口组 {n}」。 */
 export function addSet(name = "", hotkey = "") {
   return addGroup(pure.SET, name, hotkey);
 }
@@ -171,8 +173,9 @@ function addGroup(kind, name, hotkey) {
       order: list.length,
       window_rules: [],
       process_rules: [],
-      overrides: {},
-      // 新工作区默认收下启用期间新开的窗口；程序集不参与工作区切换，不收。
+      // 工作区从全局配置起步；窗口组的手势绑定是它自己的，一律显式写全、默认全关。
+      overrides: kind === pure.SET ? setGestureDefaults(globalScope()) : {},
+      // 新工作区默认收下启用期间新开的窗口；窗口组不参与工作区切换，不收。
       adopt_new_windows: kind !== pure.SET,
       follow_main_hide: false,
   });
@@ -201,7 +204,7 @@ export function updateDeck(deck, fields) {
   if (deck) Object.assign(deck, fields);
 }
 
-/** 删除工作区或程序集；工作区最后一个不可删，删的是启用中的则先切到相邻一个。 */
+/** 删除工作区或窗口组；工作区最后一个不可删，删的是启用中的则先切到相邻一个。 */
 export function removeDeck(id) {
   const cfg = app.config;
   if (!cfg) return false;
@@ -223,7 +226,7 @@ export function removeDeck(id) {
   return true;
 }
 
-/** 把某个工作区或程序集挪到同类中的指定位置（0 起）；越界就不动。返回是否真的挪了。 */
+/** 把某个工作区或窗口组挪到同类中的指定位置（0 起）；越界就不动。返回是否真的挪了。 */
 export function moveDeckTo(id, to) {
   const list = groupsOf(kindOf(deckById(id)));
   const from = list.findIndex((d) => d.id === id);
@@ -262,7 +265,7 @@ export function alsoBoundIn(ruleKind, rule, selfId) {
   }));
 }
 
-/** 这个工作区有几条绑定也在隐藏着的程序集里——那些窗口此刻不会出现。 */
+/** 这个工作区有几条绑定也在隐藏着的窗口组里——那些窗口此刻不会出现。 */
 export function rulesCoveredByHiddenSets(deck) {
   return pure.sharedRuleCount(deck, sets().filter((s) => isSetHidden(s.id)));
 }

@@ -14,6 +14,7 @@
   import IconLink from "~icons/lucide/link";
   import IconChevronDown from "~icons/lucide/chevron-down";
   import IconAlert from "~icons/lucide/triangle-alert";
+  import IconSliders from "~icons/lucide/sliders-horizontal";
   import ScopeSelect from "./ScopeSelect.svelte";
   import AlsoBoundIn from "./AlsoBoundIn.svelte";
   import ProgramOptions from "./ProgramOptions.svelte";
@@ -34,7 +35,7 @@
   import { app } from "../../lib/stores/app.svelte.js";
 
   /**
-   * `target` 为持有 window_rules / process_rules 的对象（工作区、程序集或顶层配置），直接改它。
+   * `target` 为持有 window_rules / process_rules 的对象（工作区、窗口组或顶层配置），直接改它。
    * `selfId` 为正在编辑的组，用来标出规则还绑在哪些别的组上。
    */
   let { target, onadd, onaddtitle, onaddprocess, onpick, picking = false, selfId = "" } = $props();
@@ -84,10 +85,50 @@
     selected = all ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])];
   }
 
+  // 只看行内的控件：列表外层也带 role="group"，不限定在行内会把整行点击全挡掉。
   function onRowClick(e, fn) {
-    if (e.target.closest(CONTROLS)) return;
+    const hit = e.target.closest(CONTROLS);
+    if (hit && hit !== e.currentTarget && e.currentTarget.contains(hit)) return;
     fn();
   }
+
+  // ---- 批量管理：把选中规则的匹配选项一次改齐 ----
+  let manageOpen = $state(false);
+  let manageBtn = $state(null);
+
+  /** 选中项里各类可调的规则：整程序规则可调目录与范围，按名称匹配的窗口规则只调范围。 */
+  const picked = $derived.by(() => {
+    const process = [];
+    const scoped = [];
+    for (const id of selected) {
+      const [kind, raw] = id.split(":");
+      const rule = kind === "p" ? target.process_rules[+raw] : target.window_rules[+raw];
+      if (!rule) continue;
+      if (kind === "p") {
+        process.push(rule);
+        scoped.push(rule);
+      } else if (rule.regex) {
+        scoped.push(rule);
+      }
+    }
+    return { process, scoped, named: process.filter((r) => r.path) };
+  });
+
+  /** 三态：全开 true、全关 false、混杂 null。 */
+  function stateOf(rules, key) {
+    if (!rules.length) return false;
+    const on = rules.filter((r) => r[key]).length;
+    return on === rules.length ? true : on === 0 ? false : null;
+  }
+
+  function setAll(rules, key) {
+    const next = stateOf(rules, key) !== true;
+    for (const r of rules) r[key] = next;
+  }
+
+  $effect(() => {
+    if (!picked.scoped.length) manageOpen = false;
+  });
 
   function remove() {
     if (!selected.length) return;
@@ -120,7 +161,57 @@
     <span class="title-text"><IconLink width="15" height="15" /> {t("binding.boundTitle")}</span>
     <span class="count">{total}</span>
     {#if selected.length}
-      <SelectionTools count={selected.length} onremove={remove} onclear={() => (selected = [])} />
+      <SelectionTools count={selected.length} onremove={remove} onclear={() => (selected = [])}>
+        {#snippet actions()}
+          <button
+            bind:this={manageBtn}
+            class="mini"
+            class:active={manageOpen}
+            disabled={!picked.scoped.length}
+            title={picked.scoped.length ? t("binding.manageTitle") : t("binding.manageNothing")}
+            aria-haspopup="true"
+            aria-expanded={manageOpen}
+            onclick={() => (manageOpen = !manageOpen)}
+          >
+            <IconSliders width="14" height="14" /> {t("binding.manage")}
+          </button>
+          <Flyout bind:open={manageOpen} anchor={manageBtn} align="end" minWidth={260} ariaLabel={t("binding.manageTitle")}>
+            {@const byName = stateOf(picked.named, "by_name")}
+            {@const untitled = stateOf(picked.scoped, "include_untitled")}
+            {@const background = stateOf(picked.scoped, "include_background")}
+            <div class="opts">
+              <div class="opt">
+                <CheckBox
+                  block
+                  checked={byName === true}
+                  indeterminate={byName === null}
+                  disabled={!picked.named.length}
+                  onchange={() => setAll(picked.named, "by_name")}
+                  label={t("binding.anyDirectory")}
+                />
+              </div>
+              <div class="opt">
+                <CheckBox
+                  block
+                  checked={untitled === true}
+                  indeterminate={untitled === null}
+                  onchange={() => setAll(picked.scoped, "include_untitled")}
+                  label={t("scope.matchUntitled")}
+                />
+              </div>
+              <div class="opt">
+                <CheckBox
+                  block
+                  checked={background === true}
+                  indeterminate={background === null}
+                  onchange={() => setAll(picked.scoped, "include_background")}
+                  label={t("scope.matchBackground")}
+                />
+              </div>
+            </div>
+          </Flyout>
+        {/snippet}
+      </SelectionTools>
     {:else}
       <div class="tools">
         <button class="mini primary" title={t("binding.addTitle")} onclick={() => onadd?.()}>
@@ -211,7 +302,9 @@
           <span class="badge">{t("binding.notRunning")}</span>
         {/if}
         {#if wholes.length === 1}
-          <ProgramOptions rule={wholes[0].rule} />
+          <span class="trail" class:keep={wholes[0].rule.include_untitled || wholes[0].rule.include_background}>
+            <ProgramOptions rule={wholes[0].rule} />
+          </span>
         {/if}
       {:else}
         <span class="extent">
@@ -220,9 +313,11 @@
             : t("binding.windowCount", { n: program.windows.length })}
         </span>
         {#if program.key}
-          <button class="mini make-whole" title={t("binding.makeWholeTitle")} onclick={() => makeWhole(program)}>
-            {t("binding.makeWhole")}
-          </button>
+          <span class="trail">
+            <button class="mini make-whole" title={t("binding.makeWholeTitle")} onclick={() => makeWhole(program)}>
+              {t("binding.makeWhole")}
+            </button>
+          </span>
         {/if}
       {/if}
     </div>
@@ -235,7 +330,9 @@
         <div class="lv-row win-row" class:sel={selected.includes(id)} onclick={(e) => onRowClick(e, () => toggle(id))}>
           <CheckBox small checked={selected.includes(id)} onchange={() => toggle(id)} ariaLabel={t("binding.selectRule", { name: where })} />
           <span class="wtitle where" title={where}>{where}</span>
-          <ProgramOptions rule={whole.rule} />
+          <span class="trail" class:keep={whole.rule.include_untitled || whole.rule.include_background}>
+            <ProgramOptions rule={whole.rule} />
+          </span>
         </div>
       {/each}
     {/if}
@@ -332,6 +429,41 @@
   }
   .lv-row {
     cursor: default;
+  }
+
+  /* 行尾按钮平时收起，指针悬停或键盘焦点在行内时才出现；弹层开着、或放宽了匹配范围
+     （按钮点亮，带着信息）时一直显示。用透明度而非 display，出现时不挤动行内文字。 */
+  .trail {
+    display: inline-flex;
+    flex: none;
+    opacity: 0;
+    transition: opacity var(--dur-fast, 0.1s) var(--ease-standard, ease);
+  }
+  .lv-row:hover .trail,
+  .lv-row:focus-within .trail,
+  .trail.keep,
+  .trail:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trail {
+      transition: none;
+    }
+  }
+
+  .opts {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .opt {
+    display: flex;
+    padding: 7px 10px;
+    border-radius: var(--r-control);
+    font-size: 12px;
+  }
+  .opt:hover {
+    background: var(--subtle-hover);
   }
   .where {
     color: var(--text-2);

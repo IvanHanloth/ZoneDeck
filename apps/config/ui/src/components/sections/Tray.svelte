@@ -74,13 +74,6 @@
       labelKey: "notify.onDeckSwitch",
       icon: IconLayers,
     },
-    // 屏幕中央的提示不是系统通知，与托盘图标无关，托盘关掉也照样生效。
-    {
-      key: "deck_switch_osd",
-      labelKey: "notify.deckSwitchOsd",
-      descKey: "notify.deckSwitchOsdDesc",
-      icon: IconMonitor,
-    },
     {
       key: "on_recovery_mismatch",
       labelKey: "notify.onRecoveryMismatch",
@@ -193,4 +186,13 @@
       </SettingsCard>
     {/each}
   </SettingsExpander>
+
+  <!-- 屏幕中央的提示不是系统通知，与托盘图标无关，托盘关掉也照样生效，所以单列一项。 -->
+  <SettingsCard
+    icon={IconMonitor}
+    label={t("notify.deckSwitchOsd")}
+    description={t("notify.deckSwitchOsdDesc")}
+  >
+    {#snippet control()}<ToggleSwitch bind:checked={n.deck_switch_osd} />{/snippet}
+  </SettingsCard>
 </SettingsGroup>

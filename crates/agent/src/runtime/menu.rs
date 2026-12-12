@@ -29,21 +29,16 @@ pub(super) fn toggle_auto_hide(state: &mut AgentState, hwnd: HWND) {
     state.refresh_runtime(hwnd);
 }
 
-/// 翻转启用工作区的自动隐藏：按 [`auto_hide_override`] 写它的覆盖项并同步顶层，返回新值。
+/// 翻转启用工作区的自动隐藏：新值一律记为它的单独设置（与全局相同也是），并同步顶层，返回新值。
+/// 回到跟随全局只能在设置界面里明确「恢复全局」。
 fn flip_auto_hide(config: &mut Config) -> bool {
     let enabled = !config.setting.auto_hide_enabled;
-    let global = config.global_scope.auto_hide_enabled;
     let active = config.active_deck.clone();
     if let Some(deck) = config.decks.iter_mut().find(|d| d.id == active) {
-        deck.overrides.auto_hide_enabled = auto_hide_override(enabled, global);
+        deck.overrides.auto_hide_enabled = Some(enabled);
     }
     config.setting.auto_hide_enabled = enabled;
     enabled
-}
-
-/// 托盘切换后的覆盖值：与全局相同即跟随全局。
-fn auto_hide_override(new: bool, global: bool) -> Option<bool> {
-    (new != global).then_some(new)
 }
 
 pub(super) fn toggle_autostart(state: &AgentState) {
@@ -98,7 +93,7 @@ pub(super) struct DeckEntry {
     pub active: bool,
 }
 
-/// 托盘菜单里的一条程序集：「显示「名字」」，显示着就打勾。
+/// 托盘菜单里的一条窗口组：「显示「名字」」，显示着就打勾。
 pub(super) struct SetEntry {
     pub label: String,
     pub visible: bool,
@@ -152,7 +147,7 @@ pub(super) fn show_tray_menu(
                 append_menu_text(menu, checked(deck.active), MENU_DECK_BASE + i, &deck.name);
             }
         }
-        // 程序集各自独立，勾选项表示「显示着」，点一下切换。
+        // 窗口组各自独立，勾选项表示「显示着」，点一下切换。
         if !sets.is_empty() {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             for (i, set) in sets.iter().enumerate() {
@@ -176,17 +171,9 @@ mod tests {
         &active.expect("默认配置自带启用工作区").overrides
     }
 
+    /// 切一次记下新值且重新归一后仍保留；切回原值也仍是单独设置。
     #[test]
-    fn the_override_follows_global_once_it_matches() {
-        assert_eq!(auto_hide_override(true, false), Some(true));
-        assert_eq!(auto_hide_override(false, true), Some(false));
-        assert_eq!(auto_hide_override(true, true), None);
-        assert_eq!(auto_hide_override(false, false), None);
-    }
-
-    /// 切一次记下新值且重新归一后仍保留；切回原值后不留覆盖。
-    #[test]
-    fn toggling_back_leaves_no_override() {
+    fn toggling_back_keeps_the_override() {
         let mut config = Config::default();
         let before = config.setting.auto_hide_enabled;
 
@@ -200,7 +187,7 @@ mod tests {
         );
 
         assert_eq!(flip_auto_hide(&mut config), before);
-        assert_eq!(active_overrides(&config).auto_hide_enabled, None);
+        assert_eq!(active_overrides(&config).auto_hide_enabled, Some(before));
     }
 
     /// 菜单项的名字取自工作区清单：有名字的用名字，未命名的默认工作区用专名。

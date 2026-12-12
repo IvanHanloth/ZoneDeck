@@ -92,7 +92,7 @@
   .picker {
     display: flex;
     align-items: flex-start;
-    gap: 18px;
+    gap: 24px;
 
     /* 示意图走「浅色线稿」：轮廓是淡灰线，选中态是主色淡染 + 主色描边，
        避免整块深绿压在面板上。状态在右侧列表里还有圆点与文字重复表达。 */
@@ -143,21 +143,23 @@
   }
   .list {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     flex: 1;
     min-width: 0;
   }
 
+  /* 同 Win11 列表项：没有边框，选中只靠淡填充 + 主色圆点与文字，
+     选中项的次数与修饰键跟在同一块淡填充里，不另起卡片。 */
   .row {
-    border: 1px solid transparent;
-    border-radius: var(--r-card);
+    border-radius: var(--r-control);
+    transition: background var(--dur-fast) var(--ease-standard);
   }
   .row.on {
-    border-color: var(--stroke);
-    background: var(--card-2);
+    background: var(--subtle-hover);
   }
 
   .name {
@@ -165,7 +167,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
+    min-height: 36px;
+    padding: 6px 10px;
     border-radius: var(--r-control);
     text-align: left;
     transition: background var(--dur-fast) var(--ease-standard);
@@ -176,16 +179,22 @@
   .name:active {
     background: var(--subtle-pressed);
   }
+  .name:focus-visible {
+    outline-offset: -2px;
+  }
   .dot {
     flex: none;
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: var(--text-3);
-    transition: background var(--dur-fast) var(--ease-standard);
+    box-shadow: inset 0 0 0 1.5px var(--text-3);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-fast) var(--ease-standard);
   }
   .row.on .dot {
     background: var(--accent);
+    box-shadow: none;
   }
   .text {
     flex: 1;
@@ -200,12 +209,13 @@
     color: var(--accent);
   }
 
+  /* 缩进对齐按键名称的文字 */
   .cfg {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 0 10px 10px 29px;
+    padding: 2px 10px 10px 29px;
   }
 
   @media (max-width: 560px) {

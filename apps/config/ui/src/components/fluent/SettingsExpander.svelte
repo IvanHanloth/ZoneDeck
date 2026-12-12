@@ -16,6 +16,8 @@
     label,
     /** 头部自身对应的工作区级字段，用于「单独设置」标记。 */
     field = "",
+    /** 头部这一行由多个字段组成时（如开关与它管着的绑定）传这个，取代 `field`。 */
+    fields = null,
     description = "",
     control,
     children,
@@ -24,7 +26,7 @@
     disabled = false,
   } = $props();
 
-  const row = $derived(field ? [field] : []);
+  const row = $derived(fields ?? (field ? [field] : []));
 
   // 行内控件（如开关）的读屏名取本行标题。
   provideRowLabel(() => label);

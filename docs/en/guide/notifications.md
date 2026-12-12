@@ -26,7 +26,7 @@ With no icon there is no menu to click. You can still **run ZoneDeck again** (do
 | Action | Description |
 | --- | --- |
 | **Do nothing** | No action at all |
-| **Hide / show windows** | Toggles hiding, same as pressing the hide / show hotkey once |
+| **Hide / show current workspace** | Toggles hiding, same as pressing the hide / show hotkey once |
 | **Open the tray menu** | Pops up the [tray menu](/en/guide/getting-started#the-tray-menu) |
 | **Open the settings window** | Opens this settings window |
 
@@ -34,7 +34,7 @@ Defaults:
 
 | Click | Default action |
 | --- | --- |
-| Single click | Hide / show windows |
+| Single click | Hide / show current workspace |
 | Double click | Open the settings window |
 | Right click | Open the tray menu |
 
@@ -58,7 +58,7 @@ Windows cannot tell on the first click whether a second one is coming. So as soo
 - Clicking **Activate** in the settings window to switch workspaces does not raise this notification.
 
 ::: info A one-time migration notice
-When upgrading from a version before v3.3.1.0, the Hide / show windows, Hide windows only and Show windows only hotkeys and the two "When hiding" options become shared by all workspaces; upgrading from before v3.3.2.0 does the same for the mouse and corner gestures, leaving each workspace only the on/off switches. If some workspace had values that differ from the shared ones, the core shows a one-time "Settings migrated" notification on startup, and the log lists each change. It appears only once and is not controlled by the switches above.
+When upgrading from a version before v3.3.1.0, the Hide / show current workspace, Hide current workspace only and Show current workspace only hotkeys and the two "When hiding" options become shared by all workspaces; upgrading from before v3.3.2.0 does the same for the mouse and corner gestures, leaving each workspace only the on/off switches. If some workspace had values that differ from the shared ones, the core shows a one-time "Settings migrated" notification on startup, and the log lists each change. It appears only once and is not controlled by the switches above.
 :::
 
 ## Tray icon status

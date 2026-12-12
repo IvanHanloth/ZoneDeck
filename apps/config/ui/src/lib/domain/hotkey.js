@@ -166,7 +166,7 @@ export function hotkeyOwner(field) {
 }
 
 /**
- * 同时生效的全部热键：「热键」页 8 条、各工作区的直达热键与各程序集的切换键，未设置的也在内。
+ * 同时生效的全部热键：「热键」页 8 条、各工作区的直达热键与各窗口组的切换键，未设置的也在内。
  * 每条为 `{owner, combo, name}`，`owner` 的写法见 {@link hotkeyOwner}。
  */
 export function collectHotkeys(config, t) {
@@ -182,13 +182,36 @@ export function collectHotkeys(config, t) {
       combo: deck.hotkey ?? "",
       name: deckName(deck, t),
     })),
-    // 程序集的热键与工作区的同处一张表，录制时一起查冲突。
+    // 窗口组的热键与工作区的同处一张表，录制时一起查冲突。
     ...(config?.sets ?? []).map((set) => ({
       owner: `deck:${set.id}`,
       combo: set.hotkey ?? "",
       name: deckName(set, t, SET),
     })),
   ];
+}
+
+/**
+ * 「热键表」的行：所有已设置的热键与它们的功能，顺序同 {@link collectHotkeys}
+ * （热键页 → 各工作区直达 → 各窗口组切换），未设置的不列。
+ */
+export function hotkeyTable(config, t) {
+  const hotkey = config?.hotkey ?? {};
+  const rows = [
+    ...GLOBAL_HOTKEYS.map(({ field, labelKey }) => ({
+      combo: hotkey[`${field}_hotkey`] ?? "",
+      action: t(labelKey),
+    })),
+    ...(config?.decks ?? []).map((deck) => ({
+      combo: deck.hotkey ?? "",
+      action: t("globalHotkeys.tableDeck", { name: deckName(deck, t) }),
+    })),
+    ...(config?.sets ?? []).map((set) => ({
+      combo: set.hotkey ?? "",
+      action: t("globalHotkeys.tableSet", { name: deckName(set, t, SET) }),
+    })),
+  ];
+  return rows.filter((row) => row.combo.trim() !== "");
 }
 
 /** 修饰键的别名，与核心 `modifier_bit` 认的一套一致。 */

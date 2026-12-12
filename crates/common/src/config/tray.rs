@@ -75,7 +75,7 @@ impl TrayBadges {
 
 /// 点击托盘图标可执行的动作。
 pub const TRAY_ACTION_NONE: &str = "none";
-/// 隐藏 / 显示窗口（切换）。
+/// 隐藏 / 显示当前工作区（切换）。
 pub const TRAY_ACTION_TOGGLE: &str = "toggle";
 /// 弹出托盘菜单。
 pub const TRAY_ACTION_MENU: &str = "menu";

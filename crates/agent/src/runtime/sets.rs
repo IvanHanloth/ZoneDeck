@@ -1,11 +1,11 @@
-//! 程序集：各自独立地显示或隐藏一组窗口。
+//! 窗口组：各自独立地显示或隐藏一组窗口。
 //!
-//! 与工作区不同，程序集没有「当前」之分，可以同时藏好几个，也不随工作区切换。
-//! 隐藏着的程序集把记录寄存在 [`AgentState::set_stash`] 里，键为程序集 id；
+//! 与工作区不同，窗口组没有「当前」之分，可以同时藏好几个，也不随工作区切换。
+//! 隐藏着的窗口组把记录寄存在 [`AgentState::set_stash`] 里，键为窗口组 id；
 //! 在里面就是隐藏着，不在就是显示着。
 //!
-//! 显示规则：窗口显示 =（属于当前工作区，或不属于任何工作区）且 不在任何隐藏着的程序集里。
-//! 所以任何一份记录要恢复之前，先把也属于某个隐藏着的程序集的窗口转交给它继续藏着，
+//! 显示规则：窗口显示 =（属于当前工作区，或不属于任何工作区）且 不在任何隐藏着的窗口组里。
+//! 所以任何一份记录要恢复之前，先把也属于某个隐藏着的窗口组的窗口转交给它继续藏着，
 //! 见 [`AgentState::withhold_for_hidden_sets`]。
 
 use zonedeck_common::{Config, Deck, LEGACY_SET_ID, Setting, WindowInfo};
@@ -20,7 +20,7 @@ use super::persist::with_stashed;
 use super::{AgentState, Trigger, menu};
 
 impl AgentState {
-    /// 此刻隐藏着的程序集 id，按配置里的次序。
+    /// 此刻隐藏着的窗口组 id，按配置里的次序。
     pub(super) fn hidden_set_ids(&self) -> Vec<String> {
         self.config
             .sets
@@ -30,23 +30,23 @@ impl AgentState {
             .collect()
     }
 
-    /// 显示或隐藏一个程序集；找不到这个程序集时什么都不做。返回动作后它是否隐藏着。
+    /// 显示或隐藏一个窗口组；找不到这个窗口组时什么都不做。返回动作后它是否隐藏着。
     pub(super) fn toggle_set(&mut self, id: &str, trigger: Trigger) -> bool {
-        // 手动切换过的程序集不再随主显示放出，也不再算进主隐藏状态。
+        // 手动切换过的窗口组不再随主显示放出，也不再算进主隐藏状态。
         self.main_followers.retain(|f| f != id);
         if self.set_stash.contains_key(id) {
             self.show_set(id, trigger);
             return false;
         }
         let Some(index) = self.config.sets.iter().position(|s| s.id == id) else {
-            logging::debug(&format!("{trigger}：找不到程序集 {id}，忽略"));
+            logging::debug(&format!("{trigger}：找不到窗口组 {id}，忽略"));
             return false;
         };
         self.hide_set(index, trigger)
     }
 
-    /// 主隐藏时一并藏起此刻显示着的「跟随主隐藏」程序集，并记下来等主显示时放出。
-    /// 已经隐藏着的跟随主隐藏程序集按规则再收一遍：回到桌面上的、新开的命中窗口
+    /// 主隐藏时一并藏起此刻显示着的「跟随主隐藏」窗口组，并记下来等主显示时放出。
+    /// 已经隐藏着的跟随主隐藏窗口组按规则再收一遍：回到桌面上的、新开的命中窗口
     /// 补藏进它原有的记录里——v3.2.0 每次隐藏都重新按规则收，升级的用户不该察觉差别。
     /// 返回是否藏起了至少一个窗口。
     pub(super) fn hide_main_followers(&mut self, trigger: Trigger) -> bool {
@@ -75,7 +75,7 @@ impl AgentState {
         any
     }
 
-    /// 主显示时放出被主隐藏一并藏起来、此刻仍隐藏着的程序集。
+    /// 主显示时放出被主隐藏一并藏起来、此刻仍隐藏着的窗口组。
     pub(super) fn show_main_followers(&mut self, trigger: Trigger) {
         for id in std::mem::take(&mut self.main_followers) {
             if self.set_stash.contains_key(&id) {
@@ -84,7 +84,7 @@ impl AgentState {
         }
     }
 
-    /// 藏起第 `index` 个程序集：规则此刻命中的可见窗口藏起来，已经被隐藏热键或
+    /// 藏起第 `index` 个窗口组：规则此刻命中的可见窗口藏起来，已经被隐藏热键或
     /// 工作区抽屉藏着的也接管过来，记录一并寄存进它的抽屉。
     /// 当前工作区自己的记录原样留在控制器上。
     ///
@@ -104,7 +104,7 @@ impl AgentState {
                 self.persist_recovery();
             }
             logging::info(&format!(
-                "{trigger}：程序集 {}（{name}）此刻没有可隐藏的窗口",
+                "{trigger}：窗口组 {}（{name}）此刻没有可隐藏的窗口",
                 set.id
             ));
             return false;
@@ -112,14 +112,14 @@ impl AgentState {
         self.set_stash.insert(set.id.clone(), state);
         self.persist_recovery();
         logging::info(&format!(
-            "{trigger}：隐藏程序集 {}（{name}），新藏 {fresh} 个窗口，接管 {claimed} 个已藏着的",
+            "{trigger}：隐藏窗口组 {}（{name}），新藏 {fresh} 个窗口，接管 {claimed} 个已藏着的",
             set.id
         ));
         self.sync_tray();
         true
     }
 
-    /// 已隐藏着的第 `index` 个程序集按规则再收一遍：此刻命中、还露在桌面上的窗口藏起来，
+    /// 已隐藏着的第 `index` 个窗口组按规则再收一遍：此刻命中、还露在桌面上的窗口藏起来，
     /// 隐藏热键与各工作区抽屉里也属于它的接管过来，统统并进它原有的记录。
     /// 返回是否新藏起或接管了窗口。
     fn rehide_set(&mut self, index: usize, trigger: Trigger) -> bool {
@@ -149,7 +149,7 @@ impl AgentState {
         if hiding {
             let name = set_label(&set, index, i18n::lang());
             logging::info(&format!(
-                "{trigger}：程序集 {}（{name}）已隐藏着，补藏 {fresh} 个窗口，接管 {claimed} 个已藏着的",
+                "{trigger}：窗口组 {}（{name}）已隐藏着，补藏 {fresh} 个窗口，接管 {claimed} 个已藏着的",
                 set.id
             ));
         }
@@ -157,7 +157,7 @@ impl AgentState {
         fresh > 0 || claimed > 0
     }
 
-    /// 按第 `index` 个程序集的规则藏起此刻命中的可见窗口（`exclude` 里的不藏），
+    /// 按第 `index` 个窗口组的规则藏起此刻命中的可见窗口（`exclude` 里的不藏），
     /// 用它自己的设置施加副作用，返回新藏起来的那份记录与真被藏起的窗口数。
     /// 当前工作区自己的记录原样留在控制器上。
     fn hide_set_windows(
@@ -229,8 +229,8 @@ impl AgentState {
         (state, fresh)
     }
 
-    /// 把隐藏热键与各工作区抽屉里、也属于这个程序集的窗口接管进 `state`。
-    /// 不接管的话，那些记录恢复时窗口会冒出来，而用户明明藏起了这个程序集。
+    /// 把隐藏热键与各工作区抽屉里、也属于这个窗口组的窗口接管进 `state`。
+    /// 不接管的话，那些记录恢复时窗口会冒出来，而用户明明藏起了这个窗口组。
     /// 返回接管的窗口数。
     fn claim_for_set(
         &mut self,
@@ -264,7 +264,7 @@ impl AgentState {
         claimed
     }
 
-    /// 放出一个隐藏着的程序集。也属于别的隐藏着的程序集的窗口留给那一组继续藏着；
+    /// 放出一个隐藏着的窗口组。也属于别的隐藏着的窗口组的窗口留给那一组继续藏着；
     /// 只属于别的（非当前）工作区的窗口交回那个工作区的抽屉，切过去时再出来。
     fn show_set(&mut self, id: &str, trigger: Trigger) {
         let Some(mut state) = self.set_stash.remove(id) else {
@@ -274,7 +274,7 @@ impl AgentState {
         self.withhold_for_inactive_decks(&mut state);
         let outcome = self.attach_beside_current(state);
         logging::info(&format!(
-            "{trigger}：显示程序集 {id}，恢复 {} 个窗口",
+            "{trigger}：显示窗口组 {id}，恢复 {} 个窗口",
             outcome.shown
         ));
         self.persist_recovery();
@@ -337,8 +337,8 @@ impl AgentState {
         outcome
     }
 
-    /// 把 `state` 里也属于某个隐藏着的程序集的窗口摘出来，并进那个程序集的抽屉。
-    /// 任何一份记录（程序集、工作区、隐藏热键）恢复之前都先过这一道。
+    /// 把 `state` 里也属于某个隐藏着的窗口组的窗口摘出来，并进那个窗口组的抽屉。
+    /// 任何一份记录（窗口组、工作区、隐藏热键）恢复之前都先过这一道。
     pub(super) fn withhold_for_hidden_sets(&mut self, state: &mut DormantState) {
         if self.set_stash.is_empty() || state.is_empty() {
             return;
@@ -363,7 +363,7 @@ impl AgentState {
             }
             let part = state.split_off(&claimed);
             logging::debug(&format!(
-                "程序集 {} 仍隐藏着，它也绑着的 {} 个窗口继续藏着",
+                "窗口组 {} 仍隐藏着，它也绑着的 {} 个窗口继续藏着",
                 set.id,
                 claimed.len()
             ));
@@ -408,18 +408,21 @@ impl AgentState {
         targets.iter().map(|t| t.hwnd).collect()
     }
 
-    /// 程序集自己的生效设置：全局叠上它的覆盖项。程序集从不捎带前台窗口。
+    /// 窗口组自己的生效设置：全局叠上它的覆盖项。窗口组从不捎带前台窗口，也不藏托盘图标
+    /// 与配置窗口——这两项随主隐藏，取启用工作区的生效值（见 `sync_tray`）。
     fn set_setting(&self, set: &Deck) -> Setting {
         let mut setting = self.config.setting.clone();
         set.overrides
             .resolve(&self.config.global_scope)
             .apply(&mut setting);
         setting.hide_current = false;
+        setting.hide_icon_after_hide = false;
+        setting.hide_config_after_hide = false;
         setting.normalize();
         setting
     }
 
-    /// 收拾抽屉：清空了的工作区抽屉撤掉；程序集的记录里已不再真藏着任何东西的
+    /// 收拾抽屉：清空了的工作区抽屉撤掉；窗口组的记录里已不再真藏着任何东西的
     /// （窗口全被关掉或叫出来了，只剩 Skip 记录）放回去——它就算显示着了，
     /// 主隐藏状态、托盘与状态回报随之对齐。返回是否撤掉了什么。
     pub(super) fn prune_stashes(&mut self) -> bool {
@@ -437,7 +440,7 @@ impl AgentState {
                 if !state.is_empty() {
                     self.attach_beside_current(state);
                 }
-                logging::debug(&format!("程序集 {id} 已没有藏着的窗口，算作显示着"));
+                logging::debug(&format!("窗口组 {id} 已没有藏着的窗口，算作显示着"));
                 pruned = true;
             }
         }
@@ -446,7 +449,7 @@ impl AgentState {
         pruned
     }
 
-    /// 窗口恢复工具点名的窗口若寄存在工作区或程序集的抽屉里，借控制器按
+    /// 窗口恢复工具点名的窗口若寄存在工作区或窗口组的抽屉里，借控制器按
     /// [`zonedeck_domain::hide::HideController::release_windows`] 的规矩放出来：
     /// 整进程释放，连同解冻、取消静音、清除效率模式。返回释放的窗口数。
     pub(super) fn release_from_stashes(&mut self, hwnds: &[i64]) -> usize {
@@ -491,7 +494,7 @@ impl AgentState {
         released
     }
 
-    /// 放回所有隐藏着的程序集，退出时用。
+    /// 放回所有隐藏着的窗口组，退出时用。
     pub(super) fn release_all_sets(&mut self) -> Vec<ShowOutcome> {
         let states: Vec<DormantState> = self.set_stash.drain().map(|(_, s)| s).collect();
         states
@@ -500,7 +503,7 @@ impl AgentState {
             .collect()
     }
 
-    /// 放回已被删除的程序集扣着的窗口。
+    /// 放回已被删除的窗口组扣着的窗口。
     pub(super) fn release_orphan_sets(&mut self) {
         let orphans: Vec<String> = self
             .set_stash
@@ -512,7 +515,7 @@ impl AgentState {
             if let Some(state) = self.set_stash.remove(&id) {
                 let outcome = self.attach_beside_current(state);
                 logging::info(&format!(
-                    "程序集 {id} 已被删除，放回它扣着的 {} 个窗口",
+                    "窗口组 {id} 已被删除，放回它扣着的 {} 个窗口",
                     outcome.shown
                 ));
             }
@@ -520,7 +523,7 @@ impl AgentState {
     }
 }
 
-/// 程序集的显示名，与配置界面一致：未命名的为「程序集 {n}」，`index` 为它在列表里的下标。
+/// 窗口组的显示名，与配置界面一致：未命名的为「窗口组 {n}」，`index` 为它在列表里的下标。
 /// 从 v3.2.0 迁移来的那一组未命名时叫「原隐藏列表」，升级的用户一眼认得出它是什么。
 pub(super) fn set_label(set: &Deck, index: usize, lang: Lang) -> String {
     if !set.name.is_empty() {
@@ -536,7 +539,7 @@ pub(super) fn set_label(set: &Deck, index: usize, lang: Lang) -> String {
     )
 }
 
-/// 托盘菜单要列出的程序集：显示名与此刻是不是显示着。
+/// 托盘菜单要列出的窗口组：显示名与此刻是不是显示着。
 pub(super) fn set_entries(state: &AgentState, lang: Lang) -> Vec<menu::SetEntry> {
     state
         .config
@@ -561,9 +564,9 @@ mod tests {
     #[test]
     fn an_unnamed_set_is_numbered_in_every_language() {
         let set = Deck::default();
-        assert_eq!(set_label(&set, 2, Lang::ZhCn), "程序集 3");
-        assert_eq!(set_label(&set, 0, Lang::En), "App set 1");
-        assert_eq!(set_label(&set, 1, Lang::ZhTw), "程式集 2");
+        assert_eq!(set_label(&set, 2, Lang::ZhCn), "窗口组 3");
+        assert_eq!(set_label(&set, 0, Lang::En), "Window group 1");
+        assert_eq!(set_label(&set, 1, Lang::ZhTw), "視窗組 2");
         let named = Deck {
             name: "聊天".to_string(),
             ..Deck::default()

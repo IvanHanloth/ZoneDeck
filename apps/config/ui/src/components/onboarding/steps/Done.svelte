@@ -1,6 +1,6 @@
 <script>
   // 引导最后一步「一切就绪」：按实际配置汇总热键与鼠标触发（没设置的不列），
-  // 托盘右键菜单示意用真实的工作区与程序集名，开机自启是真开关。
+  // 托盘右键菜单示意用真实的工作区与窗口组名，开机自启是真开关。
   // 「开始使用」结束引导回到工作区列表；匿名统计的征询在引导关掉后才弹。
   import StepFrame from "../StepFrame.svelte";
   import ToggleSwitch from "../../fluent/ToggleSwitch.svelte";
@@ -28,11 +28,9 @@
   } from "../../../lib/domain/onboardingDone.js";
 
   const rows = $derived(doneHotkeys(app.config));
+  const activeScope = $derived(effectiveScope(deckById(activeDeckId())));
   const gestures = $derived(
-    mouseGestures(
-      app.config?.setting?.mouse,
-      effectiveScope(deckById(activeDeckId())).mouse_enabled,
-    ),
+    mouseGestures(activeScope.mouse ?? app.config?.setting?.mouse, activeScope.mouse_enabled),
   );
   const tray = $derived(trayPreview(app.config, hiddenSets()));
 

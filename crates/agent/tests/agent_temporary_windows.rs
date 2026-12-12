@@ -205,7 +205,7 @@ fn a_rule_claiming_a_temporary_window_ends_its_adoption() {
             ..Deck::default()
         }];
     });
-    wait_until("被程序集的规则认领后解除临时归属", || {
+    wait_until("被窗口组的规则认领后解除临时归属", || {
         agent.temporary_deck_of(fresh.id()).is_none()
     });
     switch(&agent, "b");

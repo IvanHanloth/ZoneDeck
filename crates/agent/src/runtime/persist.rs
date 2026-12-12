@@ -12,7 +12,7 @@ use super::AgentState;
 use zonedeck_common::log_error;
 
 impl AgentState {
-    /// 把快照连同各工作区与各程序集抽屉里寄存的记录一起落盘；失败不阻断本次隐藏，每次运行提醒用户一次。
+    /// 把快照连同各工作区与各窗口组抽屉里寄存的记录一起落盘；失败不阻断本次隐藏，每次运行提醒用户一次。
     pub(super) fn persist_snapshot(&mut self, snapshot: &Snapshot) {
         let snapshot = with_stashed(
             snapshot,

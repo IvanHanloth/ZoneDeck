@@ -59,7 +59,8 @@ fn the_tray_icon_follows_hiding_across_deck_switches_and_reloads() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
     let mut config = quiet_config();
-    config.setting.hide_icon_after_hide = true;
+    // 「同时隐藏托盘图标」随工作区，开在全局配置里，a / b 都跟随。
+    config.global_scope.hide_icon_after_hide = true;
     config.decks = vec![
         Deck {
             id: "a".to_string(),
@@ -104,7 +105,20 @@ fn the_tray_icon_follows_hiding_across_deck_switches_and_reloads() {
 
     agent.send(Command::Hide);
     wait_until("隐藏后图标应撤下", || !tray_present(agent.hwnd));
-    agent.reload_with(|c| c.setting.hide_icon_after_hide = false);
+    let set_a = |c: &mut Config, value: Option<bool>| {
+        let a = c.decks.iter_mut().find(|d| d.id == "a").unwrap();
+        a.overrides.hide_icon_after_hide = value;
+    };
+    agent.reload_with(|c| set_a(c, Some(false)));
+    wait_until(
+        "隐藏状态下 a 单独关掉「同时隐藏托盘图标」并重载，图标应出现",
+        || tray_present(agent.hwnd),
+    );
+    agent.reload_with(|c| set_a(c, None));
+    wait_until("a 改回跟随全局后图标应再撤下", || {
+        !tray_present(agent.hwnd)
+    });
+    agent.reload_with(|c| c.global_scope.hide_icon_after_hide = false);
     wait_until(
         "隐藏状态下关掉「同时隐藏托盘图标」并重载，图标应出现",
         || tray_present(agent.hwnd),
@@ -167,9 +181,10 @@ fn toggling_auto_hide_from_the_tray_writes_only_that_override() {
         active_overrides(&path),
         DeckOverrides {
             hide_current: Some(false),
+            auto_hide_enabled: Some(false),
             ..DeckOverrides::default()
         },
-        "切回与全局相同的值后不留自动隐藏的覆盖"
+        "切回与全局相同的值也仍是单独设置"
     );
 
     agent.quit();

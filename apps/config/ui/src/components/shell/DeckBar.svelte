@@ -1,6 +1,6 @@
 <script>
     // 工作区层的页头：面包屑「工作区 › 名称 ▾ › 页名」，后接启用状态。
-    // 编辑程序集时面包屑换成「程序集 › …」，状态换成显示 / 隐藏开关。
+    // 编辑窗口组时面包屑换成「窗口组 › …」，状态换成显示 / 隐藏开关。
     import {tick} from "svelte";
     import IconArrowLeft from "~icons/lucide/arrow-left";
     import IconCheck from "~icons/lucide/check";

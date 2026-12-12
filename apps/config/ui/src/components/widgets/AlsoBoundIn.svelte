@@ -1,6 +1,6 @@
 <script>
-    // 绑定页每条规则后面的小标签：这条规则还绑在哪些工作区或程序集上。
-    // 同一个窗口可以同时属于工作区和程序集，标出来免得用户以为窗口丢了。
+    // 绑定页每条规则后面的小标签：这条规则还绑在哪些工作区或窗口组上。
+    // 同一个窗口可以同时属于工作区和窗口组，标出来免得用户以为窗口丢了。
     import IconBlocks from "~icons/lucide/blocks";
     import IconEyeOff from "~icons/lucide/eye-off";
     import IconLayers from "~icons/lucide/layers";
@@ -73,7 +73,7 @@
         text-overflow: ellipsis;
     }
 
-    /* 隐藏着的程序集：虚线框，提示这个窗口此刻不会出现 */
+    /* 隐藏着的窗口组：虚线框，提示这个窗口此刻不会出现 */
     .tag.hidden {
         border-style: dashed;
         border-color: var(--stroke-control-strong);

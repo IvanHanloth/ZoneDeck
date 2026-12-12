@@ -15,8 +15,8 @@ use zonedeck_platform::logging;
 
 use support::quiet_config;
 
-/// 移出工作区级的 12 个字段。
-const MOVED: [&str; 12] = [
+/// 移出工作区级的 10 个字段（「隐藏时」两项后来回到了工作区级）。
+const MOVED: [&str; 10] = [
     "hide_hotkey",
     "hide_hook",
     "hide_intercept",
@@ -26,19 +26,7 @@ const MOVED: [&str; 12] = [
     "show_only_hotkey",
     "show_only_hook",
     "show_only_intercept",
-    "hide_icon_after_hide",
-    "hide_config_after_hide",
     "show_float_window",
-];
-/// 手势改为全局的字段。
-const MOVED_GESTURES: [&str; 7] = [
-    "mouse",
-    "top_left_hide",
-    "top_right_hide",
-    "bottom_left_hide",
-    "bottom_right_hide",
-    "corner_fast_only",
-    "allow_move_restore",
 ];
 /// 冷僻组合：测试期间注册着也碰不到用户的按键。
 const ACTIVE_HOTKEY: &str = "Ctrl+Alt+Shift+F22";
@@ -48,6 +36,7 @@ const GLOBAL_HOTKEY: &str = "Ctrl+Alt+Shift+F24";
 const MIGRATION_LOG: &str = "[WARN] 启动配置:";
 
 /// v3.3.0.0 的写法：A 启用并覆盖隐藏热键，B 覆盖成另一个并把鼠标按键全关，C 跟随全局。
+/// 鼠标按键是工作区级，B 的覆盖原样保留。
 /// 界面语言设为英文，迁移明细须跟着走。
 fn legacy_config() -> Value {
     let mut config = quiet_config();
@@ -136,7 +125,7 @@ fn a_migrated_config_is_saved_and_the_note_is_logged_once() {
     for scope in
         std::iter::once(&saved["global_scope"]).chain(decks.iter().map(|d| &d["overrides"]))
     {
-        for key in MOVED.iter().chain(&MOVED_GESTURES) {
+        for key in MOVED {
             assert!(
                 scope.get(key).is_none(),
                 "{key} 已移出工作区级，不该再写出: {scope}"
@@ -144,19 +133,19 @@ fn a_migrated_config_is_saved_and_the_note_is_logged_once() {
         }
     }
     assert_eq!(
-        decks[1]["overrides"]["mouse_enabled"], false,
-        "鼠标按键全关的工作区改为关掉这个通道"
+        decks[1]["overrides"]["mouse"]["middle"]["enabled"], false,
+        "工作区自己的鼠标按键覆盖原样保留"
     );
     assert!(
-        decks[0]["overrides"].get("mouse_enabled").is_none()
-            && decks[2]["overrides"].get("mouse_enabled").is_none(),
-        "其他工作区不受影响"
+        decks[0]["overrides"].get("mouse").is_none()
+            && decks[2]["overrides"].get("mouse").is_none(),
+        "其他工作区跟随全局"
     );
     assert_eq!(migration_logs(&log_dir), 1, "首次启动记一条迁移说明");
     let text = logs(&log_dir);
     assert!(
         text.contains("These workspace values were unified")
-            && text.contains("“B”: Hide with mouse buttons"),
+            && !text.contains("Hide with mouse buttons"),
         "迁移明细须按配置里的语言写: {text}"
     );
     assert!(

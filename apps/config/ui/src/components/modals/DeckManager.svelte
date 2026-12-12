@@ -1,5 +1,5 @@
 <script>
-    // 工作区 / 程序集管理：拖动或输入序号排序，删除。`kind` 决定管哪一种。
+    // 工作区 / 窗口组管理：拖动或输入序号排序，删除。`kind` 决定管哪一种。
     import {tick} from "svelte";
     import IconGripVertical from "~icons/lucide/grip-vertical";
     import IconTrash from "~icons/lucide/trash-2";
@@ -14,7 +14,7 @@
 
     const isSet = $derived(kind === "set");
     const list = $derived(groupsOf(kind));
-    /** 工作区至少留一个；程序集可以删光。 */
+    /** 工作区至少留一个；窗口组可以删光。 */
     const locked = $derived(!isSet && list.length < 2);
     const deleteLabel = $derived(t(isSet ? "sets.delete" : "home.delete"));
     /** 正在拖的那一条的 id；null 表示没在拖。 */

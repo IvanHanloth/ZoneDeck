@@ -46,7 +46,7 @@ describe("sanitizeConfig", () => {
     sanitizeConfig(c);
     expect(c.setting.auto_hide_time).toBe(DEFAULT_AUTO_HIDE_TIME);
     expect(c.setting.log_retention_days).toBe(7);
-    expect(c.setting.mouse.multi_click_ms).toBe(DEFAULT_MULTI_CLICK_MS);
+    expect(c.setting.multi_click_ms).toBe(DEFAULT_MULTI_CLICK_MS);
     expect(c.setting.mouse.left.clicks).toBe(1);
     expect(c.setting.mouse.left.enabled).toBe(true);
   });
@@ -58,7 +58,7 @@ describe("sanitizeConfig", () => {
     });
     sanitizeConfig(c);
     expect(c.setting.auto_hide_time).toBe(MAX_AUTO_HIDE_TIME);
-    expect(c.setting.mouse.multi_click_ms).toBe(150);
+    expect(c.setting.multi_click_ms).toBe(150);
     expect(c.setting.mouse.middle.clicks).toBe(3);
   });
 
@@ -71,7 +71,7 @@ describe("sanitizeConfig", () => {
     sanitizeConfig(c);
     expect(c.setting.auto_hide_time).toBe(15);
     expect(c.setting.log_retention_days).toBe(0);
-    expect(c.setting.mouse.multi_click_ms).toBe(500);
+    expect(c.setting.multi_click_ms).toBe(500);
     expect(c.setting.mouse.right.clicks).toBe(2);
   });
 
@@ -120,5 +120,51 @@ describe("sanitizeConfig：全局配置与覆盖项", () => {
     expect(c.decks[0].overrides).toEqual({ auto_hide_time: 1, mouse_enabled: false });
     expect(c.decks[1].overrides).toEqual({ mute_after_hide: false });
     expect(c.decks[2]).toEqual({ id: "c" });
+  });
+});
+
+describe("sanitizeConfig：手势字段", () => {
+  it("连击判定窗口在顶层 setting 上钳制", () => {
+    const c = { setting: { multi_click_ms: 5000, allow_click_restore: false, mouse: {} } };
+    sanitizeConfig(c);
+    expect(c.setting.multi_click_ms).toBe(1000);
+    expect(c.setting.allow_click_restore).toBe(false);
+  });
+
+  it("全局配置与窗口组覆盖项里的按键连击次数同样钳制", () => {
+    const c = {
+      global_scope: { auto_hide_time: 5, mouse: { left: { enabled: true, clicks: 7, modifiers: "" } } },
+      sets: [{ id: "s", overrides: { mouse: { side1: { enabled: true, clicks: 0, modifiers: "" } } } }],
+    };
+    sanitizeConfig(c);
+    expect(c.global_scope.mouse.left.clicks).toBe(3);
+    expect(c.sets[0].overrides.mouse.side1.clicks).toBe(1);
+  });
+
+  it("窗口组缺的手势绑定补成关，已有的不动", () => {
+    const c = {
+      global_scope: { auto_hide_time: 9 },
+      sets: [{ id: "s", overrides: { corners_enabled: true, top_left_hide: true } }],
+    };
+    sanitizeConfig(c);
+    const o = c.sets[0].overrides;
+    expect(o.corners_enabled).toBe(true);
+    expect(o.top_left_hide).toBe(true);
+    expect(o.top_right_hide).toBe(false);
+    expect(o.mouse_enabled).toBe(false);
+    expect(o.mouse.middle.enabled).toBe(false);
+    expect(o.auto_hide_enabled).toBe(false);
+    expect(o.auto_hide_time).toBe(9);
+  });
+
+  it("窗口组空闲时长被清空成 null 时，保存前补回数字，不把 null 写盘", () => {
+    const c = {
+      global_scope: { auto_hide_time: 9 },
+      sets: [{ id: "s", overrides: { auto_hide_enabled: true, auto_hide_time: null } }],
+    };
+    sanitizeConfig(c);
+    const o = c.sets[0].overrides;
+    expect(o.auto_hide_enabled).toBe(true);
+    expect(o.auto_hide_time).toBe(9);
   });
 });

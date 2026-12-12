@@ -1,5 +1,5 @@
 <script>
-  // 升级欢迎（从 v3.2.0 升级）：说明新的工作区与程序集，展示旧绑定迁移成的程序集，
+  // 升级欢迎（从 v3.2.0 升级）：说明新的工作区与窗口组，展示旧绑定迁移成的窗口组，
   // 名称可就地改（留空则显示「原隐藏列表」）。主按钮进入工作区一步，次按钮跳过引导。
   import { onDestroy, untrack } from "svelte";
   import IconAppWindow from "~icons/lucide/app-window";

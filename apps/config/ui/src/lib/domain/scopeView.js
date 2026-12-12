@@ -5,6 +5,7 @@
 
 import {deckName} from "./decks.js";
 import {isRowOverridden, resolveScope} from "./scope.js";
+import {describeCorners, describeMouse, isGestureRow} from "./gestures.js";
 
 /** 各页的行，顺序与页面一致；`tab` 为页面 id。 */
 const PAGES = [
@@ -12,8 +13,18 @@ const PAGES = [
         tab: "hotkeys",
         titleKey: "tab.hotkeys",
         rows: [
-            {fields: ["mouse_enabled"], labelKey: "hotkeys.mouseEnabled"},
-            {fields: ["corners_enabled"], labelKey: "hotkeys.cornersEnabled"},
+            {fields: ["mouse_enabled", "mouse"], labelKey: "hotkeys.mouseEnabled", kind: "mouse"},
+            {
+                fields: [
+                    "corners_enabled",
+                    "top_left_hide",
+                    "top_right_hide",
+                    "bottom_left_hide",
+                    "bottom_right_hide",
+                ],
+                labelKey: "hotkeys.cornersEnabled",
+                kind: "corners",
+            },
             {fields: ["auto_hide_enabled"], labelKey: "hotkeys.autoHide"},
             {fields: ["auto_hide_time"], labelKey: "hotkeys.idleTime", kind: "minutes"},
         ],
@@ -27,6 +38,8 @@ const PAGES = [
             {fields: ["send_before_hide"], labelKey: "hide.sendPause"},
             {fields: ["resume_media_after_show"], labelKey: "hide.resumeMedia"},
             {fields: ["minimize_before_hide"], labelKey: "hide.minimizeBeforeHide"},
+            {fields: ["hide_icon_after_hide"], labelKey: "hide.hideIcon"},
+            {fields: ["hide_config_after_hide"], labelKey: "hide.hideConfig"},
         ],
     },
     {
@@ -63,6 +76,10 @@ function formatValue(row, scope, t) {
             return SCOPE_LABELS[v] ? t(SCOPE_LABELS[v]) : String(v ?? "");
         case "minutes":
             return `${v ?? 0} ${t("hotkeys.minutes")}`;
+        case "mouse":
+            return describeMouse(v, scope?.mouse, t);
+        case "corners":
+            return describeCorners(v, scope, t);
         default:
             if (typeof v === "boolean") return t(v ? "common.on" : "common.off");
             // 未登记 kind 的字段按原始值显示，空值给占位而不是空白。
@@ -102,12 +119,15 @@ function buildRow(row, scope, overrides, t) {
  * 一个工作区的配置一览，按页面分组。
  * `scope` 为它实际生效的配置，`overrides` 为它自己那份覆盖项。
  * `onlyOverridden` 为真时只留单独设置的行，整组都没有的分组一并去掉。
+ * `ownGestures` 为真（窗口组）时手势绑定是它自己的、不算单独设置，这几行不列出。
  */
-export function scopeSections(scope, overrides, t, onlyOverridden = false) {
+export function scopeSections(scope, overrides, t, onlyOverridden = false, ownGestures = false) {
     const sections = PAGES.map((p) => ({
         tab: p.tab,
         title: t(p.titleKey),
-        rows: p.rows.map((r) => buildRow(r, scope, overrides, t)),
+        rows: p.rows
+            .filter((r) => !(ownGestures && isGestureRow(r.fields)))
+            .map((r) => buildRow(r, scope, overrides, t)),
     }));
 
     const claimed = new Set(rowFields.flat());
@@ -123,6 +143,6 @@ export function scopeSections(scope, overrides, t, onlyOverridden = false) {
 }
 
 /** 单独设置的行数。 */
-export function overriddenCount(scope, overrides, t) {
-    return scopeSections(scope, overrides, t, true).reduce((n, s) => n + s.rows.length, 0);
+export function overriddenCount(scope, overrides, t, ownGestures = false) {
+    return scopeSections(scope, overrides, t, true, ownGestures).reduce((n, s) => n + s.rows.length, 0);
 }

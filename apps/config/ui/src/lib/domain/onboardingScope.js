@@ -23,12 +23,11 @@ export function cellState(overrides, global, field) {
 }
 
 /**
- * 翻转工作区一格：取生效值的反面，与全局相同就删掉覆盖（回到跟随全局），否则记为单独设置。
+ * 翻转工作区一格：取生效值的反面并记为单独设置，哪怕与全局相同；回到跟随全局只能点「恢复全局」。
  * 就地改 `overrides`，返回新的生效值。
  */
 export function toggleCell(overrides, global, field) {
   const value = !resolveScope(overrides, global)[field];
-  if (value === Boolean(global?.[field])) delete overrides[field];
-  else overrides[field] = value;
+  overrides[field] = value;
   return value;
 }

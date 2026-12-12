@@ -7,7 +7,7 @@ pub const ONBOARDING_VERSION: u32 = 1;
 
 /// 全新安装：从欢迎页开始的完整流程。
 pub const ONBOARDING_FRESH: &str = "fresh";
-/// 从 v3.2.0 升级：先介绍迁移出的程序集，再看新功能。
+/// 从 v3.2.0 升级：先介绍迁移出的窗口组，再看新功能。
 pub const ONBOARDING_UPGRADE: &str = "upgrade";
 
 /// 新手引导状态。`pending` 为空表示无需引导；界面走完或跳过引导时写回

@@ -1,5 +1,5 @@
-// 新手引导「程序集」一步的纯逻辑：迷你桌面的排布、已选窗口的小标签、改名落定。
-// 迷你桌面只是示意，开关不动真实配置；新建程序集时才改 app.config（见 steps/Sets.svelte）。
+// 新手引导「窗口组」一步的纯逻辑：迷你桌面的排布、已选窗口的小标签、改名落定。
+// 迷你桌面只是示意，开关不动真实配置；新建窗口组时才改 app.config（见 steps/Sets.svelte）。
 
 import {programKey} from "./bindings.js";
 import {
@@ -13,13 +13,13 @@ import {
   settleDeckName,
 } from "./decks.js";
 
-/** 迷你桌面里每个工作区、程序集最多画几扇窗口。 */
+/** 迷你桌面里每个工作区、窗口组最多画几扇窗口。 */
 export const STAGE_WORKSPACE_MAX = 3;
 export const STAGE_SET_MAX = 2;
 
 /**
  * 迷你桌面里窗口的位置（占窗口区的百分比）：工作区的窗口摆在左边三分之二，
- * 程序集的窗口靠右，两边互不遮挡，切换工作区时右边一动不动。
+ * 窗口组的窗口靠右，两边互不遮挡，切换工作区时右边一动不动。
  */
 const SLOTS = {
   workspace: [
@@ -104,8 +104,8 @@ export function pickChips(available, programs, windows) {
 }
 
 /**
- * 已有程序集改名落定后的名称。从 v3.2.0 迁移来的那个留空也行（显示「原隐藏列表」）；
- * 其余留空写入「程序集 {n}」，与程序集页一致。
+ * 已有窗口组改名落定后的名称。从 v3.2.0 迁移来的那个留空也行（显示「原隐藏列表」）；
+ * 其余留空写入「窗口组 {n}」，与窗口组页一致。
  */
 export function settleSetName(set, name, sets, t) {
   const trimmed = (name ?? "").trim();

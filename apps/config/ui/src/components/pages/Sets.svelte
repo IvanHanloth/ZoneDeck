@@ -1,7 +1,7 @@
 <script>
-    // 程序集列表：一块开关面板。
+    // 窗口组列表：一块开关面板。
     // 工作区页用轮播一次只看一个，因为同一时刻只有一个当前工作区；
-    // 程序集各自独立、可以同时藏好几个，所以全部摊在一张面板上，每行一个开关。
+    // 窗口组各自独立、可以同时藏好几个，所以全部摊在一张面板上，每行一个开关。
     import IconChevronRight from "~icons/lucide/chevron-right";
     import IconKeyboard from "~icons/lucide/keyboard";
     import IconPlus from "~icons/lucide/plus";
@@ -37,7 +37,7 @@
         createOpen = true;
     }
 
-    /** 空的程序集什么也做不了，建好直接去绑定窗口。 */
+    /** 空的窗口组什么也做不了，建好直接去绑定窗口。 */
     function confirmCreate() {
         const id = addSet(newName.trim(), newHotkey);
         if (!id) return;
@@ -48,7 +48,7 @@
     /** 「热键 · 窗口 n · 进程 n」，没绑定时只说没绑定。 */
     function meta(set) {
         const r = deckRules(set);
-        // 跟随主隐藏的程序集没有自己的切换键也照样能藏：说它跟着谁走
+        // 跟随主隐藏的窗口组没有自己的切换键也照样能藏：说它跟着谁走
         const follow = set.follow_main_hide ? t("sets.followsHideShort") : "";
         const parts = set.hotkey ? [set.hotkey] : [follow || t("sets.hotkeyUnset")];
         if (set.hotkey && follow) parts.push(follow);

@@ -1,8 +1,8 @@
 <script>
-  // 引导第 4 步：程序集。先用两栏讲清工作区与程序集的分别（换频道 vs 电灯开关），
-  // 再用一块迷你桌面示意：换工作区时程序集不动，关掉程序集哪个工作区都看不到它。
+  // 引导第 4 步：窗口组。先用两栏讲清工作区与窗口组的分别（换频道 vs 电灯开关），
+  // 再用一块迷你桌面示意：换工作区时窗口组不动，关掉窗口组哪个工作区都看不到它。
   // 迷你桌面只是演示，开关不改配置；下方的新建表单才真正写进 app.config。
-  // 已经有程序集（从 3.2.0 升级）时先列出来供改名，需要时再展开新建。
+  // 已经有窗口组（从 3.2.0 升级）时先列出来供改名，需要时再展开新建。
   //
   // 注意：卡片不用 backdrop-filter / transform——HotkeyRecorder 与 ContentDialog 是 position:fixed，
   // 祖先一旦成了包含块，弹窗就会被困在卡片里。
@@ -46,21 +46,21 @@
     stageWorkspaces,
   } from "../../../lib/domain/onboardingSets.js";
 
-  // ---- 已有程序集与新建表单 ----
+  // ---- 已有窗口组与新建表单 ----
   const existing = $derived(sets());
-  /** 已有程序集时，点「再新建一个」才展开表单。 */
+  /** 已有窗口组时，点「再新建一个」才展开表单。 */
   let adding = $state(false);
   const showForm = $derived(existing.length === 0 || adding);
 
   let name = $state("");
   let hotkey = $state("");
-  /** 设计约定：新建的程序集默认跟随隐藏热键与自动隐藏。 */
+  /** 设计约定：新建的窗口组默认跟随隐藏热键与自动隐藏。 */
   let follow = $state(true);
   /** 单独勾的窗口（hwnd）与整个勾上的程序（programKey）。 */
   let pickWindows = $state([]);
   let pickPrograms = $state([]);
   let pickOpen = $state(false);
-  /** 没选窗口就点了「创建程序集」：在表单里提示一句。 */
+  /** 没选窗口就点了「创建窗口组」：在表单里提示一句。 */
   let nudge = $state(false);
 
   const placeholderName = $derived(nextDeckName(existing, t, SET));
@@ -96,7 +96,7 @@
     else pickWindows = pickWindows.filter((h) => h !== chip.key);
   }
 
-  /** 建好程序集：名称、切换键、跟随开关与选中的窗口一次写进配置，然后去下一步。 */
+  /** 建好窗口组：名称、切换键、跟随开关与选中的窗口一次写进配置，然后去下一步。 */
   function create() {
     if (!hasPicks) {
       nudge = true;
@@ -120,7 +120,7 @@
     next();
   }
 
-  /** 已有程序集改名：失焦时落定，留空按程序集页的规则补名。 */
+  /** 已有窗口组改名：失焦时落定，留空按窗口组页的规则补名。 */
   function settle(set) {
     updateDeck(set, { name: settleSetName(set, set.name, sets(), t) });
   }
@@ -153,7 +153,7 @@
     }),
   );
 
-  /** 程序集那一侧：表单里正在选的窗口，或已有的第一个程序集。 */
+  /** 窗口组那一侧：表单里正在选的窗口，或已有的第一个窗口组。 */
   const stageSet = $derived(showForm ? null : existing[0]);
   const stageSetName = $derived(stageSet ? deckName(stageSet) : name.trim() || placeholderName);
   const setWindows = $derived.by(() => {
@@ -745,7 +745,7 @@
     background: color-mix(in srgb, var(--text) 16%, transparent);
   }
 
-  /* ---- 下半：已有程序集 / 新建表单 ---- */
+  /* ---- 下半：已有窗口组 / 新建表单 ---- */
   .section {
     margin-top: 10px;
     padding-top: 10px;

@@ -25,7 +25,7 @@ pub use setting::{
 };
 pub use store::{ConfigError, LoadNote, ScopeMigration};
 
-/// 从 v3.2.0 迁移来的程序集的 id。
+/// 从 v3.2.0 迁移来的窗口组的 id。
 pub const LEGACY_SET_ID: &str = "set-legacy";
 pub use tray::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE, TRAY_ACTIONS,
@@ -40,8 +40,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Deck, ProcessRule, WhitelistRule, WindowInfo, WindowRule};
 use store::{
-    ScopeMigrationScan, backup_newer_schema, is_newer_schema, migrate_gesture_channels,
-    quarantine_corrupt, strip_nulls, tmp_path,
+    ScopeMigrationScan, backup_newer_schema, is_newer_schema, lift_mouse_mechanics,
+    quarantine_corrupt, seed_global_scope, strip_nulls, tmp_path,
 };
 
 /// `serde(default)` 用：布尔字段缺省为真。
@@ -85,13 +85,13 @@ pub struct Config {
     /// 工作区列表；[`Config::normalize`] 保证至少含一个（默认工作区）。
     #[serde(default)]
     pub decks: Vec<Deck>,
-    /// 程序集列表：各自独立地显示或隐藏一组窗口，不参与工作区切换，也没有「当前」之分。
+    /// 窗口组列表：各自独立地显示或隐藏一组窗口，不参与工作区切换，也没有「当前」之分。
     /// 结构与工作区相同（规则、热键、覆盖项、次序），热键的含义是「显示 / 隐藏这一组」。
     /// id 与 `decks` 共用一个命名空间，[`Config::normalize`] 保证两边不撞。
     #[serde(default)]
     pub sets: Vec<Deck>,
     /// 常驻窗口：在所有工作区都显示，切换工作区不藏它们，也不会临时归入哪个工作区。
-    /// 只管切换；隐藏热键与程序集照常作用于它们。
+    /// 只管切换；隐藏热键与窗口组照常作用于它们。
     #[serde(default)]
     pub pinned_windows: Vec<WindowRule>,
     /// 当前启用的工作区 id；[`Config::normalize`] 保证指向 `decks` 中的有效条目。
@@ -164,7 +164,8 @@ impl Config {
     /// 按「字段缺失」回落默认值。
     pub fn from_value(mut value: serde_json::Value) -> Result<Self, ConfigError> {
         strip_nulls(&mut value);
-        migrate_gesture_channels(&mut value);
+        lift_mouse_mechanics(&mut value);
+        seed_global_scope(&mut value);
         let mut config: Config = serde_json::from_value(value)?;
         config.normalize();
         Ok(config)
@@ -244,8 +245,10 @@ impl Config {
     /// 工作区归一：旧配置迁移出默认工作区，保证 id 非空唯一、`active_deck` 有效，
     /// 并以工作区的规则为准回写顶层。幂等。
     fn normalize_decks(&mut self) {
-        // v3.2.0 迁移：顶层设置作为全局配置。旧版那一组绑定的用法是「按一下藏、再按一下出来」，
-        // 正是程序集，所以规则收进一个跟随主隐藏的程序集，隐藏热键、鼠标、角落、空闲照旧藏它。
+        // v3.2.0 迁移：顶层设置作为全局配置（旧的扁平鼠标开关已由 `Setting::normalize` 并进
+        // `mouse`，手势随之进入全局配置）。旧版那一组绑定的用法是「按一下藏、再按一下出来」，
+        // 正是窗口组，所以规则收进一个跟随主隐藏的窗口组，隐藏热键、鼠标、角落、空闲照旧藏它；
+        // 它自己的手势全关（见 [`Config::normalize_group_gestures`]），免得与主隐藏各藏各的。
         // 默认工作区留空，也不收新窗口，免得升级后一切换就有窗口跟着消失。
         if self.decks.is_empty() {
             self.global_scope = DeckScope::capture(&self.setting);
@@ -273,7 +276,7 @@ impl Config {
             .to_string();
         }
         // id 缺失或重复时补发；顺序稳定，不受既有 id 影响。
-        // 工作区与程序集共用一个命名空间：界面按 id 找要编辑的那一组，不能撞。
+        // 工作区与窗口组共用一个命名空间：界面按 id 找要编辑的那一组，不能撞。
         let mut seen = std::collections::HashSet::new();
         repair_ids(&mut self.decks, "deck", &mut seen);
         repair_ids(&mut self.sets, "set", &mut seen);
@@ -282,10 +285,13 @@ impl Config {
         // 排序稳定，order 相同的保持原有先后。两种组各排各的。
         renumber(&mut self.decks);
         renumber(&mut self.sets);
-        // 程序集只管自己绑定的窗口，不捎带前台窗口，这一项对它没有意义；
-        // 也没有「启用期间」，收不了新窗口。跟随主隐藏反过来只对程序集有意义。
+        // 窗口组只管自己绑定的窗口，不捎带前台窗口，这一项对它没有意义；托盘图标与配置窗口
+        // 随主隐藏走，窗口组也不管。窗口组也没有「启用期间」，收不了新窗口。
+        // 跟随主隐藏反过来只对窗口组有意义。
         for set in &mut self.sets {
             set.overrides.hide_current = None;
+            set.overrides.hide_icon_after_hide = None;
+            set.overrides.hide_config_after_hide = None;
             set.adopt_new_windows = false;
         }
         for deck in &mut self.decks {
@@ -298,6 +304,7 @@ impl Config {
         }
 
         self.global_scope.normalize();
+        self.normalize_group_gestures();
 
         // 顶层的工作区级字段 = 全局配置叠上启用工作区的覆盖项。
         let active = self
@@ -314,6 +321,37 @@ impl Config {
         self.process_rules = process_rules;
     }
 
+    /// 手势绑定的归一：覆盖项里的连击次数与空闲时长夹到合法范围；窗口组的手势一律写成
+    /// 显式值——窗口组从不跟随全局配置的手势，缺的项按「关」补上，空闲时长取全局值。幂等。
+    fn normalize_group_gestures(&mut self) {
+        for group in self.decks.iter_mut().chain(&mut self.sets) {
+            let o = &mut group.overrides;
+            if let Some(mouse) = &mut o.mouse {
+                mouse.normalize();
+            }
+            if let Some(time) = &mut o.auto_hide_time {
+                *time = (*time).clamp(MIN_AUTO_HIDE_TIME, MAX_AUTO_HIDE_TIME);
+            }
+        }
+        let idle_time = self.global_scope.auto_hide_time;
+        for set in &mut self.sets {
+            let o = &mut set.overrides;
+            o.mouse_enabled.get_or_insert(false);
+            o.mouse.get_or_insert_with(MouseSetting::all_off);
+            o.corners_enabled.get_or_insert(false);
+            for corner in [
+                &mut o.top_left_hide,
+                &mut o.top_right_hide,
+                &mut o.bottom_left_hide,
+                &mut o.bottom_right_hide,
+            ] {
+                corner.get_or_insert(false);
+            }
+            o.auto_hide_enabled.get_or_insert(false);
+            o.auto_hide_time.get_or_insert(idle_time);
+        }
+    }
+
     /// 把顶层工作区级字段此刻的值记回启用工作区的覆盖项，只记与生效值不同的项。
     /// 直接改了顶层工作区级字段后须调用，否则下次归一会被算回去。
     pub fn capture_active_overrides(&mut self) {
@@ -325,7 +363,7 @@ impl Config {
         }
     }
 
-    /// 某个工作区或程序集实际生效的那一套配置：全局叠上它自己的覆盖项。
+    /// 某个工作区或窗口组实际生效的那一套配置：全局叠上它自己的覆盖项。
     pub fn effective_scope(&self, deck_id: &str) -> DeckScope {
         self.decks
             .iter()

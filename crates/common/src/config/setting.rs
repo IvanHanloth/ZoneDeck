@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::LANG_AUTO;
 
 use super::default_true;
-use super::hotkey::MouseSetting;
+use super::hotkey::{DEFAULT_MULTI_CLICK_MS, MAX_MULTI_CLICK_MS, MIN_MULTI_CLICK_MS, MouseSetting};
 use super::tray::{TRAY_ACTION_NONE, TRAY_ACTION_TOGGLE, TrayBadges, TrayClicks};
 
 /// 日志输出等级的取值。低于所选等级的日志不写入文件。
@@ -55,6 +55,9 @@ pub const DEFAULT_LOG_RETENTION_DAYS: u32 = 7;
 
 fn default_auto_hide_time() -> u32 {
     DEFAULT_AUTO_HIDE_TIME
+}
+fn default_multi_click_ms() -> u32 {
+    DEFAULT_MULTI_CLICK_MS
 }
 fn default_log_retention_days() -> u32 {
     DEFAULT_LOG_RETENTION_DAYS
@@ -143,13 +146,20 @@ pub struct Setting {
     pub trim_memory_after_freeze: bool,
     #[serde(default)]
     pub show_float_window: bool,
-    /// 鼠标触发条件；缺这一节时全关。手势定义是全局的，各工作区只用
-    /// [`Setting::mouse_enabled`] 决定开不开这个通道。
+    /// 鼠标按键绑定；缺这一节时全关。属于工作区级（见 [`super::DeckScope`]），
+    /// 这里是启用工作区的生效值；窗口组各有自己的一套。
     #[serde(default = "MouseSetting::all_off")]
     pub mouse: MouseSetting,
     /// 本工作区是否启用鼠标按键触发。
     #[serde(default = "default_true")]
     pub mouse_enabled: bool,
+    /// 连击判定窗口（毫秒），[`MIN_MULTI_CLICK_MS`]..=[`MAX_MULTI_CLICK_MS`]。全局：
+    /// 所有工作区与窗口组的鼠标按键共用。
+    #[serde(default = "default_multi_click_ms")]
+    pub multi_click_ms: u32,
+    /// 是否允许再按一次同样的键恢复窗口（按键恢复）。全局。
+    #[serde(default = "default_true")]
+    pub allow_click_restore: bool,
     /// 仅用于反序列化迁移，迁移后清零、不再写回文件。
     #[serde(default, skip_serializing)]
     pub middle_button_hide: bool,
@@ -161,7 +171,7 @@ pub struct Setting {
     pub auto_hide_enabled: bool,
     #[serde(default = "default_auto_hide_time")]
     pub auto_hide_time: u32,
-    /// 本工作区是否启用屏幕四角触发；哪几个角是全局设置。
+    /// 本工作区是否启用屏幕四角触发。哪几个角同样属于工作区级。
     #[serde(default = "default_true")]
     pub corners_enabled: bool,
     #[serde(default)]
@@ -172,9 +182,10 @@ pub struct Setting {
     pub bottom_left_hide: bool,
     #[serde(default)]
     pub bottom_right_hide: bool,
+    /// 移到角落时恢复已隐藏的窗口（角落恢复）。全局。
     #[serde(default)]
     pub allow_move_restore: bool,
-    /// 仅快速甩到角落才触发；默认开。
+    /// 仅快速甩到角落才触发；默认开。全局。
     #[serde(default = "default_true")]
     pub corner_fast_only: bool,
     /// 日志保留天数；`0` 表示关闭日志。
@@ -216,6 +227,8 @@ impl Default for Setting {
             show_float_window: false,
             mouse: MouseSetting::default(),
             mouse_enabled: true,
+            multi_click_ms: DEFAULT_MULTI_CLICK_MS,
+            allow_click_restore: true,
             middle_button_hide: false,
             side_button1_hide: false,
             side_button2_hide: false,
@@ -273,6 +286,9 @@ impl Setting {
         self.tray_clicks.normalize();
         self.tray_badges.normalize();
         self.mouse.normalize();
+        self.multi_click_ms = self
+            .multi_click_ms
+            .clamp(MIN_MULTI_CLICK_MS, MAX_MULTI_CLICK_MS);
         self.auto_hide_time = self
             .auto_hide_time
             .clamp(MIN_AUTO_HIDE_TIME, MAX_AUTO_HIDE_TIME);

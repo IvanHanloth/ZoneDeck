@@ -1,8 +1,8 @@
 // 页签清单：导航栏与搜索结果共用一份，图标即页面的身份标识。
 //
 // 界面分两层，各有一套导航：
-//   根层（level "root"）——工作区列表、程序集列表，以及全实例共享的设置。
-//   工作区层（level "deck"）——只管正在编辑的那一个工作区或程序集。
+//   根层（level "root"）——工作区列表、窗口组列表，以及全实例共享的设置。
+//   工作区层（level "deck"）——只管正在编辑的那一个工作区或窗口组。
 // 两层的页签 id 不重叠，`navItem` 因而能只凭 id 认出它属于哪一层。
 
 import IconLayers from "~icons/lucide/layers";
@@ -31,11 +31,11 @@ export const ROOT_NAV = [
     {id: "options", labelKey: "tab.options", icon: IconSettings, footer: true},
 ];
 
-/** 工作区层页签：只作用于正在编辑的工作区或程序集。`workspaceOnly` 的页程序集没有。 */
+/** 工作区层页签：只作用于正在编辑的工作区或窗口组。`workspaceOnly` 的页窗口组没有。 */
 export const DECK_NAV = [
     {id: "deckHome", labelKey: "tab.deckHome", icon: IconHouse},
     {id: "binding", labelKey: "tab.binding", icon: IconAppWindow},
-  { id: "hotkeys", labelKey: "tab.hotkeys", icon: IconMouse, workspaceOnly: true },
+  { id: "hotkeys", labelKey: "tab.hotkeys", icon: IconMouse },
   { id: "hide", labelKey: "tab.hide", icon: IconEyeOff },
   { id: "power", labelKey: "tab.power", icon: IconZap },
 ];

@@ -53,22 +53,6 @@ export function mergeChanges(overrides, scope, effective) {
     return changed;
 }
 
-/**
- * 同一次进入页面内点错又点回：进入时没有覆盖、现在又回到进入时的值的字段，删掉它的覆盖。
- * `entryOverrides` / `entryEffective` 为进入页面时的覆盖项与生效值，`snapshot` 为当前的值。
- * 就地改 `overrides`，返回删掉的字段。
- */
-export function settleChanges(overrides, entryOverrides, snapshot, entryEffective) {
-    const settled = [];
-    for (const key of Object.keys(overrides ?? {})) {
-        if (!isOverridden(overrides, key) || isOverridden(entryOverrides, key)) continue;
-        if (!sameValue(snapshot?.[key], entryEffective?.[key])) continue;
-        delete overrides[key];
-        settled.push(key);
-    }
-    return settled;
-}
-
 /** 把一行改回全局：删掉其中被覆盖的字段，返回删掉的旧值（字段 → 值）。 */
 export function revertFields(overrides, fields) {
     const removed = {};
@@ -141,8 +125,8 @@ export function syncScope(state, {deckId, overrides, editing, global}) {
 
     if (!editing) return {kind: "noop", state};
     const next = structuredClone(overrides ?? {});
+    // 改过的项一律记为单独设置，哪怕改回了与全局相同的值；只有明确「恢复全局」才撤掉。
     if (!mergeChanges(next, editing, state.baseline)) return {kind: "noop", state};
-    settleChanges(next, state.entry.overrides, editing, state.entry.effective);
     return {
         kind: "edit",
         overrides: next,

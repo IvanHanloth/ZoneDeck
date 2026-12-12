@@ -54,7 +54,10 @@ fn parses_full_v21_config_and_migrates_binding() {
     assert_eq!(c.sets[0].window_rules.len(), 1);
     assert_eq!(c.sets[0].window_rules[0].process, "WeChat.exe");
     assert_eq!(c.sets[0].window_rules[0].pid, 8888);
-    assert!(!c.sets[0].window_rules[0].is_regex(), "迁移出的规则应为精确规则");
+    assert!(
+        !c.sets[0].window_rules[0].is_regex(),
+        "迁移出的规则应为精确规则"
+    );
 }
 
 #[test]
@@ -204,7 +207,10 @@ fn clicks_and_multi_click_window_are_clamped() {
     .unwrap();
     assert_eq!(c.setting.mouse.left.clicks, MAX_CLICKS);
     assert_eq!(c.setting.mouse.right.clicks, 1);
-    assert_eq!(c.setting.mouse.multi_click_ms, MAX_MULTI_CLICK_MS);
+    assert_eq!(
+        c.setting.multi_click_ms, MAX_MULTI_CLICK_MS,
+        "旧位置（mouse 里）的连击窗口提到 setting 顶层后照样夹到范围内"
+    );
 }
 
 #[test]
@@ -213,8 +219,9 @@ fn fresh_install_enables_middle_button_double_click() {
     assert!(m.middle.enabled, "全新安装默认开中键");
     assert_eq!(m.middle.clicks, 2, "全新安装默认中键双击");
     assert!(m.middle.modifiers.is_empty());
-    assert!(m.allow_click_restore, "默认允许再按一次恢复");
-    assert_eq!(m.multi_click_ms, DEFAULT_MULTI_CLICK_MS);
+    let s = Config::default().setting;
+    assert!(s.allow_click_restore, "默认允许再按一次恢复");
+    assert_eq!(s.multi_click_ms, DEFAULT_MULTI_CLICK_MS);
     assert_eq!(DEFAULT_MULTI_CLICK_MS, 350);
     assert!(
         !m.left.enabled && !m.right.enabled && !m.side1.enabled && !m.side2.enabled,
@@ -231,7 +238,7 @@ fn fresh_install_enables_middle_button_double_click() {
 fn old_config_without_mouse_section_stays_all_off() {
     let c = Config::from_json(r#"{"setting": {"mute_after_hide": true}}"#).unwrap();
     assert!(!c.setting.mouse.any_enabled(), "老配置不该被塞进默认的中键");
-    assert!(c.setting.mouse.allow_click_restore);
+    assert!(c.setting.allow_click_restore);
 }
 
 #[test]
@@ -276,7 +283,7 @@ fn null_numeric_fields_fall_back_to_defaults() {
     .unwrap();
     assert_eq!(c.setting.auto_hide_time, DEFAULT_AUTO_HIDE_TIME);
     assert_eq!(c.setting.log_retention_days, DEFAULT_LOG_RETENTION_DAYS);
-    assert_eq!(c.setting.mouse.multi_click_ms, DEFAULT_MULTI_CLICK_MS);
+    assert_eq!(c.setting.multi_click_ms, DEFAULT_MULTI_CLICK_MS);
     assert_eq!(c.setting.mouse.left.clicks, 1);
     assert!(c.setting.mouse.left.enabled, "同级字段不受影响");
 }
@@ -385,7 +392,11 @@ fn null_array_elements_are_dropped() {
         r#"{"process_rules": [null, {"path": "C:\\a.exe"}, null, {"path": "C:\\b.exe"}]}"#,
     )
     .unwrap();
-    let paths: Vec<&str> = c.sets[0].process_rules.iter().map(|r| r.path.as_str()).collect();
+    let paths: Vec<&str> = c.sets[0]
+        .process_rules
+        .iter()
+        .map(|r| r.path.as_str())
+        .collect();
     assert_eq!(paths, vec!["C:\\a.exe", "C:\\b.exe"]);
 }
 
@@ -898,8 +909,6 @@ fn applying_a_scope_leaves_shared_settings_alone() {
         log_level: LOG_LEVEL_DEBUG.to_string(),
         tray_enabled: false,
         autostart_admin: true,
-        hide_icon_after_hide: true,
-        hide_config_after_hide: false,
         show_float_window: true,
         ..Setting::default()
     };
@@ -914,9 +923,7 @@ fn applying_a_scope_leaves_shared_settings_alone() {
     assert_eq!(setting.log_level, LOG_LEVEL_DEBUG);
     assert!(!setting.tray_enabled);
     assert!(setting.autostart_admin);
-    assert!(setting.hide_icon_after_hide, "「隐藏时」选项是全局的");
-    assert!(!setting.hide_config_after_hide);
-    assert!(setting.show_float_window);
+    assert!(setting.show_float_window, "悬浮窗开关是全局的");
 }
 
 /// 没覆盖的项跟随全局配置。
@@ -1083,8 +1090,8 @@ fn new_config_has_a_default_deck() {
     assert_eq!(c.active_deck, DEFAULT_DECK_ID);
 }
 
-/// 移出工作区级、改为全局的 12 个键。
-const MOVED_KEYS: [&str; 12] = [
+/// 移出工作区级、改为全局的 10 个键。「隐藏时」两项后来回到了工作区级，不在此列。
+const MOVED_KEYS: [&str; 10] = [
     "hide_hotkey",
     "hide_hook",
     "hide_intercept",
@@ -1094,8 +1101,6 @@ const MOVED_KEYS: [&str; 12] = [
     "show_only_hotkey",
     "show_only_hook",
     "show_only_intercept",
-    "hide_icon_after_hide",
-    "hide_config_after_hide",
     "show_float_window",
 ];
 
@@ -1150,27 +1155,22 @@ fn moved_fields_keep_the_active_decks_value() {
         "仍属工作区级的覆盖照旧保留"
     );
 
-    // 切到任何工作区，热键与「隐藏时」选项都不变。
+    // 切到任何工作区，热键与悬浮窗开关都不变。
     for deck in &c.decks {
         let mut switched = c.clone();
         c.effective_scope(&deck.id).apply(&mut switched.setting);
         switched.setting.normalize();
         assert_eq!(switched.hotkey, c.hotkey, "切到 {}", deck.id);
         assert_eq!(
-            [
-                switched.setting.hide_icon_after_hide,
-                switched.setting.hide_config_after_hide,
-                switched.setting.show_float_window,
-            ],
-            [
-                c.setting.hide_icon_after_hide,
-                c.setting.hide_config_after_hide,
-                c.setting.show_float_window,
-            ],
+            switched.setting.show_float_window, c.setting.show_float_window,
             "切到 {}",
             deck.id
         );
     }
+    // 「隐藏时」两项回到了工作区级：B 原来的覆盖照旧生效。
+    assert!(c.global_scope.hide_config_after_hide);
+    assert_eq!(c.decks[1].overrides.hide_config_after_hide, Some(false));
+    assert!(!c.effective_scope("b").hide_config_after_hide);
 
     let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
     let decks = saved["decks"].as_array().unwrap();
@@ -1195,8 +1195,8 @@ fn scope_migration_note_lists_changed_decks() {
         "{msg}"
     );
     assert!(
-        msg.contains("「B」setting.hide_config_after_hide：关 → 开"),
-        "{msg}"
+        !msg.contains("hide_config_after_hide"),
+        "「隐藏时」两项仍随工作区，不算统一: {msg}"
     );
     assert!(
         !msg.contains("「A」"),
@@ -1228,24 +1228,22 @@ fn scope_migration_note_is_not_repeated_after_save() {
     assert_eq!(raw["version"], APP_CONFIG_VERSION);
 }
 
-/// 手势改为全局的字段。
-const MOVED_GESTURE_KEYS: [&str; 7] = [
+/// 手势绑定：回到工作区级的字段。
+const SCOPE_GESTURE_KEYS: [&str; 5] = [
     "mouse",
     "top_left_hide",
     "top_right_hide",
     "bottom_left_hide",
     "bottom_right_hide",
-    "corner_fast_only",
-    "allow_move_restore",
 ];
 
-/// v3.3.1.0 格式：启用工作区 A 用中键双击 + 左上角；B 把鼠标按键全关，C 把四个角全关，
-/// D 换了另一颗按键（无法用开关表达）。
+/// v3.3.1.0 格式：手势还在工作区级。启用工作区 A 用中键双击 + 左上角；B 把鼠标按键全关，
+/// C 把四个角全关，D 换了另一颗按键。
 fn pre_gesture_json() -> &'static str {
     r#"{
         "version": "v3.3.1.0",
         "setting": {
-            "mouse": {"middle": {"enabled": true, "clicks": 2}},
+            "mouse": {"middle": {"enabled": true, "clicks": 2}, "multi_click_ms": 500},
             "top_left_hide": true
         },
         "decks": [
@@ -1265,208 +1263,225 @@ fn pre_gesture_json() -> &'static str {
     }"#
 }
 
+/// 手势回到工作区级：v3.3.1 的工作区手势覆盖原样生效，不报迁移。
 #[test]
-fn a_deck_with_every_mouse_button_off_becomes_a_closed_mouse_channel() {
-    let c = Config::from_json(pre_gesture_json()).unwrap();
+fn deck_gesture_overrides_from_v3_3_1_are_kept() {
+    let (c, note) = load_reporting_json(pre_gesture_json());
+    assert_eq!(note, None, "工作区手势本就是工作区级，不算迁移");
+    assert!(c.global_scope.mouse.middle.enabled && c.global_scope.top_left_hide);
     assert!(
         c.setting.mouse.middle.enabled && c.setting.top_left_hide,
-        "手势定义取迁移前启用工作区的生效值"
+        "A 跟随全局"
     );
-    for (deck, mouse, corners) in [
-        ("a", true, true),
-        ("b", false, true),
-        ("c", true, false),
-        ("d", true, true),
-    ] {
-        let scope = c.effective_scope(deck);
-        assert_eq!(
-            (scope.mouse_enabled, scope.corners_enabled),
-            (mouse, corners),
-            "工作区 {deck}"
-        );
-    }
+    assert_eq!(c.setting.multi_click_ms, 500, "连击窗口提到顶层");
+    assert!(!c.effective_scope("b").mouse.any_enabled());
+    let corners = |deck: &str| {
+        let s = c.effective_scope(deck);
+        [
+            s.top_left_hide,
+            s.top_right_hide,
+            s.bottom_left_hide,
+            s.bottom_right_hide,
+        ]
+    };
+    assert_eq!(corners("c"), [false; 4]);
+    assert!(c.effective_scope("c").mouse.middle.enabled, "C 只改了角落");
+    let d = c.effective_scope("d").mouse;
+    assert!(d.right.enabled && !d.middle.enabled, "整块覆盖，按键不叠加");
 
-    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
-    let decks = saved["decks"].as_array().unwrap();
-    let scopes =
-        std::iter::once(&saved["global_scope"]).chain(decks.iter().map(|d| &d["overrides"]));
-    for scope in scopes {
-        for key in MOVED_GESTURE_KEYS {
-            assert!(scope.get(key).is_none(), "{key} 不应再写出: {scope}");
-        }
-    }
+    let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(again, c, "再读一遍不变");
+}
+
+/// v3.3.2 开发版：手势写在全局的 `setting` 里，`global_scope` 没有；读进来时补进全局配置，
+/// 连击窗口与按键恢复从 `setting.mouse` 提到 `setting` 顶层。
+fn dev_gesture_json() -> &'static str {
+    r#"{
+        "version": "v3.3.2.0",
+        "setting": {
+            "mouse": {
+                "side1": {"enabled": true, "clicks": 2, "modifiers": "Ctrl"},
+                "multi_click_ms": 600,
+                "allow_click_restore": false
+            },
+            "top_right_hide": true,
+            "corner_fast_only": false,
+            "allow_move_restore": true
+        },
+        "decks": [
+            {"id": "a", "name": "A", "overrides": {"mouse_enabled": false}},
+            {"id": "b", "name": "B"}
+        ],
+        "active_deck": "b",
+        "global_scope": {"mute_after_hide": false}
+    }"#
 }
 
 #[test]
-fn the_gesture_migration_is_idempotent() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.json");
-    std::fs::write(&path, pre_gesture_json()).unwrap();
-
-    let (config, note) = Config::load_reporting(&path).unwrap();
-    assert!(
-        migration_message(note).contains("「D」鼠标按键隐藏"),
-        "换了按键的工作区无法用开关表达，须说明"
-    );
-    config.save(&path).unwrap();
-
-    let (again, note) = Config::load_reporting(&path).unwrap();
-    assert_eq!(note, None, "迁移说明只出现一次");
-    assert_eq!(again.decks, config.decks);
-    assert_eq!(again.setting, config.setting);
-}
-
-#[test]
-fn a_gesture_migration_note_separates_closed_channels_from_unified_decks() {
-    let msg = migration_message(load_reporting_json(pre_gesture_json()).1);
-    let (unified, closed) = msg.split_once("。").unwrap();
-    assert!(
-        !unified.contains("「A」"),
-        "启用工作区的值就是新的全局值: {msg}"
-    );
-    assert!(unified.contains("「D」鼠标按键隐藏"), "换了按键: {msg}");
-    assert!(
-        !unified.contains("「B」") && !unified.contains("「C」"),
-        "通道已关的不算被统一: {msg}"
-    );
-    assert!(closed.contains("「B」鼠标按键隐藏"), "{msg}");
-    assert!(closed.contains("「C」移动到屏幕四角隐藏"), "{msg}");
-}
-
-/// 迁移明细三语齐全：被统一的工作区与手势名在三种语言下都说得出来。
-#[test]
-fn the_migration_detail_is_written_in_every_language() {
-    let migration = migration(load_reporting_json(pre_gesture_json()).1);
-    for (lang, unified, closed) in [
-        (Lang::ZhCn, "「D」鼠标按键隐藏", "「C」移动到屏幕四角隐藏"),
-        (
-            Lang::En,
-            "“D”: Hide with mouse buttons",
-            "“C”: Hide by moving to a screen corner",
-        ),
-        (Lang::ZhTw, "「D」滑鼠按鍵隱藏", "「C」移動到螢幕四角隱藏"),
-    ] {
-        let text = migration.text(lang);
-        assert!(text.contains(unified), "{lang:?}: {text}");
-        assert!(text.contains(closed), "{lang:?}: {text}");
-    }
-}
-
-/// 读不懂的手势值：顶层原本明确写着的手势不被改写，读不懂的整组覆盖按全关处理。
-#[test]
-fn an_unreadable_gesture_value_keeps_the_top_level_gestures() {
-    let (c, note) = load_reporting_json(
-        r#"{
-            "version": "v3.3.1.0",
-            "setting": {"mouse": {"middle": {"enabled": false}}},
-            "decks": [
-                {"id": "a", "name": "A", "overrides": {"mouse": {"middle": "yes"}}},
-                {"id": "b", "name": "B"}
-            ],
-            "active_deck": "a",
-            "global_scope": {}
-        }"#,
-    );
-    assert!(!c.setting.mouse.any_enabled(), "顶层手势保持全关");
+fn a_dev_config_seeds_the_global_gestures_from_setting() {
+    let (c, note) = load_reporting_json(dev_gesture_json());
+    assert_eq!(note, None);
+    let side1 = &c.global_scope.mouse.side1;
+    assert!(side1.enabled && side1.clicks == 2 && side1.modifiers == "Ctrl");
+    assert!(!c.global_scope.mouse.middle.enabled, "不补成默认的中键双击");
+    assert!(c.global_scope.top_right_hide && !c.global_scope.top_left_hide);
+    assert!(!c.global_scope.mute_after_hide, "原有的全局配置不受影响");
+    assert_eq!(c.setting.multi_click_ms, 600);
+    assert!(!c.setting.allow_click_restore);
+    assert!(!c.setting.corner_fast_only && c.setting.allow_move_restore);
+    assert!(c.setting.mouse.side1.enabled, "启用工作区 B 跟随全局");
     assert!(
         !c.effective_scope("a").mouse_enabled,
-        "读不懂的整组覆盖按全关处理，改为关掉通道"
-    );
-    assert!(c.effective_scope("b").mouse_enabled);
-    assert!(
-        migration_message(note).contains("「A」鼠标按键隐藏"),
-        "通道被关掉的工作区须写进说明"
+        "A 关掉的通道照旧关着"
     );
 
-    let (c, note) = load_reporting_json(
-        r#"{
-            "version": "v3.3.1.0",
-            "setting": {"mouse": {"side1": {"enabled": true, "clicks": 1}}},
-            "decks": [{"id": "a", "name": "A"}],
-            "active_deck": "a",
-            "global_scope": {"mouse": "nonsense"}
-        }"#,
-    );
-    assert!(
-        c.setting.mouse.side1.enabled && !c.setting.mouse.middle.enabled,
-        "全局值读不懂时顶层保持原样"
-    );
-    assert!(
-        migration_message(note).contains("「A」鼠标按键隐藏"),
-        "读不懂的手势值不再被静默丢弃"
-    );
-}
-
-/// `active_deck` 指不到时，顶层取值与归一选出的启用工作区必须是同一个。
-#[test]
-fn an_unresolvable_active_deck_falls_back_to_the_same_deck_everywhere() {
-    let json = |ids: bool, active: &str| {
-        let id = |id: &str| {
-            if ids {
-                format!(r#""id": "{id}","#)
-            } else {
-                String::new()
-            }
-        };
-        format!(
-            r#"{{
-                "version": "v3.3.1.0",
-                "setting": {{"mouse": {{"middle": {{"enabled": true, "clicks": 1}}}}}},
-                "decks": [
-                    {{{} "name": "First", "order": 5}},
-                    {{{} "name": "Second", "order": 1, "overrides": {{
-                        "mouse": {{"side2": {{"enabled": true, "clicks": 3}}}}
-                    }}}}
-                ],
-                {}
-                "global_scope": {{"mouse": {{"middle": {{"enabled": true, "clicks": 1}}}}}}
-            }}"#,
-            id("first"),
-            id("second"),
-            active
-        )
-    };
-
-    for (ids, active, expected) in [
-        (true, r#""active_deck": "nope","#, "second"),
-        (true, r#""active_deck": "","#, "second"),
-        (false, "", "deck-1"),
-    ] {
-        let (c, note) = load_reporting_json(&json(ids, active));
-        assert_eq!(c.active_deck, expected, "回落取 order 最小的工作区");
+    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    for key in SCOPE_GESTURE_KEYS {
         assert!(
-            c.setting.mouse.side2.enabled && c.setting.mouse.side2.clicks == 3,
-            "顶层取启用工作区迁移前的生效值"
+            saved["global_scope"].get(key).is_some(),
+            "{key} 写进全局配置"
         );
-        let msg = migration_message(note);
-        assert!(
-            !msg.contains("「Second」"),
-            "启用工作区自己不该写进说明: {msg}"
-        );
-        assert!(msg.contains("「First」鼠标按键隐藏"), "{msg}");
     }
+    for key in ["multi_click_ms", "allow_click_restore"] {
+        assert!(
+            saved["setting"].get(key).is_some(),
+            "{key} 写在 setting 顶层"
+        );
+        assert!(
+            saved["setting"]["mouse"].get(key).is_none(),
+            "{key} 不再写在 mouse 里"
+        );
+        assert!(saved["global_scope"]["mouse"].get(key).is_none());
+    }
+    let again = Config::from_value(saved).unwrap();
+    assert_eq!(again, c, "再读一遍不变");
 }
 
-/// 只覆盖了一个角、叠加后四角全关：同样关掉通道，并写进说明。
+/// 全局配置里已有的手势不被 `setting` 覆盖；`setting` 顶层已有的连击窗口也不被旧位置覆盖。
 #[test]
-fn a_deck_that_overrode_one_corner_into_silence_closes_the_corner_channel() {
-    let (c, note) = load_reporting_json(
+fn existing_global_gestures_and_top_level_mechanics_win() {
+    let c = Config::from_json(
         r#"{
-            "version": "v3.3.1.0",
-            "setting": {"top_left_hide": true},
-            "decks": [{"id": "a", "name": "A"}, {"id": "e", "name": "E", "overrides": {"top_left_hide": false}}],
-            "active_deck": "a",
-            "global_scope": {"top_left_hide": true}
+            "setting": {
+                "mouse": {"side1": {"enabled": true}, "multi_click_ms": 900},
+                "multi_click_ms": 200,
+                "top_right_hide": true
+            },
+            "decks": [{"id": "a"}],
+            "global_scope": {"mouse": {"right": {"enabled": true}}, "top_right_hide": false}
         }"#,
-    );
-    assert!(!c.effective_scope("e").corners_enabled);
-    assert!(c.effective_scope("a").corners_enabled);
-    let msg = migration_message(note);
-    assert!(msg.contains("「E」移动到屏幕四角隐藏"), "{msg}");
-    assert!(!msg.contains("「A」"), "{msg}");
+    )
+    .unwrap();
+    assert!(c.global_scope.mouse.right.enabled && !c.global_scope.mouse.side1.enabled);
+    assert!(!c.global_scope.top_right_hide);
+    assert_eq!(c.setting.multi_click_ms, 200);
 }
 
-/// main 分支格式（v3.0.0.0，没有工作区）。
+/// 有工作区、`setting` 与 `global_scope` 都没写鼠标按键：同缺这一节的 `setting`，全关，
+/// 不回落成全局配置默认的中键双击。全新安装（没有文件）仍是中键双击。
+#[test]
+fn a_missing_mouse_section_with_decks_means_all_off() {
+    for json in [
+        r#"{"setting": {"top_right_hide": true}, "decks": [{"id": "a"}]}"#,
+        r#"{"decks": [{"id": "a"}], "global_scope": {"mute_after_hide": false}}"#,
+    ] {
+        let c = Config::from_json(json).unwrap();
+        assert_eq!(c.global_scope.mouse, MouseSetting::all_off(), "{json}");
+        assert_eq!(c.setting.mouse, MouseSetting::all_off(), "{json}");
+        assert!(!c.effective_scope("a").mouse.middle.enabled, "{json}");
+        let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+        assert_eq!(again, c, "再读一遍不变");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = Config::load(&dir.path().join("config.json")).unwrap();
+    assert!(fresh.setting.mouse.middle.enabled && fresh.setting.mouse.middle.clicks == 2);
+    assert_eq!(fresh.global_scope.mouse, fresh.setting.mouse);
+}
+
+/// 工作区覆盖的鼠标绑定算进顶层生效配置；切到别的工作区取各自的值。
+#[test]
+fn a_deck_mouse_override_resolves_into_the_top_level_setting() {
+    let c = Config::from_json(
+        r#"{
+            "decks": [
+                {"id": "a", "overrides": {
+                    "mouse": {"side2": {"enabled": true, "clicks": 9}},
+                    "bottom_left_hide": true
+                }},
+                {"id": "b"}
+            ],
+            "active_deck": "a",
+            "global_scope": {"mouse": {"middle": {"enabled": true, "clicks": 2}}}
+        }"#,
+    )
+    .unwrap();
+    assert!(c.setting.mouse.side2.enabled && !c.setting.mouse.middle.enabled);
+    assert_eq!(c.setting.mouse.side2.clicks, MAX_CLICKS, "覆盖值归一后生效");
+    assert_eq!(
+        c.decks[0].overrides.mouse.as_ref().unwrap().side2.clicks,
+        MAX_CLICKS,
+        "覆盖项本身也归一"
+    );
+    assert!(c.setting.bottom_left_hide);
+    let b = c.effective_scope("b");
+    assert!(b.mouse.middle.enabled && !b.mouse.side2.enabled && !b.bottom_left_hide);
+}
+
+/// 窗口组的手势一律写成显式值：缺的按「关」补上，从不跟随全局配置。
+#[test]
+fn group_gestures_are_explicit_and_default_off() {
+    let c = Config::from_json(
+        r#"{
+            "decks": [{"id": "a"}],
+            "sets": [
+                {"id": "s1"},
+                {"id": "s2", "overrides": {
+                    "mouse_enabled": true,
+                    "mouse": {"left": {"enabled": true, "clicks": 3}},
+                    "corners_enabled": true,
+                    "top_left_hide": true,
+                    "auto_hide_enabled": true,
+                    "auto_hide_time": 500
+                }}
+            ],
+            "global_scope": {
+                "mouse": {"middle": {"enabled": true, "clicks": 2}},
+                "top_right_hide": true,
+                "auto_hide_enabled": true,
+                "auto_hide_time": 30
+            }
+        }"#,
+    )
+    .unwrap();
+    let o = &c.sets[0].overrides;
+    assert_eq!(o.mouse_enabled, Some(false));
+    assert_eq!(o.mouse, Some(MouseSetting::all_off()));
+    assert_eq!(o.corners_enabled, Some(false));
+    for corner in [
+        o.top_left_hide,
+        o.top_right_hide,
+        o.bottom_left_hide,
+        o.bottom_right_hide,
+    ] {
+        assert_eq!(corner, Some(false));
+    }
+    assert_eq!(o.auto_hide_enabled, Some(false));
+    assert_eq!(o.auto_hide_time, Some(30), "空闲时长取全局值");
+    let s1 = c.effective_scope("s1");
+    assert!(!s1.mouse.any_enabled() && !s1.top_right_hide && !s1.auto_hide_enabled);
+
+    let s2 = c.effective_scope("s2");
+    assert!(s2.mouse_enabled && s2.mouse.left.enabled && !s2.mouse.middle.enabled);
+    assert!(s2.corners_enabled && s2.top_left_hide && !s2.top_right_hide);
+    assert!(s2.auto_hide_enabled);
+    assert_eq!(s2.auto_hide_time, MAX_AUTO_HIDE_TIME, "覆盖项夹到范围内");
+
+    let mut again = c.clone();
+    again.normalize();
+    assert_eq!(again, c, "归一幂等");
+}
+
+/// main 分支格式（v3.0.0.0，没有工作区）：手势进入全局配置。
 #[test]
 fn v3_0_config_keeps_hotkeys_and_tray_options() {
     let (c, note) = load_reporting_json(
@@ -1475,7 +1490,8 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
             "hotkey": {"hide_hotkey": "Ctrl+Alt+Z", "hide_intercept": true},
             "setting": {
                 "hide_icon_after_hide": true, "hide_config_after_hide": false,
-                "mouse": {"side1": {"enabled": true}}, "bottom_right_hide": true
+                "mouse": {"side1": {"enabled": true}, "allow_click_restore": false},
+                "bottom_right_hide": true
             }
         }"#,
     );
@@ -1485,8 +1501,17 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
     assert!(c.setting.hide_icon_after_hide);
     assert!(!c.setting.hide_config_after_hide);
     assert!(
+        c.global_scope.hide_icon_after_hide && !c.global_scope.hide_config_after_hide,
+        "「隐藏时」两项进入全局配置"
+    );
+    assert!(!c.setting.allow_click_restore, "按键恢复提到顶层");
+    assert!(
         c.setting.mouse.side1.enabled && c.setting.bottom_right_hide,
-        "手势原样留在全局"
+        "手势照旧生效"
+    );
+    assert!(
+        c.global_scope.mouse.side1.enabled && c.global_scope.bottom_right_hide,
+        "手势成为全局配置"
     );
     let scope = c.effective_scope(DEFAULT_DECK_ID);
     assert!(
@@ -1495,49 +1520,39 @@ fn v3_0_config_keeps_hotkeys_and_tray_options() {
     );
 }
 
-/// 手改过的配置：`setting` 一节在、`mouse` 键不在。顶层鼠标取迁移前的生效值。
+/// v3.2.0 的扁平鼠标开关与四角：并进全局配置；旧绑定收成的窗口组自己的手势全关，
+/// 它跟着主隐藏走。
 #[test]
-fn a_missing_mouse_key_resolves_the_way_the_scope_did() {
-    let json = |global: &str, overrides: &str| {
-        format!(
-            r#"{{
-                "version": "v3.3.1.0",
-                "setting": {{"mute_after_hide": true}},
-                "decks": [{{"id": "a", "name": "A"{overrides}}}, {{"id": "b", "name": "B"}}],
-                "active_deck": "a",
-                "global_scope": {{"mute_after_hide": true{global}}}
-            }}"#
-        )
-    };
+fn v320_gestures_become_the_global_scope_and_the_legacy_set_has_none() {
+    let c = Config::from_json(
+        r#"{
+            "version": "v3.0.0.0",
+            "app_version": "3.2.0",
+            "setting": {
+                "middle_button_hide": true, "top_left_hide": true,
+                "auto_hide_enabled": true, "auto_hide_time": 15
+            },
+            "window_rules": [{"title": "微信", "hwnd": 11, "process": "WeChat.exe"}]
+        }"#,
+    )
+    .unwrap();
+    let g = &c.global_scope;
+    assert!(
+        g.mouse.middle.enabled && g.mouse.middle.clicks == 1,
+        "旧开关是单击"
+    );
+    assert!(!g.mouse.side1.enabled);
+    assert!(g.top_left_hide && !g.top_right_hide);
+    assert!(g.auto_hide_enabled && g.auto_hide_time == 15);
+    assert!(c.setting.mouse.middle.enabled && c.setting.top_left_hide);
 
-    let (c, note) = load_reporting_json(&json("", ""));
-    assert!(
-        c.setting.mouse.middle.enabled && c.setting.mouse.middle.clicks == 2,
-        "全局也没有 mouse 时回落到中键双击，与升级前一致"
-    );
-    assert_eq!(note, None, "没人改过手势，不该报迁移");
-
-    let (c, note) = load_reporting_json(&json(r#", "mouse": {"side1": {"enabled": true}}"#, ""));
-    assert!(
-        c.setting.mouse.side1.enabled && !c.setting.mouse.middle.enabled,
-        "顶层取全局的 mouse"
-    );
-    assert_eq!(note, None);
-
-    let (c, note) = load_reporting_json(&json(
-        r#", "mouse": {"side1": {"enabled": true}}"#,
-        r#", "overrides": {"mouse": {"right": {"enabled": true, "clicks": 3}}}"#,
-    ));
-    assert!(
-        c.setting.mouse.right.enabled && c.setting.mouse.right.clicks == 3,
-        "顶层取启用工作区的覆盖值"
-    );
-    let msg = migration_message(note);
-    assert!(
-        msg.contains("「B」鼠标按键隐藏"),
-        "B 被统一掉，须说明: {msg}"
-    );
-    assert!(!msg.contains("「A」"), "A 的值就是新的全局值: {msg}");
+    let set = &c.sets[0];
+    assert_eq!(set.id, LEGACY_SET_ID);
+    let scope = c.effective_scope(LEGACY_SET_ID);
+    assert!(!scope.mouse_enabled && !scope.mouse.any_enabled());
+    assert!(!scope.corners_enabled && !scope.top_left_hide);
+    assert!(!scope.auto_hide_enabled, "空闲隐藏由主隐藏带着它");
+    assert!(set.follow_main_hide);
 }
 
 /// 更老的扁平鼠标开关（没有工作区）仍按 `Setting::normalize` 迁移，不被补成中键双击。
@@ -1556,7 +1571,7 @@ fn deck_scope_only_holds_setting_fields() {
     let scope = serde_json::to_value(DeckScope::default()).unwrap();
     let setting = serde_json::to_value(Setting::default()).unwrap();
     let keys: Vec<&String> = scope.as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 15, "{keys:?}");
+    assert_eq!(keys.len(), 22, "{keys:?}");
     for key in keys {
         assert!(setting.get(key).is_some(), "{key} 不是 Setting 的字段");
     }
@@ -1754,17 +1769,38 @@ fn v320_rules_become_an_app_set_that_follows_the_main_hide() {
     assert_eq!(c.decks.len(), 1, "只有一个默认工作区");
     let deck = &c.decks[0];
     assert_eq!(deck.id, DEFAULT_DECK_ID);
-    assert!(deck.window_rules.is_empty() && deck.process_rules.is_empty(), "默认工作区留空");
+    assert!(
+        deck.window_rules.is_empty() && deck.process_rules.is_empty(),
+        "默认工作区留空"
+    );
     assert!(!deck.adopt_new_windows, "升级来的默认工作区不收新窗口");
-    assert!(c.window_rules.is_empty(), "顶层规则是启用工作区的镜像，也空了");
+    assert!(
+        c.window_rules.is_empty(),
+        "顶层规则是启用工作区的镜像，也空了"
+    );
 
-    assert_eq!(c.sets.len(), 1, "旧绑定收进一个程序集");
+    assert_eq!(c.sets.len(), 1, "旧绑定收进一个窗口组");
     let set = &c.sets[0];
     assert_eq!(set.id, LEGACY_SET_ID);
     assert_eq!(set.window_rules[0].title, "微信");
     assert_eq!(set.process_rules[0].process, "Spotify.exe");
     assert!(set.follow_main_hide, "隐藏热键与自动隐藏照旧作用于它");
-    assert!(set.overrides.is_empty(), "旧设置成为全局配置，程序集不带覆盖项");
+    let gestures_off = DeckOverrides {
+        mouse_enabled: Some(false),
+        mouse: Some(MouseSetting::all_off()),
+        corners_enabled: Some(false),
+        top_left_hide: Some(false),
+        top_right_hide: Some(false),
+        bottom_left_hide: Some(false),
+        bottom_right_hide: Some(false),
+        auto_hide_enabled: Some(false),
+        auto_hide_time: Some(c.global_scope.auto_hide_time),
+        ..DeckOverrides::default()
+    };
+    assert_eq!(
+        set.overrides, gestures_off,
+        "旧设置成为全局配置，窗口组只带自己（全关）的手势"
+    );
     assert!(!c.global_scope.mute_after_hide);
     assert_eq!(c.hotkey.hide_hotkey, "Ctrl+Q", "隐藏热键原样保留");
 
@@ -1778,7 +1814,10 @@ fn a_fresh_config_wants_the_full_onboarding() {
     assert_eq!(c.onboarding.pending, ONBOARDING_FRESH);
     assert_eq!(c.onboarding.version, 0);
     let c = Config::from_json("{}").unwrap();
-    assert_eq!(c.onboarding.pending, ONBOARDING_FRESH, "空文件按全新安装处理");
+    assert_eq!(
+        c.onboarding.pending, ONBOARDING_FRESH,
+        "空文件按全新安装处理"
+    );
 }
 
 #[test]
@@ -1786,9 +1825,15 @@ fn a_v320_config_wants_the_upgrade_onboarding_and_keeps_it() {
     let c = Config::from_json(v320_json()).unwrap();
     assert_eq!(c.onboarding.pending, ONBOARDING_UPGRADE);
     let again = Config::from_json(&c.to_json().unwrap()).unwrap();
-    assert_eq!(again.onboarding.pending, ONBOARDING_UPGRADE, "写出再读，待办仍在");
+    assert_eq!(
+        again.onboarding.pending, ONBOARDING_UPGRADE,
+        "写出再读，待办仍在"
+    );
     let bare = Config::from_json(r#"{"version": "v3.0.0.0", "app_version": "3.2.0"}"#).unwrap();
-    assert_eq!(bare.onboarding.pending, ONBOARDING_FRESH, "没有旧绑定的走全新流程");
+    assert_eq!(
+        bare.onboarding.pending, ONBOARDING_FRESH,
+        "没有旧绑定的走全新流程"
+    );
 }
 
 #[test]
@@ -1808,10 +1853,9 @@ fn onboarding_round_trips_and_drops_unknown_pending() {
     assert_eq!(c.onboarding.version, ONBOARDING_VERSION);
     let back = Config::from_json(&c.to_json().unwrap()).unwrap();
     assert_eq!(c, back);
-    let odd = Config::from_json(
-        r#"{"decks": [{"id": "default"}], "onboarding": {"pending": "later"}}"#,
-    )
-    .unwrap();
+    let odd =
+        Config::from_json(r#"{"decks": [{"id": "default"}], "onboarding": {"pending": "later"}}"#)
+            .unwrap();
     assert_eq!(odd.onboarding.pending, "", "未知取值归为空");
 }
 
@@ -1830,12 +1874,21 @@ fn new_workspaces_take_new_windows_and_only_sets_follow_the_main_hide() {
         "pinned_windows": [{"title": "音乐", "process": "music.exe"}]
     }"#;
     let c = Config::from_json(json).unwrap();
-    assert!(c.decks.iter().all(|d| d.adopt_new_windows), "工作区缺省收新窗口");
-    assert!(c.decks.iter().all(|d| !d.follow_main_hide), "跟随主隐藏只对程序集有意义");
-    assert!(!c.sets[0].adopt_new_windows, "程序集收不了新窗口");
+    assert!(
+        c.decks.iter().all(|d| d.adopt_new_windows),
+        "工作区缺省收新窗口"
+    );
+    assert!(
+        c.decks.iter().all(|d| !d.follow_main_hide),
+        "跟随主隐藏只对窗口组有意义"
+    );
+    assert!(!c.sets[0].adopt_new_windows, "窗口组收不了新窗口");
     assert!(c.sets[0].follow_main_hide);
     assert_eq!(c.pinned_windows[0].title, "音乐");
-    assert!(Config::default().decks[0].adopt_new_windows, "全新安装的默认工作区收新窗口");
+    assert!(
+        Config::default().decks[0].adopt_new_windows,
+        "全新安装的默认工作区收新窗口"
+    );
 }
 
 #[test]
@@ -1850,9 +1903,9 @@ fn sets_round_trip_and_stay_out_of_the_workspace_list() {
         "active_deck": "chat"
     }"#;
     let c = Config::from_json(json).unwrap();
-    assert_eq!(c.active_deck, "default", "程序集不能是当前工作区");
+    assert_eq!(c.active_deck, "default", "窗口组不能是当前工作区");
     let names: Vec<_> = c.sets.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["音乐", "聊天"], "程序集按自己的 order 排");
+    assert_eq!(names, ["音乐", "聊天"], "窗口组按自己的 order 排");
     assert_eq!(c.sets[0].order, 0);
     assert_eq!(c.sets[1].order, 1);
     assert_eq!(c.sets[1].hotkey, "Alt+C");
@@ -1867,7 +1920,12 @@ fn set_ids_never_collide_with_workspace_ids() {
         "sets": [{"id": "a"}, {"id": ""}, {"id": "default"}]
     }"#;
     let c = Config::from_json(json).unwrap();
-    let mut ids: Vec<_> = c.decks.iter().chain(&c.sets).map(|d| d.id.clone()).collect();
+    let mut ids: Vec<_> = c
+        .decks
+        .iter()
+        .chain(&c.sets)
+        .map(|d| d.id.clone())
+        .collect();
     assert_eq!(c.decks[1].id, "a", "工作区的 id 优先保留");
     let n = ids.len();
     ids.sort();
@@ -1878,9 +1936,102 @@ fn set_ids_never_collide_with_workspace_ids() {
 
 #[test]
 fn a_set_never_carries_the_hide_foreground_override() {
-    let json = r#"{"sets": [{"id": "s", "overrides": {"hide_current": true, "mute_after_hide": false}}]}"#;
+    let json =
+        r#"{"sets": [{"id": "s", "overrides": {"hide_current": true, "mute_after_hide": false}}]}"#;
     let c = Config::from_json(json).unwrap();
     assert_eq!(c.sets[0].overrides.hide_current, None);
-    assert_eq!(c.sets[0].overrides.mute_after_hide, Some(false), "其余覆盖项保留");
-    assert!(!c.effective_scope("s").mute_after_hide, "程序集也能取到生效配置");
+    assert_eq!(
+        c.sets[0].overrides.mute_after_hide,
+        Some(false),
+        "其余覆盖项保留"
+    );
+    assert!(
+        !c.effective_scope("s").mute_after_hide,
+        "窗口组也能取到生效配置"
+    );
+}
+
+#[test]
+fn a_set_never_carries_the_tray_icon_or_config_window_overrides() {
+    let json = r#"{"sets": [{"id": "s", "overrides": {
+        "hide_icon_after_hide": true, "hide_config_after_hide": true, "mute_after_hide": false
+    }}]}"#;
+    let c = Config::from_json(json).unwrap();
+    let o = &c.sets[0].overrides;
+    assert_eq!(o.hide_icon_after_hide, None);
+    assert_eq!(o.hide_config_after_hide, None);
+    assert_eq!(o.mute_after_hide, Some(false), "其余覆盖项保留");
+    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    let overrides = &saved["sets"][0]["overrides"];
+    assert!(
+        overrides.get("hide_icon_after_hide").is_none()
+            && overrides.get("hide_config_after_hide").is_none()
+    );
+}
+
+/// 「隐藏时」两项随工作区：启用工作区的覆盖落到顶层，切走后换成另一个工作区的生效值。
+#[test]
+fn a_deck_hiding_override_resolves_into_the_top_level_setting() {
+    let json = r#"{
+        "decks": [
+            {"id": "a", "overrides": {"hide_config_after_hide": true}},
+            {"id": "b", "overrides": {"hide_icon_after_hide": true}}
+        ],
+        "active_deck": "a",
+        "global_scope": {"hide_icon_after_hide": false, "hide_config_after_hide": false}
+    }"#;
+    let c = Config::from_json(json).unwrap();
+    assert!(c.setting.hide_config_after_hide, "A 的覆盖生效");
+    assert!(!c.setting.hide_icon_after_hide, "A 没覆盖的跟随全局");
+    let b = c.effective_scope("b");
+    assert!(b.hide_icon_after_hide && !b.hide_config_after_hide);
+
+    let mut switched = c.clone();
+    switched.active_deck = "b".to_string();
+    switched.normalize();
+    assert!(switched.setting.hide_icon_after_hide && !switched.setting.hide_config_after_hide);
+
+    let again = Config::from_json(&c.to_json().unwrap()).unwrap();
+    assert_eq!(again, c, "再读一遍不变");
+}
+
+/// v3.3.1 起的开发版把「隐藏时」两项写在 `setting` 里、`global_scope` 没有：读进来时补进
+/// 全局配置；`setting` 里也没有时按缺键的读法（配置窗口跟着藏）补。
+#[test]
+fn a_dev_config_seeds_the_global_hiding_options_from_setting() {
+    let (c, note) = load_reporting_json(
+        r#"{
+            "version": "v3.3.2.0",
+            "setting": {"hide_icon_after_hide": true, "hide_config_after_hide": false},
+            "decks": [{"id": "a"}, {"id": "b"}],
+            "active_deck": "a",
+            "global_scope": {"mute_after_hide": false}
+        }"#,
+    );
+    assert_eq!(note, None);
+    assert!(c.global_scope.hide_icon_after_hide);
+    assert!(!c.global_scope.hide_config_after_hide);
+    assert!(c.setting.hide_icon_after_hide && !c.setting.hide_config_after_hide);
+    assert!(!c.global_scope.mute_after_hide, "原有的全局配置不受影响");
+
+    let missing = Config::from_json(r#"{"decks": [{"id": "a"}], "global_scope": {}}"#).unwrap();
+    assert!(!missing.global_scope.hide_icon_after_hide);
+    assert!(
+        missing.global_scope.hide_config_after_hide,
+        "缺键按旧文件的读法"
+    );
+
+    let kept = Config::from_json(
+        r#"{"setting": {"hide_icon_after_hide": true}, "decks": [{"id": "a"}],
+            "global_scope": {"hide_icon_after_hide": false, "hide_config_after_hide": false}}"#,
+    )
+    .unwrap();
+    assert!(
+        !kept.global_scope.hide_icon_after_hide,
+        "全局配置里已有的不被覆盖"
+    );
+
+    let saved: serde_json::Value = serde_json::from_str(&c.to_json().unwrap()).unwrap();
+    assert_eq!(saved["global_scope"]["hide_icon_after_hide"], true);
+    assert_eq!(Config::from_value(saved).unwrap(), c, "再读一遍不变");
 }

@@ -21,7 +21,7 @@ describe("stageSlots", () => {
     expect(stageSlots("nope", 2)).toEqual([]);
   });
 
-  it("程序集的窗口在工作区窗口的右边，不相互遮挡", () => {
+  it("窗口组的窗口在工作区窗口的右边，不相互遮挡", () => {
     const rightmost = Math.max(...stageSlots("workspace", 3).map((s) => s.x + s.w));
     const leftmost = Math.min(...stageSlots("set", 2).map((s) => s.x));
     expect(rightmost).toBeLessThanOrEqual(leftmost);
@@ -100,11 +100,11 @@ describe("settleSetName", () => {
     {id: "set-a", name: "聊天", order: 1},
   ];
 
-  it("迁移来的程序集可以留空", () => {
+  it("迁移来的窗口组可以留空", () => {
     expect(settleSetName(sets[0], "  ", sets, t)).toBe("");
   });
 
-  it("其余留空写入「程序集 {n}」，有字就去掉首尾空白", () => {
+  it("其余留空写入「窗口组 {n}」，有字就去掉首尾空白", () => {
     expect(settleSetName(sets[1], "", sets, t)).toBe("sets.unnamed#2");
     expect(settleSetName(sets[1], " 办公 ", sets, t)).toBe("办公");
   });

@@ -21,9 +21,9 @@ All keyboard hotkeys are on the **Hotkeys** page in the navigation pane, in thre
 
 | Group | Function | Default | What it does |
 | --- | --- | --- | --- |
-| Hide & show | **Hide / show windows** | `Ctrl + Q` | Restores when hidden, hides otherwise |
-| Hide & show | **Hide windows only** | Not set | Hides, never restores |
-| Hide & show | **Show windows only** | Not set | Restores, never hides |
+| Hide & show | **Hide / show current workspace** | `Ctrl + Q` | Restores when hidden, hides otherwise |
+| Hide & show | **Hide current workspace only** | Not set | Hides, never restores |
+| Hide & show | **Show current workspace only** | Not set | Restores, never hides |
 | Hide & show | **Hide foreground window** | Not set | Hides just the currently active window |
 | Workspaces | **Cycle workspaces** | Not set | Switches to the next workspace in turn |
 | Workspaces | **Add open windows** | Not set | Adds the visible windows to the active workspace (skipping whitelisted and already bound ones) |
@@ -42,11 +42,11 @@ If the captured combination is already used by another ZoneDeck hotkey (direct h
 
 The last three hotkeys of the Hide & show group are not set by default; record them when you need them:
 
-- **Hide windows only**: hides according to your rules, and never restores. Useful for splitting hide and restore across two keys so a stray press can't reveal what you just hid.
-- **Show windows only**: restores hidden windows, and never hides.
+- **Hide current workspace only**: hides according to your rules, and never restores. Useful for splitting hide and restore across two keys so a stray press can't reveal what you just hid.
+- **Show current workspace only**: restores hidden windows, and never hides.
 - **Hide foreground window**: ignores your [window / process rules](/en/guide/binding) and hides just the currently active window. Press it repeatedly to hide one more window each time.
 
-Hiding is **cumulative**: no matter how a window was hidden, it goes into the same list and comes back with everything else. So windows hidden by these three hotkeys can only be brought back by **Show windows only**, **Hide / show windows** (which restores in that state), or another restore method such as the tray menu or a mouse gesture.
+Hiding is **cumulative**: no matter how a window was hidden, it goes into the same list and comes back with everything else. So windows hidden by these three hotkeys can only be brought back by **Show current workspace only**, **Hide / show current workspace** (which restores in that state), or another restore method such as the tray menu or a mouse gesture.
 
 ::: tip
 **Hide foreground window** targets the visible top-level window that currently has focus, floating widgets and other tool windows included. When focus sits on an owned window (a dialog or a drop-down panel) the press does nothing and says so in the log; the desktop and the taskbar belong to File Explorer, which the preset [whitelist](/en/guide/whitelist) entry keeps out of hiding.

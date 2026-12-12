@@ -74,7 +74,8 @@
   .actions .skip {
     padding: 0 18px;
   }
-  .hero .foot {
-    margin-top: 20px;
+  /* 外壳的 .onboarding .ob-foot 会把 margin 清零，这里多带一个类压过它。 */
+  .hero .foot.ob-foot {
+    margin-top: 32px;
   }
 </style>

@@ -5,11 +5,13 @@
     import IconX from "~icons/lucide/x";
     import {t} from "../../lib/stores/i18n.svelte.js";
 
-    let {count, onremove, onclear} = $props();
+    // actions：可选，放在删除左边的额外批量操作（如绑定页的「管理」）。
+    let {count, onremove, onclear, actions} = $props();
 </script>
 
 <div class="tools selection" role="group" aria-label={t("selection.aria")}>
     <span class="picked" aria-live="polite">{t("selection.count", {n: count})}</span>
+    {@render actions?.()}
     <button class="mini danger" onclick={() => onremove?.()}>
         <IconTrash height="14" width="14"/> {t("common.delete")}
     </button>

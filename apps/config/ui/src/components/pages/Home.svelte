@@ -286,7 +286,7 @@
                 {t("deckHome.counts", { w: rules.windows.length, p: rules.processes.length })}
               </span>
               {#if covered > 0}
-                <!-- 这些窗口属于这个工作区，但所在的程序集隐藏着，切过来也不会出现 -->
+                <!-- 这些窗口属于这个工作区，但所在的窗口组隐藏着，切过来也不会出现 -->
                 <button class="chip link" onclick={() => (app.tab = "sets")} title={t("home.coveredBySetsTitle")}>
                   <IconEyeOff width="12" height="12" />
                   {t("home.coveredBySets", { n: covered })}

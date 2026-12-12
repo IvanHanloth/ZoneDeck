@@ -146,8 +146,8 @@ impl AgentState {
                 (Response::Ok, false)
             }
             Command::ReleaseWindows { hwnds } => {
-                // 寄存在工作区或程序集抽屉里的同样整进程释放，不能只 ShowWindow 了事：
-                // 进程会一直静音 / 冻着，抽屉也还留着记录。v3.2.0 迁移来的绑定都在程序集里。
+                // 寄存在工作区或窗口组抽屉里的同样整进程释放，不能只 ShowWindow 了事：
+                // 进程会一直静音 / 冻着，抽屉也还留着记录。v3.2.0 迁移来的绑定都在窗口组里。
                 let (stashed, rest): (Vec<i64>, Vec<i64>) = hwnds.iter().partition(|h| {
                     !self.controller.tracks_window(**h) && self.tracked_anywhere(**h)
                 });
