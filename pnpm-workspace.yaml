@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+
+# vitepress 1.x 依赖的 vite 5 已停止修复安全漏洞，换成仍在维护的 6.x（@vitejs/plugin-vue 5 支持）。
+# 升级到 vitepress 2 后删掉这一条。
+overrides:
+  "vitepress>vite": ^6.4.4
