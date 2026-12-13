@@ -30,8 +30,9 @@ function walk(dir, pred, skip = new Set(), out = []) {
 const RESOURCE = /\.(png|svg|jpe?g|gif|webp|ico|json|pdf|zip|txt|xml|woff2?|mp4|webm)$/i;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
-const decodeEntities = (s) =>
-  s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+// 一次扫描完成反转义：逐个 replace 会把 &amp;lt; 这样的文本多解一层。
+const ENTITIES = { "&amp;": "&", "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">" };
+const decodeEntities = (s) => s.replace(/&(?:amp|quot|#39|lt|gt);/g, (m) => ENTITIES[m]);
 
 function urlOf(rel, ext) {
   let url = "/" + rel.replace(/\\/g, "/").replace(ext, "");
