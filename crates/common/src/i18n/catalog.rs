@@ -131,28 +131,28 @@ impl Msg {
             Msg::ShownTitle => "已恢复显示窗口",
             Msg::ShownBody => "隐藏的窗口已重新出现在桌面上",
             Msg::ConfigExeMissingTitle => "未找到配置程序",
-            Msg::ConfigExeMissingBody => "请确认配置程序与核心位于同一目录，或重新安装",
+            Msg::ConfigExeMissingBody => "请确认配置程序与后台服务位于同一目录，或重新安装",
             Msg::RecoveryPersistFailedTitle => "无法写入崩溃恢复文件",
-            Msg::RecoveryPersistFailedBody => "核心若异常退出，隐藏的窗口将无法自动找回",
+            Msg::RecoveryPersistFailedBody => "后台服务若异常退出，隐藏的窗口将无法自动找回",
             Msg::RecoveryMismatchTitle => "部分隐藏记录已失效",
             Msg::RecoveryMismatchBody => {
-                "核心上次异常退出；{kept} 个窗口仍藏着并继续保持，另有 {lost} 条记录与当初对不上，已丢弃"
+                "后台服务上次异常退出；{kept} 个窗口仍藏着并继续保持，另有 {lost} 条记录与当初对不上，已丢弃"
             }
             Msg::AutostartOffTitle => "开机自启已关闭",
-            Msg::AutostartOffBody => "核心将不再随系统启动",
+            Msg::AutostartOffBody => "后台服务将不再随系统启动",
             Msg::AutostartOnTitle => "开机自启已开启",
             Msg::AutostartOnTaskAdmin => "已注册计划任务（管理员权限）",
             Msg::AutostartOnTaskUser => "已注册计划任务（普通权限）",
             Msg::AutostartOnRegistry => "已写入注册表启动项",
             Msg::AutostartFailTitle => "开机自启设置失败",
             Msg::AutostartFailBody => "计划任务与注册表方式均失败",
-            Msg::StartTitle => "核心已启动",
+            Msg::StartTitle => "后台服务已启动",
             Msg::StartBody => "热键与鼠标触发已开始监听",
-            Msg::QuitTitle => "核心已退出",
+            Msg::QuitTitle => "后台服务已退出",
             Msg::QuitBody => "热键监控已停止，隐藏的窗口已恢复显示",
             Msg::LegacyCoreRunningTitle => "检测到旧版本正在运行",
             Msg::LegacyCoreRunningBody => {
-                "旧版本核心（Boss Key）仍在运行。请先退出旧版本（托盘图标，或任务管理器中的 Boss Key.exe），再启动 ZoneDeck。"
+                "旧版本（Boss Key）的后台服务仍在运行。请先退出旧版本（托盘图标，或任务管理器中的 Boss Key.exe），再启动 ZoneDeck。"
             }
             Msg::HotkeyConflictTitle => "热键被其他程序占用",
             Msg::HotkeyConflictBody => {
@@ -163,14 +163,14 @@ impl Msg {
                 "「{name}」的热键 {hotkey} 与 ZoneDeck 的「{other}」热键重复，本次不生效。请在设置里为它换一个组合。"
             }
             Msg::HotkeyNameHideShow => "隐藏 / 显示当前工作区",
-            Msg::HotkeyNameCloseApp => "关闭核心",
+            Msg::HotkeyNameCloseApp => "退出后台服务",
             Msg::HotkeyNameHideOnly => "仅隐藏当前工作区",
             Msg::HotkeyNameShowOnly => "仅显示当前工作区",
             Msg::HotkeyNameHideForeground => "隐藏前台窗口",
             Msg::HotkeyNameDeckCycle => "循环切换工作区",
             Msg::HotkeyNameDeckDirect => "切换到工作区『{name}』",
             Msg::DeckSwitchedTitle => "已切换工作区",
-            Msg::DeckSwitchedBody => "当前启用：{name}",
+            Msg::DeckSwitchedBody => "当前工作区：{name}",
             Msg::DeckOsdPosition => "工作区 {index} / {count}",
             Msg::DeckUnnamed => "工作区 {index}",
             Msg::DeckDefault => "默认工作区",
@@ -178,9 +178,9 @@ impl Msg {
             Msg::SetUnnamed => "窗口组 {index}",
             Msg::SetLegacy => "原隐藏列表",
             Msg::MenuSetItem => "显示「{name}」",
-            Msg::HotkeyNameCaptureWindows => "收录当前窗口",
-            Msg::HotkeyNameCaptureDeck => "从当前窗口新建工作区",
-            Msg::CaptureDoneTitle => "已收录当前窗口",
+            Msg::HotkeyNameCaptureWindows => "收录已打开的窗口",
+            Msg::HotkeyNameCaptureDeck => "从已打开的窗口新建工作区",
+            Msg::CaptureDoneTitle => "已收录打开的窗口",
             Msg::CaptureDoneBody => "新增 {count} 条窗口绑定",
             Msg::CaptureNoneTitle => "没有可收录的窗口",
             Msg::CaptureNoneBody => "当前没有可见且带标题的窗口，或它们都已经绑定过了",
@@ -196,11 +196,11 @@ impl Msg {
             Msg::MigrationValueOff => "关",
             Msg::MigrationValueUnset => "未设置",
             Msg::ErrReloadConfig => "重载配置失败：{err}",
-            Msg::ErrCoreExited => "核心已退出",
-            Msg::ErrNotifyCore => "无法通知核心",
-            Msg::ErrCoreTimeout => "核心响应超时",
+            Msg::ErrCoreExited => "后台服务已退出",
+            Msg::ErrNotifyCore => "无法通知后台服务",
+            Msg::ErrCoreTimeout => "后台服务响应超时",
             Msg::ErrCoreExeMissing => {
-                "未找到核心程序 {exe}。它很可能被杀毒软件拦截或隔离了：请尝试将 ZoneDeck 的程序目录加入杀毒软件的白名单 / 信任区，再从隔离区恢复该文件；若无法恢复，请重新下载完整程序包。"
+                "未找到后台服务程序 {exe}。它很可能被杀毒软件拦截或隔离了：请尝试将 ZoneDeck 的程序目录加入杀毒软件的白名单 / 信任区，再从隔离区恢复该文件；若无法恢复，请重新下载完整程序包。"
             }
             Msg::ErrFreezePartial => "{failed}/{total} 个进程冻结失败",
             Msg::ErrResumePartial => "{failed}/{total} 个进程解冻失败",
@@ -242,31 +242,31 @@ impl Msg {
             Msg::ShownBody => "The hidden windows are back on your desktop",
             Msg::ConfigExeMissingTitle => "Settings app not found",
             Msg::ConfigExeMissingBody => {
-                "Make sure the settings app sits next to the core, or reinstall"
+                "Make sure the settings app sits next to the background service, or reinstall"
             }
             Msg::RecoveryPersistFailedTitle => "Cannot write the crash-recovery file",
             Msg::RecoveryPersistFailedBody => {
-                "If the core exits abnormally, hidden windows cannot be restored automatically"
+                "If the background service exits abnormally, hidden windows cannot be restored automatically"
             }
             Msg::RecoveryMismatchTitle => "Some hidden-window records went stale",
             Msg::RecoveryMismatchBody => {
-                "The core exited abnormally last time; {kept} window(s) are still hidden and stay that way, while {lost} record(s) no longer match and were dropped"
+                "The background service exited abnormally last time; {kept} window(s) are still hidden and stay that way, while {lost} record(s) no longer match and were dropped"
             }
             Msg::AutostartOffTitle => "Startup disabled",
-            Msg::AutostartOffBody => "The core will no longer start with Windows",
+            Msg::AutostartOffBody => "The background service will no longer start with Windows",
             Msg::AutostartOnTitle => "Startup enabled",
             Msg::AutostartOnTaskAdmin => "Scheduled task registered (administrator)",
             Msg::AutostartOnTaskUser => "Scheduled task registered (standard user)",
             Msg::AutostartOnRegistry => "Registry startup entry written",
             Msg::AutostartFailTitle => "Could not configure startup",
             Msg::AutostartFailBody => "Both the scheduled task and the registry method failed",
-            Msg::StartTitle => "The core is running",
+            Msg::StartTitle => "Background service running",
             Msg::StartBody => "Hotkey and mouse triggers are now being watched",
-            Msg::QuitTitle => "The core has exited",
+            Msg::QuitTitle => "Background service stopped",
             Msg::QuitBody => "Hotkey monitoring stopped; hidden windows have been restored",
             Msg::LegacyCoreRunningTitle => "An old version is still running",
             Msg::LegacyCoreRunningBody => {
-                "The previous Boss Key core is still running. Quit it first (via its tray icon, or Boss Key.exe in Task Manager), then start ZoneDeck."
+                "The background service of the previous version (Boss Key) is still running. Quit it first (via its tray icon, or Boss Key.exe in Task Manager), then start ZoneDeck."
             }
             Msg::HotkeyConflictTitle => "Hotkey taken by another program",
             Msg::HotkeyConflictBody => {
@@ -277,14 +277,14 @@ impl Msg {
                 "{hotkey} for \"{name}\" is the same as ZoneDeck's \"{other}\" hotkey and will not work. Pick another combination for it in the settings."
             }
             Msg::HotkeyNameHideShow => "Hide / show current workspace",
-            Msg::HotkeyNameCloseApp => "Close the core",
+            Msg::HotkeyNameCloseApp => "Stop background service",
             Msg::HotkeyNameHideOnly => "Hide current workspace only",
             Msg::HotkeyNameShowOnly => "Show current workspace only",
             Msg::HotkeyNameHideForeground => "Hide foreground window",
             Msg::HotkeyNameDeckCycle => "Cycle workspaces",
             Msg::HotkeyNameDeckDirect => "Switch to workspace “{name}”",
             Msg::DeckSwitchedTitle => "Workspace switched",
-            Msg::DeckSwitchedBody => "Active: {name}",
+            Msg::DeckSwitchedBody => "Current workspace: {name}",
             Msg::DeckOsdPosition => "Workspace {index} of {count}",
             Msg::DeckUnnamed => "Workspace {index}",
             Msg::DeckDefault => "Default workspace",
@@ -312,11 +312,11 @@ impl Msg {
             Msg::MigrationValueOff => "off",
             Msg::MigrationValueUnset => "not set",
             Msg::ErrReloadConfig => "Failed to reload configuration: {err}",
-            Msg::ErrCoreExited => "The core has exited",
-            Msg::ErrNotifyCore => "Cannot reach the core",
-            Msg::ErrCoreTimeout => "The core did not respond in time",
+            Msg::ErrCoreExited => "The background service has stopped",
+            Msg::ErrNotifyCore => "Cannot reach the background service",
+            Msg::ErrCoreTimeout => "The background service did not respond in time",
             Msg::ErrCoreExeMissing => {
-                "Core program {exe} not found. It was most likely blocked or quarantined by antivirus software: add the ZoneDeck program folder to your antivirus allowlist, then restore the file from quarantine; if that is not possible, download the full package again."
+                "Background service program {exe} not found. It was most likely blocked or quarantined by antivirus software: add the ZoneDeck program folder to your antivirus allowlist, then restore the file from quarantine; if that is not possible, download the full package again."
             }
             Msg::ErrFreezePartial => "Failed to freeze {failed} of {total} processes",
             Msg::ErrResumePartial => "Failed to resume {failed} of {total} processes",
@@ -361,32 +361,32 @@ impl Msg {
             Msg::MenuAbout => "關於",
             Msg::MenuQuit => "結束",
             Msg::HiddenTitle => "已隱藏視窗",
-            Msg::HiddenBody => "按隱藏／顯示快速鍵即可復原",
+            Msg::HiddenBody => "按隱藏 / 顯示快速鍵即可復原",
             Msg::ShownTitle => "已復原顯示視窗",
             Msg::ShownBody => "隱藏的視窗已重新出現在桌面上",
             Msg::ConfigExeMissingTitle => "找不到設定程式",
-            Msg::ConfigExeMissingBody => "請確認設定程式與核心位於同一資料夾，或重新安裝",
+            Msg::ConfigExeMissingBody => "請確認設定程式與背景服務位於同一資料夾，或重新安裝",
             Msg::RecoveryPersistFailedTitle => "無法寫入當機復原檔案",
-            Msg::RecoveryPersistFailedBody => "核心若異常結束，隱藏的視窗將無法自動找回",
+            Msg::RecoveryPersistFailedBody => "背景服務若異常結束，隱藏的視窗將無法自動找回",
             Msg::RecoveryMismatchTitle => "部分隱藏紀錄已失效",
             Msg::RecoveryMismatchBody => {
-                "核心上次異常結束；{kept} 個視窗仍藏著並繼續保持，另有 {lost} 筆紀錄與當初對不上，已捨棄"
+                "背景服務上次異常結束；{kept} 個視窗仍藏著並繼續保持，另有 {lost} 筆紀錄與當初對不上，已捨棄"
             }
             Msg::AutostartOffTitle => "已關閉開機自動啟動",
-            Msg::AutostartOffBody => "核心將不再隨系統啟動",
+            Msg::AutostartOffBody => "背景服務將不再隨系統啟動",
             Msg::AutostartOnTitle => "已開啟開機自動啟動",
             Msg::AutostartOnTaskAdmin => "已註冊排程工作（系統管理員權限）",
             Msg::AutostartOnTaskUser => "已註冊排程工作（一般權限）",
             Msg::AutostartOnRegistry => "已寫入登錄檔啟動項目",
             Msg::AutostartFailTitle => "開機自動啟動設定失敗",
             Msg::AutostartFailBody => "排程工作與登錄檔方式均失敗",
-            Msg::StartTitle => "核心已啟動",
+            Msg::StartTitle => "背景服務已啟動",
             Msg::StartBody => "快速鍵與滑鼠觸發已開始監聽",
-            Msg::QuitTitle => "核心已結束",
-            Msg::QuitBody => "熱鍵監控已停止，隱藏的視窗已復原顯示",
+            Msg::QuitTitle => "背景服務已結束",
+            Msg::QuitBody => "快速鍵監控已停止，隱藏的視窗已復原顯示",
             Msg::LegacyCoreRunningTitle => "偵測到舊版本正在執行",
             Msg::LegacyCoreRunningBody => {
-                "舊版本核心（Boss Key）仍在執行。請先結束舊版本（通知區域圖示，或工作管理員中的 Boss Key.exe），再啟動 ZoneDeck。"
+                "舊版本（Boss Key）的背景服務仍在執行。請先結束舊版本（通知區域圖示，或工作管理員中的 Boss Key.exe），再啟動 ZoneDeck。"
             }
             Msg::HotkeyConflictTitle => "快速鍵被其他程式佔用",
             Msg::HotkeyConflictBody => {
@@ -397,14 +397,14 @@ impl Msg {
                 "「{name}」的快速鍵 {hotkey} 與 ZoneDeck 的「{other}」快速鍵重複，本次不生效。請在設定中為它改用其他組合。"
             }
             Msg::HotkeyNameHideShow => "隱藏 / 顯示目前工作區",
-            Msg::HotkeyNameCloseApp => "關閉核心",
+            Msg::HotkeyNameCloseApp => "結束背景服務",
             Msg::HotkeyNameHideOnly => "僅隱藏目前工作區",
             Msg::HotkeyNameShowOnly => "僅顯示目前工作區",
             Msg::HotkeyNameHideForeground => "隱藏前景視窗",
             Msg::HotkeyNameDeckCycle => "循環切換工作區",
             Msg::HotkeyNameDeckDirect => "切換到工作區『{name}』",
             Msg::DeckSwitchedTitle => "已切換工作區",
-            Msg::DeckSwitchedBody => "目前啟用：{name}",
+            Msg::DeckSwitchedBody => "目前工作區：{name}",
             Msg::DeckOsdPosition => "工作區 {index} / {count}",
             Msg::DeckUnnamed => "工作區 {index}",
             Msg::DeckDefault => "預設工作區",
@@ -412,9 +412,9 @@ impl Msg {
             Msg::SetUnnamed => "視窗組 {index}",
             Msg::SetLegacy => "原隱藏清單",
             Msg::MenuSetItem => "顯示「{name}」",
-            Msg::HotkeyNameCaptureWindows => "收錄目前視窗",
-            Msg::HotkeyNameCaptureDeck => "從目前視窗新增工作區",
-            Msg::CaptureDoneTitle => "已收錄目前視窗",
+            Msg::HotkeyNameCaptureWindows => "收錄已開啟的視窗",
+            Msg::HotkeyNameCaptureDeck => "從已開啟的視窗新增工作區",
+            Msg::CaptureDoneTitle => "已收錄開啟的視窗",
             Msg::CaptureDoneBody => "新增 {count} 條視窗綁定",
             Msg::CaptureNoneTitle => "沒有可收錄的視窗",
             Msg::CaptureNoneBody => "目前沒有可見且帶標題的視窗，或它們都已經綁定過了",
@@ -430,11 +430,11 @@ impl Msg {
             Msg::MigrationValueOff => "關",
             Msg::MigrationValueUnset => "未設定",
             Msg::ErrReloadConfig => "重新載入設定失敗：{err}",
-            Msg::ErrCoreExited => "核心已結束",
-            Msg::ErrNotifyCore => "無法通知核心",
-            Msg::ErrCoreTimeout => "核心回應逾時",
+            Msg::ErrCoreExited => "背景服務已結束",
+            Msg::ErrNotifyCore => "無法通知背景服務",
+            Msg::ErrCoreTimeout => "背景服務回應逾時",
             Msg::ErrCoreExeMissing => {
-                "找不到核心程式 {exe}。它很可能被防毒軟體攔截或隔離了：請將 ZoneDeck 的程式資料夾加入防毒軟體的信任區／白名單，再從隔離區還原該檔案；若無法還原，請重新下載完整程式包。"
+                "找不到背景服務程式 {exe}。它很可能被防毒軟體攔截或隔離了：請將 ZoneDeck 的程式資料夾加入防毒軟體的信任區／白名單，再從隔離區還原該檔案；若無法還原，請重新下載完整程式包。"
             }
             Msg::ErrFreezePartial => "{failed}/{total} 個處理程序凍結失敗",
             Msg::ErrResumePartial => "{failed}/{total} 個處理程序解除凍結失敗",

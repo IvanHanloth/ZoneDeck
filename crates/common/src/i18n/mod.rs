@@ -357,9 +357,26 @@ mod tests {
         );
         assert_eq!(
             tf_in(Lang::En, Msg::DeckSwitchedBody, &[("name", "Focus")]),
-            "Active: Focus"
+            "Current workspace: Focus"
         );
         assert_eq!(tf_in(Lang::ZhCn, Msg::DeckUnnamed, &[]), "工作区 {index}");
+    }
+
+    /// 「核心」是代码与开发文档里的叫法，用户看到的一律是「后台服务」，与配置界面一致。
+    #[test]
+    fn messages_never_call_the_background_service_core() {
+        for msg in ALL_MSGS {
+            for lang in Lang::ALL {
+                let text = msg.text(lang).to_lowercase();
+                assert!(
+                    !text.contains("核心")
+                        && !text
+                            .split(|c: char| !c.is_alphanumeric())
+                            .any(|w| w == "core"),
+                    "{msg:?} / {lang:?}：{text}"
+                );
+            }
+        }
     }
 
     /// 直达热键的功能名会被冲突 / 重复通知再包一层引号，内外两层不能同号。

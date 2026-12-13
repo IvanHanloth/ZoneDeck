@@ -268,28 +268,28 @@ $termRules = @(
         Why = "en 侧不设这条：Pick 是普通动词（pick a different one），禁不得"
     }
 
-# 收录当前窗口：不借用「捕获」的说法
+# 收录已打开的窗口：不借用「捕获」的说法
     @{
-        Lang = "zh-CN"; Pattern = "捕获工作区"; Want = "收录当前窗口 / 从当前窗口新建工作区"
+        Lang = "zh-CN"; Pattern = "捕获工作区"; Want = "收录已打开的窗口 / 从已打开的窗口新建工作区"
         Why = "「捕获」是在屏幕上点一个窗口的按钮名，「捕获窗口」说的正是它，放行；宾语写成工作区就成了另一个功能"
     }
-    @{ Lang = "zh-TW"; Pattern = "擷取工作區"; Want = "收錄目前視窗 / 從目前視窗新增工作區"; Why = "同上" }
+    @{ Lang = "zh-TW"; Pattern = "擷取工作區"; Want = "收錄已開啟的視窗 / 從已開啟的視窗新增工作區"; Why = "同上" }
     @{
         Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+(?:windows|workspace)|(?:window|workspace)s?(?:\s+\w+){0,2}\s+captur"; Want = "Add open windows"
         Why = "单数 window 是「捕获」按钮本身，放行；capture the keyboard（录制时独占键盘）与 captured combination（录到的组合）宾语不是窗口，也不会命中"
     }
     @{
-        Lang = "zh-CN"; Pattern = "捕获"; Want = "收录当前窗口"; OnlyFile = "guide/hotkeys\.md"
-        Why = "热键页没有「捕获」按钮，那里说捕获只会是收录当前窗口那个热键"
+        Lang = "zh-CN"; Pattern = "捕获"; Want = "收录已打开的窗口"; OnlyFile = "guide/hotkeys\.md"
+        Why = "热键页没有「捕获」按钮，那里说捕获只会是收录已打开的窗口那个热键"
     }
-    @{ Lang = "zh-TW"; Pattern = "擷取"; Want = "收錄目前視窗"; OnlyFile = "guide/hotkeys\.md"; Why = "同上" }
+    @{ Lang = "zh-TW"; Pattern = "擷取"; Want = "收錄已開啟的視窗"; OnlyFile = "guide/hotkeys\.md"; Why = "同上" }
     @{ Lang = "en"; Pattern = "(?i)captur\w*(?:\s+\w+){0,3}\s+windows?"; Want = "Add open windows"; OnlyFile = "guide/hotkeys\.md"; Why = "同上" }
 
-    # 替换绑定 / 从当前窗口新建
-    @{ Lang = "zh-CN"; Pattern = "布局|覆盖当前工作区"; Want = "用当前窗口替换绑定 / 从当前窗口新建工作区" }
+    # 替换绑定 / 从已打开的窗口新建
+    @{ Lang = "zh-CN"; Pattern = "布局|覆盖当前工作区"; Want = "用已打开的窗口替换绑定 / 从已打开的窗口新建工作区" }
     @{ Lang = "en"; Pattern = "(?i)(?:save|overwrite)[^.]{0,20}\blayout\b|workspace from current layout|overwrite the current workspace"; Want = "Replace bindings with open windows / New workspace from open windows"
         Why = "en 的 layout 另有「项目结构」「键盘布局」等正当用法，只在与保存 / 覆盖同句时算违规" }
-    @{ Lang = "zh-TW"; Pattern = "版面|依目前配置新增|覆蓋目前工作區"; Want = "以目前視窗取代綁定 / 從目前視窗新增工作區" }
+    @{ Lang = "zh-TW"; Pattern = "版面|依目前配置新增|覆蓋目前工作區"; Want = "以已開啟的視窗取代綁定 / 從已開啟的視窗新增工作區" }
 
     # 其余功能名
     @{ Lang = "en"; Pattern = "(?i)cycle through (the )?workspaces"; Want = "Cycle workspaces" }
