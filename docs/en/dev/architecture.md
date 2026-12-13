@@ -115,7 +115,7 @@ ZoneDeck/
 │   │       process/      freeze (NtSuspend + pssuspend64 enhanced freeze) / efficiency (EcoQoS)
 │   │                     / elevation (admin detection + UAC relaunch)
 │   │       media/        audio (Core Audio session mute) / session (precise SMTC pause) / keys (media keys)
-│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture
+│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture / release (key-ups posted before hiding)
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey registration and occupancy probing (parsing lives in domain)
 │   │       autostart.rs  Startup entry (scheduled-task XML with auto-restart + registry fallback)

@@ -112,7 +112,7 @@ ZoneDeck/
 │   │       process/      freeze（NtSuspend + pssuspend64 增強凍結）/ efficiency（EcoQoS）
 │   │                     / elevation（系統管理員偵測 + UAC 提升權限重啟）
 │   │       media/        audio（Core Audio 工作階段靜音）/ session（SMTC 精確暫停）/ keys（媒體鍵）
-│   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）
+│   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）/ release（隱藏前補發按鍵放開）
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 註冊與佔用偵測（組合怎麼解析見 domain）
 │   │       autostart.rs  開機自動啟動（排程工作 XML 含失敗自動重啟 + 登錄檔回退）
