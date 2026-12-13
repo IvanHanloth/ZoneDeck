@@ -112,7 +112,7 @@ ZoneDeck/
 │   │       process/      freeze（NtSuspend + pssuspend64 增強凍結）/ efficiency（EcoQoS）
 │   │                     / elevation（系統管理員偵測 + UAC 提升權限重啟）
 │   │       media/        audio（Core Audio 工作階段靜音）/ session（SMTC 精確暫停）/ keys（媒體鍵）
-│   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）/ release（隱藏前補發按鍵放開）
+│   │       input/        hooks（掛鉤專職執行緒）/ keyboard / mouse / modifiers / capture（按鍵錄製）/ release（隱藏前補發按鍵放開）/ breaks（解鎖、喚醒等中斷通知）
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 註冊與佔用偵測（組合怎麼解析見 domain）
 │   │       autostart.rs  開機自動啟動（排程工作 XML 含失敗自動重啟 + 登錄檔回退）
@@ -246,6 +246,8 @@ Tauri 按 `tauri.conf.json` 裡的 identifier 把 WebView2 使用者資料放在
 `WH_MOUSE_LL`／`WH_KEYBOARD_LL` 的回呼由**安裝執行緒的訊息幫浦**派送，且系統的輸入執行緒要等掛鉤鏈返回才繼續投遞事件。若與 agent 同執行緒，列舉視窗、寫入復原檔案、處理全系統視窗事件這類操作會直接拖慢全域滑鼠與鍵盤輸入，單次超過 `LowLevelHooksTimeout`（預設 300ms）時系統還會丟棄該事件。
 
 故 `input_hooks.rs` 單獨啟動一條只跑訊息幫浦的執行緒承載這兩個掛鉤，執行緒優先權提到 above normal，回呼裡只做純記憶體判定與 `PostMessageW`（滑鼠移動這條最熱的路徑上不加鎖，取樣存在不可分割變數裡）。agent 執行緒透過一個僅訊息視窗向它同步下達裝卸請求，並依返回值決定是否回退（鍵盤掛鉤裝不上時，走掛鉤的快速鍵退化為 `RegisterHotKey`，`RegisterHotKey` 表達不了的組合則本次不生效）。
+
+解鎖、睡眠喚醒、從安全桌面（UAC、Ctrl+Alt+Del）返回時，這條執行緒會重裝已裝的掛鉤，並依系統此刻的狀態重設修飾鍵與按住的鍵：期間的放開事件收不到，掛鉤也可能已被系統移除，而系統不會告知。通知由 `input/breaks.rs` 直接訂閱在掛鉤執行緒上，與按鍵回呼依序執行。
 
 滑鼠掛鉤只數連按、判斷角落：每顆按鍵在連按判定時間內數到第幾下、游標進了哪個角，經 `WM_MOUSE_TRIGGER` 回報給 agent。觸發誰由 agent 查綁定表（`zonedeck_domain::gesture::GestureTable`，啟用工作區與每個視窗組各一套）決定：同一個手勢綁定給多個目標時全部觸發；同一顆按鍵還綁定著更長的連按時，短的先等一個連按判定時間，下一下來了就作廢。掛鉤只在有任何按鍵或角落綁定時才安裝。
 

@@ -74,6 +74,15 @@ impl HookHotkey {
         }
     }
 
+    /// 当作所有键都已松开。
+    fn release_all(&mut self) {
+        self.held = 0;
+        self.eaten = 0;
+        self.fired = false;
+        self.armed = false;
+        self.poisoned = false;
+    }
+
     /// 推进带主键的热键，返回 `(是否触发, 是否吞掉本次按键)`。
     /// 与 `RegisterHotKey` 对齐：修饰键须完全吻合，长按重复触发只算一次。
     fn step_keys(&mut self, down: bool, vk: u16, pressed: u32) -> (bool, bool) {
@@ -174,6 +183,19 @@ pub fn set_hotkeys(list: &[(i32, ParsedHotkey, bool)]) {
             .map(|(id, hk, swallow)| HookHotkey::new(*id, hk, *swallow))
             .collect();
     }
+}
+
+/// 输入中断过后，先前按着的键收不到抬起：全部当作已松开，热键本身不变。
+pub(super) fn reset_held() {
+    if let Ok(mut states) = HOTKEYS.lock() {
+        states.iter_mut().for_each(HookHotkey::release_all);
+    }
+}
+
+/// 触发会投递到的代理窗口；没装钩子时为 0。
+#[cfg(test)]
+pub(super) fn agent_hwnd() -> isize {
+    HWND_RAW.load(Relaxed)
 }
 
 /// 钩子承载的热键里此刻按着的主键。
@@ -349,6 +371,16 @@ mod tests {
             Decision::Pass,
             "多按修饰键不算命中，与 RegisterHotKey 一致"
         );
+    }
+
+    /// 触发后抬起丢了（UAC 弹出），重置后下一次按下须照样触发。
+    #[test]
+    fn a_hotkey_whose_release_was_lost_fires_again_after_a_reset() {
+        let mut s = states();
+        assert_eq!(decide(WM_KEYDOWN, VK_Q, MOD_CONTROL, &mut s), fire(1));
+        s.iter_mut().for_each(HookHotkey::release_all);
+        assert_eq!(s, states());
+        assert_eq!(decide(WM_KEYDOWN, VK_Q, MOD_CONTROL, &mut s), fire(1));
     }
 
     /// Ctrl+Q 先触发，不松手接着按 1，Ctrl+Q+1 照样触发。

@@ -1,4 +1,5 @@
 //! 输入：低级键鼠钩子、修饰键状态、按键录制、隐藏前的按键释放。
+mod breaks;
 pub mod capture;
 pub mod hooks;
 pub mod keyboard;

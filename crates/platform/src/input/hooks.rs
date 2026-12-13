@@ -19,7 +19,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::input::keyboard::KeyboardHook;
+use crate::input::breaks::{self, BreakNotices};
+use crate::input::keyboard::{self, KeyboardHook};
+use crate::input::listen;
 use crate::input::mouse::MouseHook;
 use zonedeck_common::logging;
 
@@ -43,6 +45,8 @@ struct Installed {
     /// 免得监听期间重新注册热键把钩子卸了，或监听结束连累热键。
     keyboard_for_hotkeys: bool,
     keyboard_for_listen: bool,
+    /// 解锁、唤醒等通知的订阅，随钩子窗口存亡。
+    notices: Option<BreakNotices>,
 }
 
 thread_local! {
@@ -81,7 +85,47 @@ fn apply(kind: usize, want: bool) -> bool {
     })
 }
 
+/// 输入中断过后调用：重装已装的钩子，按键状态按系统此刻的情况重来。
+/// 钩子可能已被系统摘除而无从得知，故不判断，一律重装。只能在钩子线程上调用。
+pub(super) fn recover(reason: &str) {
+    let agent = HWND(AGENT_HWND.load(Relaxed) as *mut std::ffi::c_void);
+    let (wanted, ok) = INSTALLED.with(|cell| {
+        let mut installed = cell.borrow_mut();
+        let mouse = installed.mouse.is_some();
+        let keyboard = installed.keyboard_for_hotkeys || installed.keyboard_for_listen;
+        // 须先卸后装：钩子析构会清掉新旧共用的全局状态。
+        if mouse {
+            installed.mouse = None;
+            installed.mouse = MouseHook::install(agent);
+        }
+        if keyboard {
+            installed.keyboard = None;
+            // 修饰键位集在安装时按系统状态重新播种。
+            installed.keyboard = KeyboardHook::install(agent);
+        }
+        (
+            mouse || keyboard,
+            mouse == installed.mouse.is_some() && keyboard == installed.keyboard.is_some(),
+        )
+    });
+    if !wanted {
+        return;
+    }
+    keyboard::reset_held();
+    listen::reset_held(agent.0 as isize);
+    if ok {
+        logging::debug(&format!("{reason}：已重置按键状态并重装输入钩子"));
+    } else {
+        zonedeck_common::log_warn!(
+            "{reason}：输入钩子重装失败，鼠标绑定与走键盘钩子的热键可能不生效"
+        );
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if let Some(reason) = breaks::reason(msg, wparam) {
+        recover(reason);
+    }
     match msg {
         WM_HOOK_SET => LRESULT(apply(wparam.0, lparam.0 != 0) as isize),
         WM_DESTROY => {
@@ -158,6 +202,8 @@ impl InputHooks {
                     }
                     return;
                 }
+                let notices = BreakNotices::subscribe(hwnd);
+                INSTALLED.with(|cell| cell.borrow_mut().notices = Some(notices));
                 unsafe {
                     let mut msg: MSG = std::mem::zeroed();
                     loop {
@@ -242,7 +288,9 @@ mod tests {
     use super::*;
     use crate::input::modifiers;
     use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowThreadProcessId, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK,
+    };
 
     /// 代理窗口句柄传 0：钩子照常装得上，命中时的 `PostMessageW` 会被挡掉。
     fn hooks() -> InputHooks {
@@ -252,6 +300,7 @@ mod tests {
     /// 直接验证承载钩子的消息窗口属于另一条线程。
     #[test]
     fn hooks_live_on_their_own_thread() {
+        let _serial = modifiers::serial();
         let hooks = hooks();
         let owner =
             unsafe { GetWindowThreadProcessId(HWND(hooks.hwnd as *mut std::ffi::c_void), None) };
@@ -291,9 +340,59 @@ mod tests {
         assert!(!hooks.set_keyboard(false));
     }
 
+    /// 锁屏吞掉 Win 的抬起后，解锁须把它清掉；钩子重装后仍在，且还认得代理窗口。
+    #[test]
+    fn unlocking_drops_stale_modifiers_and_keeps_the_hooks() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_RWIN};
+        let _serial = modifiers::serial();
+        let agent = HWND(0x7FFF_FFF0 as *mut std::ffi::c_void);
+        let hooks = InputHooks::spawn(agent).expect("输入钩子线程应能启动");
+        assert!(hooks.set_keyboard(true));
+        assert!(hooks.set_mouse(true));
+        modifiers::note_key(VK_LWIN.0, true);
+        modifiers::note_key(VK_RWIN.0, true);
+        let stale = modifiers::current_modifiers();
+
+        unsafe {
+            SendMessageW(
+                HWND(hooks.hwnd as *mut std::ffi::c_void),
+                WM_WTSSESSION_CHANGE,
+                Some(WPARAM(WTS_SESSION_UNLOCK as usize)),
+                None,
+            );
+        }
+        assert_ne!(stale, 0);
+        assert_eq!(
+            modifiers::current_modifiers(),
+            modifiers::pressed_modifiers(),
+            "位集应与系统状态一致"
+        );
+        assert_eq!(keyboard::agent_hwnd(), agent.0 as isize);
+        assert!(hooks.set_mouse(true));
+        assert!(!hooks.set_mouse(false));
+        assert!(!hooks.set_keyboard(false), "重装不该改变谁在用钩子");
+    }
+
+    /// 没装钩子时解锁不该顺手装上。
+    #[test]
+    fn unlocking_installs_nothing_new() {
+        let _serial = modifiers::serial();
+        let hooks = hooks();
+        unsafe {
+            SendMessageW(
+                HWND(hooks.hwnd as *mut std::ffi::c_void),
+                WM_WTSSESSION_CHANGE,
+                Some(WPARAM(WTS_SESSION_UNLOCK as usize)),
+                None,
+            );
+        }
+        assert_eq!(keyboard::agent_hwnd(), 0);
+    }
+
     /// 析构须让线程退出。
     #[test]
     fn dropping_stops_the_thread_and_destroys_its_window() {
+        let _serial = modifiers::serial();
         let hwnd = {
             let hooks = hooks();
             hooks.set_mouse(true);

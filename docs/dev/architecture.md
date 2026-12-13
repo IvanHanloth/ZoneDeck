@@ -112,7 +112,7 @@ ZoneDeck/
 │   │       process/      freeze（NtSuspend + pssuspend64 增强冻结）/ efficiency（EcoQoS）
 │   │                     / elevation（管理员检测 + UAC 提权重启）
 │   │       media/        audio（Core Audio 会话静音）/ session（SMTC 精确暂停）/ keys（媒体键）
-│   │       input/        hooks（钩子专职线程）/ keyboard / mouse / modifiers / capture（按键录制）/ release（隐藏前补发按键抬起）
+│   │       input/        hooks（钩子专职线程）/ keyboard / mouse / modifiers / capture（按键录制）/ release（隐藏前补发按键抬起）/ breaks（解锁、唤醒等中断通知）
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 注册与占用探测（组合怎么解析见 domain）
 │   │       autostart.rs  开机自启（计划任务 XML 含失败自动重启 + 注册表回退）
@@ -246,6 +246,8 @@ Tauri 按 `tauri.conf.json` 里的 identifier 把 WebView2 用户数据放在 `%
 `WH_MOUSE_LL` / `WH_KEYBOARD_LL` 的回调由**安装线程的消息泵**派发，且系统的输入线程要等钩子链返回才继续投递事件。若与 agent 同线程，枚举窗口、写恢复文件、处理全系统窗口事件这类操作会直接拖慢全局鼠标与键盘输入，单次超过 `LowLevelHooksTimeout`（默认 300ms）时系统还会丢弃该事件。
 
 故 `input_hooks.rs` 单起一条只跑消息泵的线程承载这两个钩子，线程优先级提到 above normal，回调里只做纯内存判定与 `PostMessageW`（鼠标移动这条最热的路径上不加锁，采样存在原子里）。agent 线程通过一个仅消息窗口向它同步下发装卸请求，并据返回值决定是否回退（键盘钩子装不上时，走钩子的热键退化为 `RegisterHotKey`，`RegisterHotKey` 表达不了的组合则本次不生效）。
+
+解锁、睡眠唤醒、从安全桌面（UAC、Ctrl+Alt+Del）返回时，这条线程会重装已装的钩子，并按系统此刻的状态重置修饰键与按住的键：期间的抬起事件收不到，钩子也可能已被系统摘除，而系统不会告知。通知由 `input/breaks.rs` 直接订阅在钩子线程上，与按键回调串行。
 
 鼠标钩子只数连击、判角：每颗键在连击窗口内数到第几下、光标进了哪个角，经 `WM_MOUSE_TRIGGER` 报给 agent。触发谁由 agent 查绑定表（`zonedeck_domain::gesture::GestureTable`，启用工作区与每个窗口组各一套）决定：同一个手势绑给了多个目标时全部触发；同一颗键还绑着更长的连击时，短的先挂起一个连击窗口，下一下来了就作废。钩子只在有任何按键或角落绑定时安装。
 

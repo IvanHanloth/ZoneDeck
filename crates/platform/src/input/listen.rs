@@ -83,6 +83,21 @@ impl Listener {
         !self.held.is_empty()
     }
 
+    /// 先前按着的键收不到抬起了，按 `down`（此刻真正按着的）重记。
+    /// 返回 `true` 表示监听早已结束、只差这些抬起，钩子可以交还了。
+    fn reset_held(&mut self, down: impl IntoIterator<Item = u16>) -> bool {
+        let was_drained = self.drained();
+        self.held.clear();
+        if self.active {
+            self.held.extend(
+                down.into_iter()
+                    .filter(|vk| !is_modifier(*vk))
+                    .map(|vk| (vk, Held::Passed)),
+            );
+        }
+        !was_drained && self.drained()
+    }
+
     fn drained(&self) -> bool {
         !self.active && self.held.is_empty()
     }
@@ -126,6 +141,39 @@ impl Listener {
     }
 }
 
+/// 系统认为此刻按着的键。
+fn keys_down() -> Vec<u16> {
+    (1u16..=254)
+        .filter(|vk| unsafe { GetAsyncKeyState(i32::from(*vk)) } as u16 & 0x8000 != 0)
+        .collect()
+}
+
+/// 输入中断过后重记按着的键；监听若只差它们的抬起，替它们向代理窗口 `agent` 报松开，
+/// 否则钩子再也交还不了。进行中的监听不受影响。
+pub(super) fn reset_held(agent: isize) {
+    let Ok(mut listener) = LISTENER.lock() else {
+        return;
+    };
+    if listener.reset_held(keys_down()) {
+        report(agent, 0, listener.session);
+    }
+}
+
+/// 向代理窗口投递 [`WM_GUARD_KEY`]；`agent` 为 0 时不投。
+fn report(agent: isize, vk: u16, session: isize) {
+    if agent == 0 {
+        return;
+    }
+    unsafe {
+        let _ = PostMessageW(
+            Some(HWND(agent as *mut std::ffi::c_void)),
+            WM_GUARD_KEY,
+            WPARAM(vk as usize),
+            LPARAM(session),
+        );
+    }
+}
+
 /// 开始监听，返回会话号。须在键盘钩子装上之后调用，否则中间按下的键会被当成新输入。
 pub fn begin() -> isize {
     // 锁屏（Win+L）会吞掉 Win 的抬起，自跟踪的位集里它还按着；不校准的话，
@@ -134,9 +182,7 @@ pub fn begin() -> isize {
     let Ok(mut listener) = LISTENER.lock() else {
         return 0;
     };
-    let mut down: Vec<u16> = (1u16..=254)
-        .filter(|vk| unsafe { GetAsyncKeyState(i32::from(*vk)) } as u16 & 0x8000 != 0)
-        .collect();
+    let mut down = keys_down();
     // 被「不传递」热键截走的键系统不知道它按着，得问热键自己的记录。
     down.extend(super::keyboard::held_hotkey_keys());
     listener.begin(down)
@@ -181,22 +227,10 @@ pub(super) fn on_key(agent: isize, vk: u16, down: bool, pressed: u32) -> Heard {
         return Heard::Pass;
     }
     let heard = listener.hear(vk, down, pressed);
-    let report = match heard {
-        Heard::Report => Some(vk),
-        _ if listener.drained() => Some(0),
-        _ => None,
-    };
-    if let Some(vk) = report
-        && agent != 0
-    {
-        unsafe {
-            let _ = PostMessageW(
-                Some(HWND(agent as *mut std::ffi::c_void)),
-                WM_GUARD_KEY,
-                WPARAM(vk as usize),
-                LPARAM(listener.session),
-            );
-        }
+    match heard {
+        Heard::Report => report(agent, vk, listener.session),
+        _ if listener.drained() => report(agent, 0, listener.session),
+        _ => {}
     }
     heard
 }
@@ -236,6 +270,25 @@ mod tests {
         assert_eq!(l.hear(Q, true, 0), Heard::Swallow);
         assert_eq!(l.hear(Q, false, 0), Heard::Pass, "按下给过前台，抬起放行");
         assert_eq!(l.hear(Q, true, 0), Heard::Report);
+    }
+
+    #[test]
+    fn a_lost_release_does_not_block_the_key_after_a_reset() {
+        let mut l = listening(&[]);
+        assert_eq!(l.hear(A, true, 0), Heard::Report);
+        assert!(!l.reset_held([Q, LSHIFT]), "还在监听，钩子不能交还");
+        assert_eq!(l.hear(A, true, 0), Heard::Report, "抬起丢了，再按仍算输入");
+        assert_eq!(l.hear(Q, true, 0), Heard::Swallow, "此刻就按着的不算输入");
+    }
+
+    #[test]
+    fn a_reset_finishes_a_listener_waiting_only_for_releases() {
+        let mut l = listening(&[]);
+        l.hear(A, true, 0);
+        assert!(l.stop());
+        assert!(l.reset_held([A]), "等的抬起不会来了，须报告可以交还钩子");
+        assert!(l.drained());
+        assert!(!l.reset_held([]), "只报一次");
     }
 
     #[test]

@@ -115,7 +115,7 @@ ZoneDeck/
 │   │       process/      freeze (NtSuspend + pssuspend64 enhanced freeze) / efficiency (EcoQoS)
 │   │                     / elevation (admin detection + UAC relaunch)
 │   │       media/        audio (Core Audio session mute) / session (precise SMTC pause) / keys (media keys)
-│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture / release (key-ups posted before hiding)
+│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture / release (key-ups posted before hiding) / breaks (unlock, resume and similar notices)
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey registration and occupancy probing (parsing lives in domain)
 │   │       autostart.rs  Startup entry (scheduled-task XML with auto-restart + registry fallback)
@@ -253,6 +253,8 @@ Message-loop state lives in a `RefCell`: the modal loops of the tray / floating-
 `WH_MOUSE_LL` / `WH_KEYBOARD_LL` callbacks are dispatched by the **installing thread's message pump**, and the system's input thread waits for the hook chain to return before delivering the event onward. Sharing a thread with the agent means enumerating windows, writing the recovery file, or handling system-wide window events would directly slow down global mouse and keyboard input; a single callback exceeding `LowLevelHooksTimeout` (300ms by default) also makes the system drop that event.
 
 `input_hooks.rs` therefore runs a dedicated thread that does nothing but pump messages for these two hooks, at above-normal priority. The callbacks only perform in-memory checks and `PostMessageW` (the hottest path, mouse movement, takes no lock — samples live in atomics). The agent thread issues install/uninstall requests synchronously through a message-only window and uses the return value to decide whether to fall back (when the keyboard hook cannot be installed, hooked hotkeys degrade to `RegisterHotKey`, and combinations `RegisterHotKey` cannot express do not take effect for that run).
+
+After an unlock, a resume from sleep, or a return from the secure desktop (UAC, Ctrl+Alt+Del), this thread reinstalls whichever hooks are in place and resets modifiers and held keys to the current system state: key-ups are missed in the meantime, and Windows may have removed the hooks without notice. `input/breaks.rs` subscribes to these notifications on the hook thread itself, so they are serialized with the key callbacks.
 
 The mouse hook only counts clicks and detects corners: which click of a streak (within the multi-click interval) a button has reached, or which corner the cursor entered, is posted to the agent as `WM_MOUSE_TRIGGER`. The agent decides what fires by looking up the binding table (`zonedeck_domain::gesture::GestureTable`, one set of bindings for the active workspace and one per window group): a gesture bound to several targets fires them all, and when the same button also has a longer streak bound, the shorter one waits one multi-click interval and is dropped if another click arrives. The hook is installed only while any button or corner is bound.
 
