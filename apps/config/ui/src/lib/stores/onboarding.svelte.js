@@ -12,6 +12,11 @@ import {
 import {tick} from "svelte";
 import {app, goTab} from "./app.svelte.js";
 import {scheduleSave} from "./save.svelte.js";
+import {reportOnboarding} from "./telemetry.svelte.js";
+
+/** 本次引导打开的时刻，与是不是用户从「关于」页重新打开的；只用于统计。 */
+let openedAt = 0;
+let reopened = false;
 
 export const onboarding = $state({
   /** 引导是否开着；开着时 App 用引导外壳替换主界面。 */
@@ -33,6 +38,8 @@ export function openOnboarding(variant = "fresh") {
   onboarding.dir = 1;
   onboarding.history = [];
   onboarding.open = true;
+  openedAt = Date.now();
+  reopened = !pendingVariant(app.config);
 }
 
 /** 配置里有待走的引导就打开它；loadAll 之后调用一次。 */
@@ -69,6 +76,16 @@ export function back() {
  * 匿名统计的征询此后才会弹出（它在引导开着时不显示）。
  */
 export function finishOnboarding() {
+  if (onboarding.open) {
+    reportOnboarding({
+      variant: onboarding.variant,
+      outcome: onboarding.step === "done" ? "finished" : "skipped",
+      last_step: onboarding.step,
+      steps: onboarding.history.length + 1,
+      seconds: Math.round((Date.now() - openedAt) / 1000),
+      reopened,
+    });
+  }
   if (app.config) {
     app.config.onboarding = {pending: "", version: ONBOARDING_VERSION};
     scheduleSave(0);

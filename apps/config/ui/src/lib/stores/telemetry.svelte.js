@@ -22,6 +22,18 @@ export async function trackFeatures() {
   });
 }
 
+/** 引导走完时用户还没表态，结果先留在内存里；同意了再报，拒绝了就丢掉，不落盘。 */
+let heldOnboarding = null;
+
+/**
+ * 报一次新手引导的结果：走的哪条路线、走完还是跳过、停在哪一步、用了多久。
+ * 全新安装的引导排在统计征询之前，那时还不能发，见 {@link setAnalyticsConsent}。
+ */
+export function reportOnboarding(summary) {
+  if (analyticsUnanswered()) heldOnboarding = summary;
+  else analytics.track("onboarding_done", summary);
+}
+
 /** 用户还没就匿名统计表过态，须先征求同意。 */
 export function analyticsUnanswered() {
   return !!app.config && app.config.verhub?.analytics == null;
@@ -41,7 +53,10 @@ export async function setAnalyticsConsent(granted, source) {
   scheduleSave(0);
   // 退出是用户不想再被记录，那就一条也不发，包括退出这件事本身。
   await analytics.setConsent(granted);
+  const held = heldOnboarding;
+  heldOnboarding = null;
   if (!granted) return;
+  if (held) analytics.track("onboarding_done", held);
   if (firstYes) analytics.track("analytics_consent", { source });
   // 首次征询排在启动埋点之后，同意了就把这次的快照补上。
   if (source === "first_run") trackFeatures();

@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CONFIG_EVENTS, WATCHED, featureProps, trackConfigChanges } from "./analytics.js";
+import {
+  CONFIG_EVENTS,
+  WATCHED,
+  featureProps,
+  listSizes,
+  trackConfigChanges,
+} from "./analytics.js";
 
 // 拦下 IPC，好看清到底发了哪些事件。
 const { calls } = vi.hoisted(() => ({ calls: [] }));
@@ -25,7 +31,9 @@ vi.mock("../ipc/index.js", () => ({
 }));
 
 const { app } = await import("../stores/app.svelte.js");
-const { setAnalyticsConsent } = await import("../stores/telemetry.svelte.js");
+const { reportOnboarding, setAnalyticsConsent } = await import(
+  "../stores/telemetry.svelte.js"
+);
 
 const tracked = (event) =>
   calls.filter((c) => c.cmd === "analytics_track" && c.args?.event === event);
@@ -266,5 +274,111 @@ describe("setAnalyticsConsent", () => {
     await setAnalyticsConsent(false, "first_run");
     expect(calls.filter((c) => c.cmd === "analytics_track")).toHaveLength(0);
     expect(app.config.verhub.analytics_consent_sent).toBe(false);
+  });
+});
+
+describe("清单变动与新功能的快照", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  const group = (extra = {}) => ({
+    id: "g",
+    window_rules: [],
+    process_rules: [],
+    overrides: {},
+    ...extra,
+  });
+  const config = () => ({
+    active_deck: "a",
+    setting: {},
+    hotkey: {},
+    decks: [group({ id: "a", window_rules: [{ title: "秘密" }] }), group({ id: "b" })],
+    sets: [],
+    whitelist: [],
+    pinned_windows: [],
+  });
+
+  it("绑定按所有工作区与窗口组合计，切换工作区不算增删", () => {
+    const after = config();
+    after.active_deck = "b";
+    trackConfigChanges(config(), after);
+    expect(tracked("list_changed")).toEqual([]);
+  });
+
+  it("新建窗口组、加绑定、设访问密码各报一条，只带前后条数", () => {
+    const after = config();
+    after.sets.push(group({ id: "s", process_rules: [{ process: "a.exe" }], guard: { method: "keys" } }));
+    trackConfigChanges(config(), after);
+    const props = tracked("list_changed").map((c) => c.args.props);
+    expect(props).toEqual([
+      { list: "sets", from: 0, to: 1 },
+      { list: "process_rules", from: 0, to: 1 },
+      { list: "guards", from: 0, to: 1 },
+    ]);
+  });
+
+  it("还没有工作区的旧配置按顶层的绑定数", () => {
+    expect(listSizes({ window_rules: [{}, {}] }).window_rules).toBe(2);
+  });
+
+  it("快照报工作区、窗口组与访问密码的个数，不报名称与密码内容", () => {
+    const cfg = config();
+    cfg.decks[0].name = "机密项目";
+    cfg.decks[0].hotkey = "Ctrl+1";
+    cfg.decks[0].overrides = { freeze_after_hide: true, mute_after_hide: null };
+    cfg.decks[1].guard = { method: "text", salt: "aa", hash: "bb" };
+    cfg.sets.push(group({ id: "s", follow_main_hide: true, guard: { method: "keys" } }));
+    cfg.hotkey.deck_cycle_hotkey = "Ctrl+Tab";
+    const props = featureProps(cfg);
+    expect(props).toMatchObject({
+      decks: 2,
+      sets: 1,
+      deck_hotkeys: 1,
+      decks_customized: 1,
+      sets_follow_main: 1,
+      guards_text: 1,
+      guards_keys: 1,
+      combo_deck_cycle: "Ctrl+Tab",
+      combo_capture_deck: "none",
+      onboarding: "done",
+    });
+    const text = JSON.stringify(props);
+    for (const secret of ["机密项目", "aa", "bb"]) expect(text).not.toContain(`"${secret}"`);
+  });
+
+  it("快照的属性个数在后端上限之内", () => {
+    const max = Number(readFileSync(RUST, "utf8").match(/const PROPS_MAX: usize = (\d+);/)[1]);
+    expect(Object.keys(featureProps(config())).length).toBeLessThanOrEqual(max);
+  });
+});
+
+describe("reportOnboarding", () => {
+  const summary = { variant: "fresh", outcome: "finished", last_step: "done" };
+
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  it("用户还没表态时先留着，同意了才报", async () => {
+    app.config = { verhub: {} };
+    reportOnboarding(summary);
+    expect(tracked("onboarding_done")).toEqual([]);
+    await setAnalyticsConsent(true, "first_run");
+    expect(tracked("onboarding_done").map((c) => c.args.props)).toEqual([summary]);
+  });
+
+  it("拒绝了就丢掉，之后再同意也不补报", async () => {
+    app.config = { verhub: {} };
+    reportOnboarding(summary);
+    await setAnalyticsConsent(false, "first_run");
+    await setAnalyticsConsent(true, "settings");
+    expect(tracked("onboarding_done")).toEqual([]);
+  });
+
+  it("已经同意过的直接报", () => {
+    app.config = { verhub: { analytics: true } };
+    reportOnboarding(summary);
+    expect(tracked("onboarding_done").length).toBe(1);
   });
 });

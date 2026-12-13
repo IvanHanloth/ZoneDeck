@@ -35,7 +35,7 @@ import {loadAll} from "./lib/stores/session.svelte.js";
 import {maybeOpenOnboarding, onboarding} from "./lib/stores/onboarding.svelte.js";
 import {analyticsUnanswered, trackFeatures} from "./lib/stores/telemetry.svelte.js";
 import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/stores/updates.svelte.js";
-  import { flush as flushAnalytics } from "./lib/services/analytics.js";
+  import { flush as flushAnalytics, track } from "./lib/services/analytics.js";
   import { resolve, setLangPref, t } from "./lib/stores/i18n.svelte.js";
   import { applyTheme, loadPreference } from "./lib/ui/theme.js";
 
@@ -64,6 +64,13 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     if (appliedLang === applied) return;
     if (appliedLang !== null) refreshLocalizedContent();
     appliedLang = applied;
+  });
+
+  // 记下用户看了哪些页签。配置读完才知道授权没有；引导盖着主界面时不算。
+  $effect(() => {
+    const tab = app.tab;
+    if (!app.config || onboarding.open) return;
+    track("page_view", { tab });
   });
 
   // 换层后把焦点交给新页面的标题，不让它掉回 body。

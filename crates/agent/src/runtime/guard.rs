@@ -322,6 +322,7 @@ impl AgentState {
             "{trigger}：{} 设有访问密码，等待验证",
             locked.join("、")
         ));
+        self.usage.add("guard_asked", 1);
         self.pursue(actions, trigger, Vec::new())
     }
 
@@ -329,6 +330,7 @@ impl AgentState {
     pub(super) fn cancel_auth(&mut self, why: &str) {
         if let Some(pending) = self.guard.pending.take() {
             logging::debug(&format!("访问密码验证已取消：{why}"));
+            self.usage.add("guard_cancelled", 1);
             self.stop_asking(pending.asking);
         }
     }
@@ -494,6 +496,7 @@ impl AgentState {
             self.accept(|g| g.method == GUARD_METHOD_TEXT && secret::verify(g, &input));
         } else {
             logging::debug("访问密码不正确");
+            self.usage.add("guard_wrong", 1);
             prompt.reject();
         }
         input.into_iter().for_each(secret::wipe_text);
@@ -563,6 +566,14 @@ impl AgentState {
             return;
         };
         self.stop_asking(pending.asking);
+        self.usage.add(
+            if pending.guard.method == GUARD_METHOD_KEYS {
+                "guard_passed_keys"
+            } else {
+                "guard_passed_text"
+            },
+            1,
+        );
         pending.unlocked.push((pending.group, pending.guard));
         for id in self.locked_groups(&pending.actions) {
             if let Some(guard) = guard_of(&self.config, &id)

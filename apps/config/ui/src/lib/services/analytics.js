@@ -33,10 +33,12 @@ export function flush(timeoutMs = 800) {
 
 /** 五个热键动作，各有「组合键 / 走钩子 / 拦截」三项设置。 */
 const HOTKEY_ACTIONS = ["hide", "close", "hide_only", "show_only", "hide_foreground"];
+/** 工作区相关的三个全局热键，同样各有三项设置。 */
+const DECK_HOTKEY_ACTIONS = ["deck_cycle", "capture_windows", "capture_deck"];
 const MOUSE_BUTTONS = ["left", "middle", "right"];
 const CORNERS = ["top_left", "top_right", "bottom_left", "bottom_right"];
 
-const HOTKEY_WATCHED = HOTKEY_ACTIONS.flatMap((a) => [
+const HOTKEY_WATCHED = [...HOTKEY_ACTIONS, ...DECK_HOTKEY_ACTIONS].flatMap((a) => [
   [`hotkey.${a}_hotkey`, "hotkey", a],
   [`hotkey.${a}_hook`, "hotkey", `${a}_hook`],
   [`hotkey.${a}_intercept`, "hotkey", `${a}_intercept`],
@@ -90,10 +92,17 @@ export const WATCHED = [
   ["setting.tray_clicks.left", "tray", "click_left"],
   ["setting.tray_clicks.double", "tray", "click_double"],
   ["setting.tray_clicks.right", "tray", "click_right"],
+
+  ["setting.distinguish_modifier_sides", "hotkey", "sided_modifiers"],
+
+  ["notifications.on_hide", "notify", "on_hide"],
+  ["notifications.on_show", "notify", "on_show"],
+  ["notifications.on_deck_switch", "notify", "on_deck_switch"],
+  ["notifications.deck_switch_osd", "notify", "deck_switch_osd"],
 ];
 
 /** 本模块会用到的事件名，供跨语言一致性测试比对。 */
-export const CONFIG_EVENTS = ["features", "setting_changed"];
+export const CONFIG_EVENTS = ["features", "setting_changed", "list_changed"];
 
 function at(config, path) {
   return path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), config);
@@ -120,6 +129,39 @@ function count(list, predicate) {
 }
 
 const isRegex = (rule) => !!rule?.regex;
+
+/** 工作区与窗口组合在一起；两者结构相同。 */
+function groups(config) {
+  return [...(config.decks ?? []), ...(config.sets ?? [])];
+}
+
+/** 用了某种验证方式的访问密码有几份。 */
+function guards(config, method) {
+  return count(groups(config), (g) => g?.guard && (!method || g.guard.method === method));
+}
+
+/** 单独设置过至少一项的工作区或窗口组；未设置的项是 null 或干脆不在。 */
+const hasOverrides = (group) => Object.values(group?.overrides ?? {}).some((v) => v != null);
+
+/**
+ * 各张清单的长短：工作区、窗口组、绑定、白名单、常驻窗口、访问密码。
+ * 绑定按所有工作区与窗口组合计，这样切换工作区不会被当成增删；
+ * 还没有工作区的旧配置只有顶层那一份。
+ */
+export function listSizes(config) {
+  const all = groups(config);
+  const rules = (key) =>
+    all.length ? all.reduce((n, g) => n + count(g?.[key]), 0) : count(config[key]);
+  return {
+    decks: count(config.decks),
+    sets: count(config.sets),
+    window_rules: rules("window_rules"),
+    process_rules: rules("process_rules"),
+    whitelist: count(config.whitelist),
+    pinned: count(config.pinned_windows),
+    guards: guards(config),
+  };
+}
 
 /** 启动时的功能采用快照：哪些功能开着、规则与白名单各有几条、热键设成了什么。 */
 export function trackFeatures(config, env = {}) {
@@ -164,6 +206,24 @@ export function featureProps(config, env = {}) {
     combo_hide_only: combo(h.hide_only_hotkey),
     combo_show_only: combo(h.show_only_hotkey),
     combo_hide_foreground: combo(h.hide_foreground_hotkey),
+    combo_deck_cycle: combo(h.deck_cycle_hotkey),
+    combo_capture_windows: combo(h.capture_windows_hotkey),
+    combo_capture_deck: combo(h.capture_deck_hotkey),
+    sided_modifiers: !!s.distinguish_modifier_sides,
+
+    // 工作区与窗口组：只有个数，没有名称
+    decks: count(config.decks),
+    sets: count(config.sets),
+    deck_hotkeys: count(config.decks, (d) => !!d?.hotkey),
+    set_hotkeys: count(config.sets, (d) => !!d?.hotkey),
+    decks_customized: count(config.decks, hasOverrides),
+    decks_adopting: count(config.decks, (d) => !!d?.adopt_new_windows),
+    sets_follow_main: count(config.sets, (d) => !!d?.follow_main_hide),
+    pinned: count(config.pinned_windows),
+    guards_text: guards(config, "text"),
+    guards_keys: guards(config, "keys"),
+    deck_osd: !!config.notifications?.deck_switch_osd,
+    onboarding: config.onboarding?.pending || "done",
 
     // 规则与白名单：只有条数，没有标题、进程名与正则式
     window_rules: count(config.window_rules),
@@ -189,7 +249,8 @@ export function featureProps(config, env = {}) {
 }
 
 /**
- * 比较前后两份配置，把关心的改动记成事件。首次调用（`before` 为空）只登记基线，不上报。
+ * 比较前后两份配置，把关心的改动记成事件：设置项报 `setting_changed`，
+ * 清单的增删（新建工作区、加绑定、设访问密码……）报 `list_changed`，只带前后条数。首次调用（`before` 为空）只登记基线，不上报。
  * 工作区级项前后都按 `after` 里启用的那个工作区取值，切换工作区本身不算改动。
  * 返回本次的快照，供下次调用传回。
  */
@@ -201,6 +262,10 @@ export function trackConfigChanges(before, after) {
     const now = read(after, path, deckId);
     if (now === read(before, path, deckId)) continue;
     track("setting_changed", { group, item, value: now });
+  }
+  const sizes = listSizes(after);
+  for (const [list, from] of Object.entries(listSizes(before))) {
+    if (sizes[list] !== from) track("list_changed", { list, from, to: sizes[list] });
   }
   return after;
 }

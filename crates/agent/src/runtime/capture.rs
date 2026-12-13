@@ -46,6 +46,7 @@ impl AgentState {
             self.notify(Msg::CaptureNoneTitle, Msg::CaptureNoneBody);
             return;
         }
+        self.count_action("capture_windows", trigger);
         self.sync_active_deck();
         // 收录进规则的窗口不再是临时成员。
         self.drop_claimed_temporaries();
@@ -84,6 +85,7 @@ impl AgentState {
             guard: None,
         };
         let count = deck.window_rules.len();
+        self.count_action("capture_deck", trigger);
         self.config.decks.push(deck);
         // 收录进新工作区的窗口归它，不再是当前工作区的临时成员，切过去时也就不会被藏掉。
         self.drop_claimed_temporaries();

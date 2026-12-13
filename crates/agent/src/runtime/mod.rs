@@ -310,6 +310,7 @@ impl AgentState {
 
     /// 为新出现的热键冲突各弹一条提醒：被其他程序占用的可改走键盘钩子，与自己重复的须换组合。
     fn report_hotkey_conflicts(&self, fresh: Vec<HotkeyConflict>) {
+        self.usage.add("hotkey_conflicts", fresh.len() as u64);
         for conflict in fresh {
             let (name, hotkey) = (conflict.name.as_str(), conflict.raw.as_str());
             match &conflict.duplicate_of {
@@ -851,6 +852,10 @@ pub fn run(mut options: AgentOptions) {
             if snapshot.is_restorable(zonedeck_platform::clock::boot_time_ms()) {
                 // 上次异常退出：核对无误的窗口继续藏着，对不上的丢弃记录并通知。
                 let outcome = state.controller.adopt_from(snapshot);
+                state.usage.add("crash_recoveries", 1);
+                state
+                    .usage
+                    .add("recovery_lost_windows", outcome.mismatched as u64);
                 if outcome.mismatched > 0 {
                     let released = if outcome.released > 0 {
                         format!("；另解除 {} 项进程副作用", outcome.released)

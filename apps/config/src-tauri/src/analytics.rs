@@ -21,8 +21,8 @@ const FLUSH_INTERVAL: Duration = Duration::from_secs(60);
 
 /// 单个属性值的字符上限，超出截断。
 const VALUE_MAX: usize = 64;
-/// 单条事件的属性个数上限。功能采用快照一条要带三十来项，留点余量。
-const PROPS_MAX: usize = 40;
+/// 单条事件的属性个数上限。功能采用快照一条要带五十来项；与 Verhub 服务端的默认上限（64）一致。
+const PROPS_MAX: usize = 64;
 
 /// 允许上报的事件。界面只能报这张表里的名字，新增采集项必须先在这里登记。
 pub const EVENTS: &[&str] = &[
@@ -31,6 +31,12 @@ pub const EVENTS: &[&str] = &[
     "features",
     // 某一项设置被改动。
     "setting_changed",
+    // 某张清单变长或变短：工作区、窗口组、绑定、白名单、常驻窗口、访问密码。只带前后条数。
+    "list_changed",
+    // 切到了哪个页签。
+    "page_view",
+    // 新手引导的结果：路线、走完还是跳过、停在哪一步、用时。
+    "onboarding_done",
     "core_action",
     "restore_tool_action",
     "update_checked",

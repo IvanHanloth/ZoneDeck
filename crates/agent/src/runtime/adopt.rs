@@ -236,6 +236,7 @@ impl AgentState {
             }
         ));
         self.adoption.members.insert(hwnd, active);
+        self.usage.add("windows_adopted", 1);
     }
 
     /// 窗口是否被任何规则认领：各工作区与各窗口组的规则、启用工作区的生效规则，以及常驻列表。
