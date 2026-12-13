@@ -1,24 +1,57 @@
 import { describe, expect, it, vi } from "vitest";
 import { collectRegexPatterns, createBreadthGuard } from "./regexcheck.js";
 
+/** 只有一个工作区、只带这几条窗口规则的配置。 */
+const withWindowRules = (...window_rules) => ({ decks: [{ window_rules, process_rules: [] }] });
+
 const config = () => ({
-  window_rules: [{ regex: ".*" }, { title: "微信", hwnd: 1 }],
-  process_rules: [{ regex: "^项目" }],
+  decks: [
+    {
+      window_rules: [{ regex: ".*" }, { title: "微信", hwnd: 1 }],
+      process_rules: [{ regex: "^项目" }],
+    },
+  ],
   whitelist: [{ regex: ".*" }, { process: "a.exe" }],
 });
 
 describe("collectRegexPatterns", () => {
-  it("只收集三个列表里的非空正则，并记下来源", () => {
+  it("只收集非空正则，并记下来源", () => {
     expect(collectRegexPatterns(config())).toEqual([
-      { kind: "window", index: 0, pattern: ".*" },
-      { kind: "process", index: 0, pattern: "^项目" },
-      { kind: "whitelist", index: 0, pattern: ".*" },
+      { kind: "window", pattern: ".*" },
+      { kind: "process", pattern: "^项目" },
+      { kind: "whitelist", pattern: ".*" },
+    ]);
+  });
+
+  it("每个工作区与窗口组都收，不只是启用中的那个", () => {
+    const found = collectRegexPatterns({
+      active_deck: "a",
+      decks: [
+        { id: "a", window_rules: [{ regex: "a-win" }], process_rules: [] },
+        { id: "b", window_rules: [{ regex: "b-win" }], process_rules: [{ regex: "b-proc" }] },
+      ],
+      sets: [{ id: "s", window_rules: [{ regex: "s-win" }], process_rules: [{ regex: "s-proc" }] }],
+    });
+    expect(found).toEqual([
+      { kind: "window", pattern: "a-win" },
+      { kind: "window", pattern: "b-win" },
+      { kind: "process", pattern: "b-proc" },
+      { kind: "window", pattern: "s-win" },
+      { kind: "process", pattern: "s-proc" },
+    ]);
+  });
+
+  // 顶层是启用工作区的镜像，改规则时不更新；读它会对着已经改好的正则继续报。
+  it("不看顶层的规则镜像", () => {
+    const stale = { window_rules: [{ regex: ".*" }], process_rules: [{ regex: ".*" }] };
+    expect(collectRegexPatterns({ ...withWindowRules({ regex: "改好了" }), ...stale })).toEqual([
+      { kind: "window", pattern: "改好了" },
     ]);
   });
 
   it("空正则、缺字段与非数组都不报错", () => {
-    expect(collectRegexPatterns({ window_rules: [{ regex: "" }] })).toEqual([]);
-    expect(collectRegexPatterns({ whitelist: null })).toEqual([]);
+    expect(collectRegexPatterns(withWindowRules({ regex: "" }))).toEqual([]);
+    expect(collectRegexPatterns({ decks: [{}, null], sets: null, whitelist: null })).toEqual([]);
     expect(collectRegexPatterns(null)).toEqual([]);
   });
 });
@@ -39,9 +72,7 @@ describe("createBreadthGuard", () => {
 
   it("恰好等于阈值不算过宽", async () => {
     const guard = createBreadthGuard(vi.fn().mockResolvedValue([100, 101]), 100);
-    const { broad } = await guard.inspect({
-      window_rules: [{ regex: "a" }, { regex: "b" }],
-    });
+    const { broad } = await guard.inspect(withWindowRules({ regex: "a" }, { regex: "b" }));
     expect(broad.map((f) => f.pattern)).toEqual(["b"]);
   });
 
@@ -64,13 +95,13 @@ describe("createBreadthGuard", () => {
   it("改成另一条同样过宽的正则会重新弹窗", async () => {
     const guard = createBreadthGuard(vi.fn().mockResolvedValue([200]));
     guard.dismiss([".*"]);
-    const { toWarn } = await guard.inspect({ window_rules: [{ regex: "[\\s\\S]*" }] });
+    const { toWarn } = await guard.inspect(withWindowRules({ regex: "[\\s\\S]*" }));
     expect(toWarn.map((f) => f.pattern)).toEqual(["[\\s\\S]*"]);
   });
 
   it("编译失败的正则（null）不判过宽", async () => {
     const guard = createBreadthGuard(vi.fn().mockResolvedValue([null]));
-    const { broad } = await guard.inspect({ window_rules: [{ regex: "(" }] });
+    const { broad } = await guard.inspect(withWindowRules({ regex: "(" }));
     expect(broad).toEqual([]);
   });
 
@@ -83,7 +114,7 @@ describe("createBreadthGuard", () => {
   it("没有正则时根本不调后端", async () => {
     const measure = vi.fn();
     const guard = createBreadthGuard(measure);
-    expect(await guard.inspect({ window_rules: [] })).toEqual({ broad: [], toWarn: [] });
+    expect(await guard.inspect(withWindowRules())).toEqual({ broad: [], toWarn: [] });
     expect(measure).not.toHaveBeenCalled();
   });
 });

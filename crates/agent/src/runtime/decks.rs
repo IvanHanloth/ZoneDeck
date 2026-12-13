@@ -570,14 +570,24 @@ mod tests {
     fn the_unnamed_default_deck_is_named_like_the_settings_app() {
         let decks = sample_decks();
         for (lang, default_name, second, notice) in [
-            (Lang::ZhCn, "默认工作区", "工作区 2", "当前启用：默认工作区"),
+            (
+                Lang::ZhCn,
+                "默认工作区",
+                "工作区 2",
+                "当前工作区：默认工作区",
+            ),
             (
                 Lang::En,
                 "Default workspace",
                 "Workspace 2",
-                "Active: Default workspace",
+                "Current workspace: Default workspace",
             ),
-            (Lang::ZhTw, "預設工作區", "工作區 2", "目前啟用：預設工作區"),
+            (
+                Lang::ZhTw,
+                "預設工作區",
+                "工作區 2",
+                "目前工作區：預設工作區",
+            ),
         ] {
             assert_eq!(deck_label(&decks[0], 0, lang), default_name, "{lang:?}");
             assert_eq!(deck_label(&decks[1], 1, lang), second, "{lang:?}");

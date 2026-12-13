@@ -258,7 +258,7 @@ describe("自动保存", () => {
   it("核心状态在「正则过宽」弹窗之后才取", async () => {
     await syncConfigFromCore(status(3));
     mockBreadth = 200;
-    app.config.window_rules = [{title: "", regex: ".*", include_untitled: false, include_background: false}];
+    app.config.decks[0].window_rules = [{title: "", regex: ".*", include_untitled: false, include_background: false}];
     const done = save();
     await vi.waitFor(() => expect(app.broadRegex).not.toBeNull());
     expect(mockCalls).not.toContain("core_status");

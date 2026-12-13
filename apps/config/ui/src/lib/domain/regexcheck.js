@@ -4,26 +4,27 @@
 /** 样本条数，与核心 `matching::BREADTH_SAMPLES` 一致。 */
 export const BREADTH_SAMPLES = 200;
 
-/** 配置里带正则的三个列表；`kind` 决定弹窗里显示的来源名。 */
-const REGEX_LISTS = [
-  { kind: "window", field: "window_rules" },
-  { kind: "process", field: "process_rules" },
-  { kind: "whitelist", field: "whitelist" },
-];
-
-/** 收集配置里全部非空正则，返回 `[{ kind, index, pattern }]`；重复项全部列出。 */
+/**
+ * 收集配置里全部非空正则，返回 `[{ kind, pattern }]`；重复项全部列出，
+ * `kind` 决定弹窗里显示的来源名。
+ *
+ * 绑定规则取自各工作区与窗口组。顶层的 `window_rules` / `process_rules` 只是启用工作区的镜像，
+ * 界面改规则时不会同步更新，读它会拿到改之前的正则。
+ */
 export function collectRegexPatterns(config) {
   const found = [];
-  for (const { kind, field } of REGEX_LISTS) {
-    const rules = config?.[field];
-    if (!Array.isArray(rules)) continue;
-    rules.forEach((rule, index) => {
+  const collect = (kind, rules) => {
+    if (!Array.isArray(rules)) return;
+    for (const rule of rules) {
       const pattern = rule?.regex;
-      if (typeof pattern === "string" && pattern !== "") {
-        found.push({ kind, index, pattern });
-      }
-    });
+      if (typeof pattern === "string" && pattern !== "") found.push({ kind, pattern });
+    }
+  };
+  for (const group of [...(config?.decks ?? []), ...(config?.sets ?? [])]) {
+    collect("window", group?.window_rules);
+    collect("process", group?.process_rules);
   }
+  collect("whitelist", config?.whitelist);
   return found;
 }
 

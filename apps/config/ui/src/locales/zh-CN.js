@@ -169,7 +169,7 @@ export default {
   "home.active": "当前工作区",
   "home.switched": "已切换到「{name}」，上一个工作区的窗口已收起",
   "home.deckHotkey": "直达热键",
-  "home.hotkeyUnset": "切换热键：未设置",
+  "home.hotkeyUnset": "直达热键：未设置",
   "home.empty": "还没有绑定窗口",
   "home.goBind": "选择要一键隐藏的窗口",
     "home.overriddenCount": "{n} 项单独设置",

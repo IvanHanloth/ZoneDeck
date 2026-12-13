@@ -1,5 +1,6 @@
 // 工作区（Deck）与窗口组的纯逻辑：命名、规则取用、预览排布与结构修复；有状态的操作见 decks.svelte.js。
 
+import {windowsOutsideWhitelist} from "./bindings.js";
 import {NO_TITLE} from "./grouping.js";
 
 /** 旧配置迁移出的默认工作区 id，与后端 `DEFAULT_DECK_ID` 一致。 */
@@ -116,12 +117,13 @@ export function settleDeckName(deck, name, decks, t, kind = WORKSPACE) {
 }
 
 /**
- * 可收录的窗口：只留可见且有标题的，剔掉 ZoneDeck 自己与重复项。
- * 与后端 `capturable_windows` 同一套取舍；白名单过滤在后端做。
+ * 可收录的窗口：只留可见且有标题的，剔掉白名单里跳过隐藏的程序、ZoneDeck 自己与重复项。
+ * 与后端 `capturable_windows` 同一套取舍，收录热键走的是那边。
  */
-export function capturable(windows) {
+export function capturable(windows, whitelist = []) {
     const seen = new Set();
-    return windows.filter((w) => {
+    const skipHide = whitelist.filter((rule) => rule.ignore_hide);
+    return windowsOutsideWhitelist(skipHide, windows).filter((w) => {
         if (w.visible === false) return false;
         if (!w.title || w.title === NO_TITLE) return false;
         if (OWN_IMAGES.includes((w.process || "").toLowerCase())) return false;

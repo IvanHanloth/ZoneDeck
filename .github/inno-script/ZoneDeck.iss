@@ -22,6 +22,8 @@
 ; 改名（Boss Key → ZoneDeck）前的核心映像名，升级时用于结束旧进程并删除旧文件
 #define LegacyCoreExe "Boss Key.exe"
 #define LegacyAppName "Boss Key"
+; v2 的映像名。v2 是另一个安装包（AppId 不同），装 ZoneDeck 不会替换它的文件
+#define V2Exe "Boss-Key.exe"
 #define ConfigExe "config.exe"
 #define SourceDir "..\..\dist\ZoneDeck"
 ; 文件名须与 crates/common/src/paths.rs 的 INSTALLED_MARKER 一致
@@ -91,9 +93,9 @@ english.InfoBeforeLabel=Please read the ZoneDeck Privacy Statement before contin
 english.InfoBeforeClickLabel=When you have finished reading, click Next to continue.
 
 [CustomMessages]
-chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
-chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
-english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings for a future reinstall;%nchoose "No" to delete all data, including the settings file.
+chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置与能效统计，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
+chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定與能效統計，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
+english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings and power stats for a future reinstall;%nchoose "No" to delete all data, including the settings file.
 chinesesimplified.SettingsShortcut=设置
 chinesetraditional.SettingsShortcut=設定
 english.SettingsShortcut=Settings
@@ -277,6 +279,16 @@ begin
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// 结束仍在运行的 v2，否则它会继续占着同样的热键。只在安装时做：
+// v2 与 ZoneDeck 各装各的，卸载 ZoneDeck 不该动它。
+procedure KillV2;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM "{#V2Exe}"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 // 清理旧品牌的自启残留。安装与卸载都要做：升级会删掉旧 exe，旧任务再触发只会空转报错。
 procedure RemoveLegacyAutostart;
 var
@@ -332,19 +344,28 @@ begin
     RegWriteStringValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, MigrationMarkerValue, '1');
   RemoveLegacyAutostart;
   KillRunningApps;
+  KillV2;
   Result := '';
 end;
 
-// 清理一个数据目录里的运行时产物（日志、恢复文件、缓存、写入残留），配置文件除外。
+// 清理一个数据目录里的运行时产物（日志、恢复文件、用量计数、缓存、写入残留）。
+// 配置文件 config.json 与能效统计 stats.json 除外，它们的去留由用户决定。
+// 程序新增数据文件时须同步到这里。带 * 的会连同 .tmp（写到一半）与 .corrupt（解析失败留底）一起删。
 // config.json.tmp 是原子保存的中间文件，写到一半崩溃会留下；
 // .ZoneDeck-write-probe-* 是可写性探测的探针文件，进程被强杀时会留下（旧版前缀为 .BossKey-）。
 // 二者都不该留在磁盘上，且留着会让空目录删不掉。
 procedure RemoveRuntimeFiles(Dir: string);
 begin
   DelTree(Dir + '\logs', True, True, True);
-  DeleteFile(Dir + '\recovery.json');
-  DeleteFile(Dir + '\tray_icons.json');
+  DelTree(Dir + '\recovery.json*', False, True, False);
+  DelTree(Dir + '\tray_icons.json*', False, True, False);
+  DeleteFile(Dir + '\stats.json.tmp');
+  DeleteFile(Dir + '\stats.json.corrupt');
+  DelTree(Dir + '\usage.json*', False, True, False);
+  DelTree(Dir + '\usage_sent.json*', False, True, False);
   DeleteFile(Dir + '\verhub_cache.json');
+  // SDK 的中间文件名为 verhub_analytics.<进程号>.tmp。
+  DelTree(Dir + '\verhub_analytics.*', False, True, False);
   DeleteFile(Dir + '\config.json.tmp');
   DelTree(Dir + '\.ZoneDeck-write-probe-*', False, True, False);
   DelTree(Dir + '\.BossKey-write-probe-*', False, True, False);
@@ -361,8 +382,8 @@ end;
 
 // 卸载时清理：
 // - usUninstall（删文件前）：摘掉自启看门狗并结束进程，确保核心不会被重新拉起、文件不被占用。
-// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、缓存、WebView2 用户数据），
-//   并询问是否保留配置文件；保留则只留下 config.json，不保留则连同整个目录一起删除。
+// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、用量计数、缓存、WebView2 用户数据），
+//   并询问是否保留配置文件；保留则留下 config.json 与能效统计 stats.json，不保留则连同整个目录一起删除。
 //   静默卸载不弹窗，默认保留配置。
 //
 // 安装版的数据在 %APPDATA%\ZoneDeck（见 crates/common/src/paths.rs）。安装目录里也扫一遍：
@@ -405,6 +426,12 @@ begin
       DelTree(LegacyUserDir, True, True, True);
       Exit;
     end;
+  end
+  else
+  begin
+    // 没有配置可保留，单独剩下的能效统计也不留。
+    DeleteFile(AppDir + '\stats.json');
+    DeleteFile(UserDir + '\stats.json');
   end;
 
   // 只在目录已空时收尾，留着配置的目录会被跳过。
