@@ -386,4 +386,7 @@ pub struct Verhub {
     /// 「同意参与」是否已经上报过。同一台设备只报一次，反复开关不再重复。
     #[serde(default)]
     pub analytics_consent_sent: bool,
+    /// 用户看过的隐私声明版本，比配置程序内置的旧就提示一次；当前版本号由界面持有。
+    #[serde(default)]
+    pub privacy_version: u32,
 }

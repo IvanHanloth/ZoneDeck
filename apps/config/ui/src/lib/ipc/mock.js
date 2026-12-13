@@ -113,6 +113,7 @@ const mockConfig = {
     seen_announcement_id: "",
     analytics: null,
     analytics_consent_sent: false,
+    privacy_version: 1,
   },
   window_rules: [
     {

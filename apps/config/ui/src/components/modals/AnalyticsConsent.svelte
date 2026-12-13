@@ -2,8 +2,6 @@
   // 首次启动征求匿名使用统计的授权。必须由用户明确选择，关不掉也点不出去；
   // 在做出选择之前后端一个字节都不会采集或写入。
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
-  import IconCheck from "~icons/lucide/check";
-  import IconBan from "~icons/lucide/ban";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import {app} from "../../lib/stores/app.svelte.js";
 import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemetry.svelte.js";
@@ -37,23 +35,6 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
         {t("consent.heading")}
       </h4>
       <p>{t("consent.intro")}</p>
-
-      <p class="label"><IconCheck width="13" height="13" />{t("consent.collectTitle")}</p>
-      <ul>
-        <li>{t("consent.collectFeatures")}</li>
-        <li>{t("consent.collectScale")}</li>
-        <li>{t("consent.collectEnv")}</li>
-        <li>{t("consent.collectId")}</li>
-      </ul>
-
-      <p class="label"><IconBan width="13" height="13" />{t("consent.neverTitle")}</p>
-      <ul>
-        <li>{t("consent.neverHide")}</li>
-        <li>{t("consent.neverContent")}</li>
-        <li>{t("consent.neverIdentity")}</li>
-      </ul>
-
-      <p class="hint">{t("consent.control")}</p>
       <p>
         <button class="link" onclick={openPrivacy}>{t("consent.policy")}</button>
       </p>
@@ -83,25 +64,6 @@ import {analyticsUnanswered, setAnalyticsConsent} from "../../lib/stores/telemet
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
-  }
-  .label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    font-weight: 600;
-  }
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-left: 18px;
-    list-style: disc;
-    color: var(--text-2);
-  }
-  .hint {
-    margin-top: 4px;
-    color: var(--text-2);
   }
 
   .link {

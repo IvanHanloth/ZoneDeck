@@ -31,7 +31,7 @@ vi.mock("../ipc/index.js", () => ({
 }));
 
 const { app } = await import("../stores/app.svelte.js");
-const { reportOnboarding, setAnalyticsConsent } = await import(
+const { PRIVACY_VERSION, markPrivacySeen, privacyNoticeDue, reportOnboarding, setAnalyticsConsent } = await import(
   "../stores/telemetry.svelte.js"
 );
 
@@ -274,6 +274,26 @@ describe("setAnalyticsConsent", () => {
     await setAnalyticsConsent(false, "first_run");
     expect(calls.filter((c) => c.cmd === "analytics_track")).toHaveLength(0);
     expect(app.config.verhub.analytics_consent_sent).toBe(false);
+  });
+});
+
+describe("隐私声明更新提示", () => {
+  it("表过态、看过的版本又旧的用户提示一次", () => {
+    for (const analytics of [true, false]) {
+      app.config = { verhub: { analytics } };
+      expect(privacyNoticeDue()).toBe(true);
+      markPrivacySeen();
+      expect(app.config.verhub.privacy_version).toBe(PRIVACY_VERSION);
+      expect(app.config.verhub.analytics).toBe(analytics);
+      expect(privacyNoticeDue()).toBe(false);
+    }
+  });
+
+  it("新用户在征询弹窗里表态后不再另外提示", async () => {
+    app.config = { verhub: { analytics: null } };
+    expect(privacyNoticeDue()).toBe(false);
+    await setAnalyticsConsent(true, "first_run");
+    expect(privacyNoticeDue()).toBe(false);
   });
 });
 
