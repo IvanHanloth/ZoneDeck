@@ -241,6 +241,30 @@ describe("capturable", () => {
         expect(got.map((x) => x.process)).toEqual(["notepad.exe"]);
     });
 
+    it("跳过白名单里跳过隐藏的程序，只跳过冻结或静音的照收", () => {
+        const live = [
+            w({hwnd: 1, process: "explorer.exe", path: "C:\\Windows\\explorer.exe"}),
+            w({hwnd: 2, process: "music.exe", path: "D:\\Music\\music.exe"}),
+            w({hwnd: 3, process: "steam_game.exe", path: "D:\\Games\\steam_game.exe"}),
+            w({hwnd: 4, process: "notepad.exe", path: "C:\\Windows\\notepad.exe"}),
+        ];
+        const rule = (over) => ({
+            process: "",
+            path: "",
+            by_name: true,
+            ignore_hide: true,
+            ignore_freeze: false,
+            ignore_mute: false,
+            ...over,
+        });
+        const left = (...rules) => capturable(live, rules).map((x) => x.hwnd);
+        expect(left(rule({process: "Explorer.EXE"}))).toEqual([2, 3, 4]);
+        expect(left(rule({path: "d:\\music\\music.exe", by_name: false}))).toEqual([1, 3, 4]);
+        expect(left(rule({regex: "^steam_"}))).toEqual([1, 2, 4]);
+        const muteOnly = rule({process: "music.exe", ignore_hide: false, ignore_mute: true});
+        expect(left(muteOnly)).toEqual([1, 2, 3, 4]);
+    });
+
     it("按句柄去重", () => {
         expect(capturable([w({hwnd: 7}), w({hwnd: 7})])).toHaveLength(1);
     });

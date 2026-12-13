@@ -129,7 +129,7 @@
     /** 用当前窗口替换绑定；会移除已有规则时先确认。 */
     async function replace() {
         await refreshWindows().catch(() => {});
-        const windows = capturable(app.available);
+        const windows = capturable(app.available, app.config.whitelist);
         if (windows.length === 0) return toast(t("home.captureNone"), true);
         replacement = {windows, removed: replaceSummary(deck)};
         if (replacement.removed.windows || replacement.removed.processes) pending = "replace";

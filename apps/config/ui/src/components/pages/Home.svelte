@@ -169,7 +169,7 @@
   /** 用当前窗口新建工作区，并在轮播里聚焦它。 */
   async function createFromWindows() {
     await refreshWindows().catch(() => {});
-    const id = addDeckFromWindows(capturable(app.available));
+    const id = addDeckFromWindows(capturable(app.available, app.config.whitelist));
     if (!id) return toast(t("home.captureNone"), true);
     selected = decks().length - 1;
     toast(t("home.capturedInto", { name: deckName(deckById(id)) }));
