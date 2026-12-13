@@ -26,10 +26,10 @@ folder for the portable edition). **This data is never uploaded to any server:**
   released and similar figures shown as your power-saving results.
 
 * **System interaction and permission data (held in memory only)**: the app enumerates the windows and processes
-  currently running. When you enable the corresponding hotkeys, it installs Windows low-level keyboard and mouse hooks (
-  `WH_KEYBOARD_LL` / `WH_MOUSE_LL`). We undertake that **these hooks serve only to match your hotkeys or evaluate
-  gestures in real time. They have no keylogging capability and never store or transmit your keystrokes or mouse
-  movements.**
+  currently running. When you enable the corresponding hotkeys, or need to enter an access password set as a key sequence, it
+  installs Windows low-level keyboard and mouse hooks (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`). We undertake that **these hooks
+  serve only to match your hotkeys, evaluate gestures in real time and verify the key sequence you set as a password.
+  They have no keylogging capability and never store or transmit your keystrokes or mouse movements.**
 
 **2. Data that leaves your device**
 The data we collect and send comprises:
