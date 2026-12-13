@@ -351,6 +351,18 @@ mod tests {
         );
     }
 
+    /// Ctrl+Q 先触发，不松手接着按 1，Ctrl+Q+1 照样触发。
+    #[test]
+    fn a_longer_combo_still_fires_after_the_shorter_one() {
+        const VK_1: u16 = 0x31;
+        let mut s = vec![
+            hotkey(1, MOD_CONTROL, &[VK_Q], true),
+            hotkey(2, MOD_CONTROL, &[VK_Q, VK_1], true),
+        ];
+        assert_eq!(decide(WM_KEYDOWN, VK_Q, MOD_CONTROL, &mut s), fire(1));
+        assert_eq!(decide(WM_KEYDOWN, VK_1, MOD_CONTROL, &mut s), fire(2));
+    }
+
     #[test]
     fn unrelated_keys_pass_through() {
         let mut s = states();

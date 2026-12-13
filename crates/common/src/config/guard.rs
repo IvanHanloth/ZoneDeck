@@ -33,9 +33,13 @@ pub struct Guard {
     /// PBKDF2 迭代次数。
     #[serde(default)]
     pub rounds: u32,
-    /// 按键序列的按键数，监听时据此取最近的几个键来比对；密码方式恒为 0。
+    /// 按键序列的按键数；密码方式恒为 0。
     #[serde(default)]
     pub length: usize,
+    /// 按键序列前 1 个、前 2 个……键各自的哈希（不含整串，整串是 `hash`），
+    /// 监听时据此认出第一个按错的键。代价是能读到这份配置的人可以逐键试出序列。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prefixes: Vec<String>,
 }
 
 impl Guard {

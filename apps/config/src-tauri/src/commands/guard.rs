@@ -100,6 +100,7 @@ mod tests {
             hash: hash.into(),
             rounds: 1,
             length: 0,
+            prefixes: Vec::new(),
         }
     }
 

@@ -122,7 +122,7 @@ const SUSPEND_GUARD_TIMER_ID: usize = 12;
 const TRAY_RETRY_TIMER_ID: usize = 13;
 /// 单击后等双击判定的定时器；到点即认定为单击。
 const TRAY_CLICK_TIMER_ID: usize = 14;
-/// 监听按键序列时，长时间没有按键就取消。
+/// 监听按键序列时，长时间没有按对第一个键就取消。
 const GUARD_LISTEN_TIMER_ID: usize = 15;
 const AUTO_HIDE_INTERVAL_MS: u32 = 5000;
 const TRAY_RETRY_INTERVAL_MS: u32 = 2000;

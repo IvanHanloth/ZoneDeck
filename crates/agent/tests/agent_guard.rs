@@ -763,7 +763,7 @@ fn pinning_a_window_does_not_take_it_out_of_a_guarded_drawer() {
     window.close();
 }
 
-/// 按键序列不弹任何窗口；按错了接着重按整串即可，Esc 取消。
+/// 按键序列不弹任何窗口；按错一个键或按 Esc 即取消，要重新触发才能再输。
 #[test]
 fn a_key_sequence_unlocks_without_any_window() {
     const A: usize = 0x41;
@@ -800,10 +800,16 @@ fn a_key_sequence_unlocks_without_any_window() {
     assert_ne!(session, stale);
     press(stale, &[A, B, C]);
     assert!(agent.status().auth_pending, "上一轮留下的按键不算");
-    press(session, &[A, C, A, B]);
-    stays_hidden(&window, "还没按对");
+    press(session, &[A]);
+    assert!(agent.status().auth_pending, "目前都对，接着等");
     press(session, &[C]);
-    wait_until("最近三个键对上了", || window.is_visible());
+    assert!(!agent.status().auth_pending, "按错一个键就退出");
+    press(session, &[A, B, C]);
+    stays_hidden(&window, "退出之后的按键不算");
+
+    agent.ask(toggle_set("bank"));
+    press(listen::session(), &[A, B, C]);
+    wait_until("整串按对了", || window.is_visible());
     assert!(!agent.status().auth_pending);
     agent.quit();
     window.close();
@@ -843,7 +849,7 @@ fn opening_a_menu_stops_listening_but_leaves_the_prompt_alone() {
     second.close();
 }
 
-/// 监听按键时长时间没有按键就自动取消。
+/// 监听后长时间没有按键就自动取消；按对了开头则一直等下去。
 #[test]
 fn listening_gives_up_after_a_while() {
     let _serial = lock_listening();
@@ -866,6 +872,15 @@ fn listening_gives_up_after_a_while() {
         !agent.status().auth_pending
     });
     stays_hidden(&window, "取消不等于放行");
+
+    agent.ask(toggle_set("bank"));
+    let session = listen::session();
+    agent.post(WM_GUARD_KEY, 0x41, session);
+    std::thread::sleep(Duration::from_secs(7));
+    assert!(agent.status().auth_pending, "按对了开头就不限时");
+    agent.post(WM_GUARD_KEY, 0x42, session);
+    agent.post(WM_GUARD_KEY, 0x43, session);
+    wait_until("接着按完照样解锁", || window.is_visible());
     drop(agent);
     window.close();
 }

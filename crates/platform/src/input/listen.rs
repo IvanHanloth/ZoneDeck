@@ -255,6 +255,18 @@ mod tests {
         }
     }
 
+    /// Ctrl+Q 触发监听后接着按成 Ctrl+Q+1：1 属于热键，不算密码，也不截走。
+    #[test]
+    fn extending_the_triggering_hotkey_is_not_input() {
+        const ONE: u16 = 0x31;
+        let mut l = listening(&[Q]);
+        assert_eq!(l.hear(ONE, true, MOD_CONTROL), Heard::Pass);
+        assert_eq!(l.hear(ONE, false, MOD_CONTROL), Heard::Pass);
+        assert_eq!(l.hear(Q, false, MOD_CONTROL), Heard::Pass);
+        assert_eq!(l.hear(LCTRL, false, 0), Heard::Pass);
+        assert_eq!(l.hear(ONE, true, 0), Heard::Report, "单独再按才算输入");
+    }
+
     #[test]
     fn single_key_hotkeys_keep_working_while_listening() {
         const F9: u16 = 0x78;

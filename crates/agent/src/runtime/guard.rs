@@ -12,7 +12,7 @@
 //! 密码与监听到的按键绝不写日志。
 
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
-use zonedeck_common::config::guard::{GUARD_MAX_KEYS, GUARD_METHOD_KEYS, GUARD_METHOD_TEXT, Guard};
+use zonedeck_common::config::guard::{GUARD_METHOD_KEYS, GUARD_METHOD_TEXT, Guard};
 use zonedeck_common::ipc::Response;
 use zonedeck_common::{Config, log_warn};
 use zonedeck_domain::hide::DormantState;
@@ -20,6 +20,7 @@ use zonedeck_domain::hotkey::vk_to_key;
 use zonedeck_domain::recovery::Snapshot;
 use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::input::listen;
+use zonedeck_platform::secret::Progress;
 use zonedeck_platform::ui::guard_prompt::{GuardPrompt, PROMPT_CANCEL};
 use zonedeck_platform::{logging, secret};
 
@@ -27,7 +28,7 @@ use super::decks::deck_name;
 use super::sets::set_label;
 use super::{AgentState, GUARD_LISTEN_TIMER_ID, Trigger, quit};
 
-/// 监听按键时，这么久没有按键就当用户放弃了。
+/// 开始监听后，这么久没按对第一个键就当用户放弃了；按对之后不限时，见 [`waits_forever`]。
 const LISTEN_TIMEOUT_MS: u32 = 5000;
 const VK_ESCAPE: usize = 0x1B;
 
@@ -96,8 +97,8 @@ enum Asking {
     Prompt(GuardPrompt),
     Keys {
         session: isize,
-        /// 最近按下的键名。
-        recent: Vec<String>,
+        /// 这一轮按对了的键名，从头算起。
+        typed: Vec<String>,
     },
 }
 
@@ -212,19 +213,6 @@ fn groups_to_unlock(
         }
     }
     out
-}
-
-/// 最近 `len` 个键；还没按够时为 `None`。按错了不用等，接着重按整串即可。
-fn tail(recent: &[String], len: usize) -> Option<&[String]> {
-    (len > 0)
-        .then(|| recent.len().checked_sub(len))?
-        .map(|start| &recent[start..])
-}
-
-/// 按键序列最近这一段是否对得上。
-fn keys_match(guard: &Guard, recent: &[String]) -> bool {
-    guard.method == GUARD_METHOD_KEYS
-        && tail(recent, guard.length).is_some_and(|keys| secret::verify(guard, keys))
 }
 
 impl AgentState {
@@ -509,7 +497,7 @@ impl AgentState {
     /// 监听到一次按键；`vk` 为 0 表示监听结束后截下的键都松开了。
     pub(super) fn on_guard_key(&mut self, vk: usize, from: isize) {
         let Some(Pending {
-            asking: Asking::Keys { session, recent },
+            asking: Asking::Keys { session, typed },
             guard,
             ..
         }) = &mut self.guard.pending
@@ -528,22 +516,40 @@ impl AgentState {
         }
         // 没有名字的键（部分键盘的功能键会冒出来）录制时也进不了序列，不打断输入。
         if let Some(key) = vk_to_key(vk as u16) {
-            if recent.len() == GUARD_MAX_KEYS {
-                secret::wipe_text(recent.remove(0));
-            }
-            recent.push(key);
-            if keys_match(guard, recent) {
-                let keys = std::mem::take(recent);
-                self.accept(|g| keys_match(g, &keys));
-                keys.into_iter().for_each(secret::wipe_text);
-                return;
+            typed.push(key);
+            match secret::progress(guard, typed) {
+                Progress::Partial => {}
+                Progress::Complete => {
+                    let keys = std::mem::take(typed);
+                    self.accept(|g| g.method == GUARD_METHOD_KEYS && secret::verify(g, &keys));
+                    keys.into_iter().for_each(secret::wipe_text);
+                    return;
+                }
+                // 多半不是在输密码，尽快把键盘还给用户。
+                Progress::Wrong => {
+                    self.cancel_auth("按键不对");
+                    return;
+                }
             }
         }
-        self.restart_listen_timer();
+        if waits_forever(guard, typed) {
+            self.stop_listen_timer();
+        } else {
+            self.restart_listen_timer();
+        }
     }
 
     pub(super) fn on_listen_timeout(&mut self) {
-        self.cancel_auth("长时间没有按键");
+        // 停掉计时器收不回已经排进队列的那一次。
+        if let Some(Pending {
+            asking: Asking::Keys { typed, .. },
+            guard,
+            ..
+        }) = &self.guard.pending
+            && !waits_forever(guard, typed)
+        {
+            self.cancel_auth("长时间没有按键");
+        }
     }
 
     /// 正在问的那一组通过了；剩下的组里同一份输入也对得上的一并算通过，不重复问。
@@ -581,7 +587,7 @@ impl AgentState {
         self.restart_listen_timer();
         Some(Asking::Keys {
             session,
-            recent: Vec::new(),
+            typed: Vec::new(),
         })
     }
 
@@ -596,15 +602,19 @@ impl AgentState {
         }
     }
 
+    fn stop_listen_timer(&self) {
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), GUARD_LISTEN_TIMER_ID);
+        }
+    }
+
     fn stop_asking(&mut self, asking: Asking) {
         match asking {
             // 丢弃即关闭。
             Asking::Prompt(_) => {}
-            Asking::Keys { recent, .. } => {
-                recent.into_iter().for_each(secret::wipe_text);
-                unsafe {
-                    let _ = KillTimer(Some(self.hwnd), GUARD_LISTEN_TIMER_ID);
-                }
+            Asking::Keys { typed, .. } => {
+                typed.into_iter().for_each(secret::wipe_text);
+                self.stop_listen_timer();
                 self.release_listen_hook();
             }
         }
@@ -618,6 +628,12 @@ impl AgentState {
             hooks.set_listen(false);
         }
     }
+}
+
+/// 已经按对了开头，就一直等到按完、按错或按 Esc。没有逐键哈希的旧记录
+/// 认不出开头对不对，照旧限时，免得一直吞键。
+fn waits_forever(guard: &Guard, typed: &[String]) -> bool {
+    !typed.is_empty() && guard.prefixes.len() >= typed.len()
 }
 
 /// 排定先问哪一组：会弹窗的在前，免得一上来就静默监听、用户不知道在等什么；
@@ -637,15 +653,6 @@ fn sort_for_asking(groups: &mut [(String, Guard)], config: &Config) {
 mod tests {
     use super::*;
     use zonedeck_common::Deck;
-    use zonedeck_platform::secret::create;
-
-    fn text(password: &str) -> Guard {
-        create(GUARD_METHOD_TEXT, &[password.to_string()]).unwrap()
-    }
-
-    fn keys(list: &[&str]) -> Vec<String> {
-        list.iter().map(|k| k.to_string()).collect()
-    }
 
     fn group(id: &str, guarded: bool) -> Deck {
         Deck {
@@ -656,6 +663,7 @@ mod tests {
                 hash: String::new(),
                 rounds: 0,
                 length: 0,
+                prefixes: Vec::new(),
             }),
             ..Deck::default()
         }
@@ -834,24 +842,6 @@ mod tests {
     }
 
     #[test]
-    fn only_the_latest_keys_are_compared() {
-        let recent = keys(&["X", "A", "B", "C"]);
-        assert_eq!(tail(&recent, 3), Some(&recent[1..]));
-        assert_eq!(tail(&recent, 5), None, "还没按够");
-        assert_eq!(tail(&recent, 0), None, "残缺的记录永远对不上");
-    }
-
-    #[test]
-    fn a_mistyped_sequence_can_simply_be_typed_again() {
-        let guard = create(GUARD_METHOD_KEYS, &keys(&["Up", "Up", "A"])).unwrap();
-        assert!(!keys_match(&guard, &keys(&["Up", "A"])));
-        assert!(!keys_match(&guard, &keys(&["Up", "A", "Up", "Up"])));
-        assert!(keys_match(&guard, &keys(&["Up", "A", "Up", "Up", "A"])));
-        assert!(keys_match(&guard, &keys(&["Up", "Up", "Up", "A"])));
-        assert!(!keys_match(&text("A"), &keys(&["A"])), "密码方式不收按键");
-    }
-
-    #[test]
     fn prompts_come_before_silent_listening_then_config_order() {
         let guard = |method: &str| Guard {
             method: method.to_string(),
@@ -859,6 +849,7 @@ mod tests {
             hash: String::new(),
             rounds: 1,
             length: 0,
+            prefixes: Vec::new(),
         };
         let group = |id: &str| Deck {
             id: id.to_string(),
@@ -877,5 +868,19 @@ mod tests {
         sort_for_asking(&mut groups, &config);
         let order: Vec<&str> = groups.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(order, ["a", "b", "silent"]);
+    }
+
+    /// 只有确认按对了开头才不限时；没有逐键哈希的旧记录一直限时。
+    #[test]
+    fn only_a_confirmed_start_stops_the_clock() {
+        let mut guard = group("bank", true).guard.unwrap();
+        guard.length = 3;
+        let typed = ["A", "B"].map(String::from);
+        assert!(!waits_forever(&guard, &[]));
+        assert!(!waits_forever(&guard, &typed[..1]));
+        guard.prefixes = vec![String::new(); 2];
+        assert!(!waits_forever(&guard, &[]), "还没开始输入");
+        assert!(waits_forever(&guard, &typed[..1]));
+        assert!(waits_forever(&guard, &typed));
     }
 }
