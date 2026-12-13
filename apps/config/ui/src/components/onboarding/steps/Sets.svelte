@@ -1,22 +1,19 @@
 <script>
   // 引导第 4 步：窗口组。先用两栏讲清工作区与窗口组的分别（换频道 vs 电灯开关），
   // 再用一块迷你桌面示意：换工作区时窗口组不动，关掉窗口组哪个工作区都看不到它。
-  // 迷你桌面只是演示，开关不改配置；下方的新建表单才真正写进 app.config。
-  // 已经有窗口组（从 3.2.0 升级）时先列出来供改名，需要时再展开新建。
+  // 迷你桌面只是演示，开关不改配置；下方只做一件事：起个名字、选几个窗口，建一个窗口组。
+  // 切换键、是否跟随隐藏热键等细项留给「窗口组」页；新建的窗口组默认跟随隐藏热键与自动隐藏。
+  // 已经有窗口组（从 3.2.0 升级）时只列出名字，需要时再展开新建。
   //
-  // 注意：卡片不用 backdrop-filter / transform——HotkeyRecorder 与 ContentDialog 是 position:fixed，
+  // 注意：卡片不用 backdrop-filter / transform——ContentDialog 是 position:fixed，
   // 祖先一旦成了包含块，弹窗就会被困在卡片里。
   import IconAppWindow from "~icons/lucide/app-window";
   import IconBlocks from "~icons/lucide/blocks";
-  import IconKeyboard from "~icons/lucide/keyboard";
   import IconPlus from "~icons/lucide/plus";
   import IconX from "~icons/lucide/x";
   import StepFrame from "../StepFrame.svelte";
   import ContentDialog from "../../fluent/ContentDialog.svelte";
-  import SettingsCard from "../../fluent/SettingsCard.svelte";
   import TextBox from "../../fluent/TextBox.svelte";
-  import ToggleSwitch from "../../fluent/ToggleSwitch.svelte";
-  import HotkeyRecorder from "../../widgets/HotkeyRecorder.svelte";
   import WindowList from "../../widgets/WindowList.svelte";
   import { back, next } from "../../../lib/stores/onboarding.svelte.js";
   import { t } from "../../../lib/stores/i18n.svelte.js";
@@ -28,7 +25,6 @@
     addSet,
     deckById,
     deckName,
-    deckRules,
     decks,
     sets,
     updateDeck,
@@ -40,7 +36,6 @@
     STAGE_SET_MAX,
     STAGE_WORKSPACE_MAX,
     pickChips,
-    settleSetName,
     stageItems,
     stageSlots,
     stageWorkspaces,
@@ -53,9 +48,6 @@
   const showForm = $derived(existing.length === 0 || adding);
 
   let name = $state("");
-  let hotkey = $state("");
-  /** 设计约定：新建的窗口组默认跟随隐藏热键与自动隐藏。 */
-  let follow = $state(true);
   /** 单独勾的窗口（hwnd）与整个勾上的程序（programKey）。 */
   let pickWindows = $state([]);
   let pickPrograms = $state([]);
@@ -96,13 +88,13 @@
     else pickWindows = pickWindows.filter((h) => h !== chip.key);
   }
 
-  /** 建好窗口组：名称、切换键、跟随开关与选中的窗口一次写进配置，然后去下一步。 */
+  /** 建好窗口组：名称与选中的窗口一次写进配置，默认跟随隐藏热键与自动隐藏，然后去下一步。 */
   function create() {
     if (!hasPicks) {
       nudge = true;
       return;
     }
-    const id = addSet(name.trim(), hotkey);
+    const id = addSet(name.trim(), "");
     const set = id ? deckById(id) : null;
     if (!set) return;
     const windows = app.available.filter((w) => pickWindows.includes(w.hwnd));
@@ -113,25 +105,11 @@
     updateDeck(set, {
       window_rules: rules.window_rules,
       process_rules: rules.process_rules,
-      follow_main_hide: follow,
+      follow_main_hide: true,
     });
     if (rules.skipped) toast(t("onboarding.sets.unidentified", { count: rules.skipped }), true);
     else toast(t("onboarding.sets.created", { name: deckName(set) }));
     next();
-  }
-
-  /** 已有窗口组改名：失焦时落定，留空按窗口组页的规则补名。 */
-  function settle(set) {
-    updateDeck(set, { name: settleSetName(set, set.name, sets(), t) });
-  }
-
-  function ruleSummary(set) {
-    const r = deckRules(set);
-    if (r.windows.length + r.processes.length === 0) return t("onboarding.sets.noRules");
-    const parts = [];
-    if (r.windows.length) parts.push(t("onboarding.sets.windowsCount", { n: r.windows.length }));
-    if (r.processes.length) parts.push(t("onboarding.sets.processesCount", { n: r.processes.length }));
-    return parts.join(" · ");
   }
 
   // ---- 迷你桌面（只是示意，不改配置） ----
@@ -290,37 +268,22 @@
 
     {#if existing.length > 0}
       <div class="section">
-        <div class="section-head">
-          <p class="ob-section-title">{t("onboarding.sets.existingTitle")}</p>
-          <p class="hint">{t("onboarding.sets.existingHint")}</p>
-        </div>
-        <ul class="existing">
+        <div class="ex-row">
+          <span class="cap">{t("onboarding.sets.existingTitle")}</span>
           {#each existing as set (set.id)}
-            <li class="ex-row">
-              <span class="ob-icon-tile" aria-hidden="true"><IconBlocks width="16" height="16" /></span>
-              <TextBox
-                bind:value={set.name}
-                placeholder={deckName({ ...set, name: "" })}
-                ariaLabel={t("onboarding.sets.nameAria")}
-                width="200px"
-                onblur={() => settle(set)}
-              />
-              {#if set.follow_main_hide}
-                <span class="ob-badge">{t("onboarding.sets.followBadge")}</span>
-              {/if}
-              <span class="ob-spacer"></span>
-              <span class="ex-meta">{ruleSummary(set)}</span>
-            </li>
+            <span class="ob-chip ex-chip">
+              <IconBlocks width="12" height="12" class="accent-ic" />
+              <span class="chip-label">{deckName(set)}</span>
+            </span>
           {/each}
-        </ul>
-        {#if !adding}
-          <div>
+          <span class="ob-spacer"></span>
+          {#if !adding}
             <button type="button" class="ob-btn subtle add-another" onclick={() => (adding = true)}>
               <IconPlus width="14" height="14" />
               {t("onboarding.sets.addAnother")}
             </button>
-          </div>
-        {/if}
+          {/if}
+        </div>
       </div>
     {/if}
 
@@ -365,21 +328,6 @@
         {#if nudge}
           <p class="nudge" role="alert">{t("onboarding.sets.pickFirst")}</p>
         {/if}
-
-        <div class="opts">
-          <HotkeyRecorder
-            bind:value={hotkey}
-            icon={IconKeyboard}
-            label={t("onboarding.sets.hotkey")}
-            description={t("onboarding.sets.hotkeyDesc")}
-            switches={false}
-          />
-          <SettingsCard label={t("onboarding.sets.follow")} description={t("onboarding.sets.followDesc")}>
-            {#snippet control()}
-              <ToggleSwitch bind:checked={follow} ariaLabel={t("onboarding.sets.follow")} />
-            {/snippet}
-          </SettingsCard>
-        </div>
       </div>
     {/if}
   </div>
@@ -757,33 +705,19 @@
   .section + .section {
     margin-top: 4px;
   }
-  .section-head {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .existing {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
   .ex-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
   }
-  .ex-meta {
-    font-size: 12px;
-    color: var(--text-2);
+  .ex-chip {
+    padding: 0 9px 0 7px;
+    max-width: 160px;
   }
   .add-another {
     height: 32px;
     padding: 0 10px;
-    margin-left: -10px;
     color: var(--accent);
   }
 
@@ -870,19 +804,6 @@
     line-height: 16px;
     color: var(--warn);
     font-weight: 600;
-  }
-
-  /* 热键与「跟随隐藏」两张设置卡：宽窗口并排，默认窗口尺寸下整步一屏放下。 */
-  .opts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  @media (min-width: 900px) {
-    .opts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: stretch;
-    }
   }
 
   /* ---- 选窗口的对话框 ---- */

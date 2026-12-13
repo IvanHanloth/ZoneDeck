@@ -12,7 +12,7 @@
   import Try from "./steps/Try.svelte";
   import Workspaces from "./steps/Workspaces.svelte";
   import Sets from "./steps/Sets.svelte";
-  import Scope from "./steps/Scope.svelte";
+  import Power from "./steps/Power.svelte";
   import Done from "./steps/Done.svelte";
   import { win } from "../../lib/ipc/index.js";
   import { app } from "../../lib/stores/app.svelte.js";
@@ -20,7 +20,7 @@
   import { finishOnboarding, onboarding } from "../../lib/stores/onboarding.svelte.js";
   import { progress } from "../../lib/domain/onboarding.js";
 
-  const STEP_VIEWS = { welcome: Welcome, upgrade: Upgrade, bind: Bind, try: Try, workspaces: Workspaces, sets: Sets, scope: Scope, done: Done };
+  const STEP_VIEWS = { welcome: Welcome, upgrade: Upgrade, bind: Bind, try: Try, workspaces: Workspaces, sets: Sets, power: Power, done: Done };
   const View = $derived(STEP_VIEWS[onboarding.step] ?? Welcome);
 
   const prog = $derived(progress(onboarding.variant, onboarding.step));

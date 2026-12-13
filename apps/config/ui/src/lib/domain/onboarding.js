@@ -10,8 +10,8 @@ export const ONBOARDING_VERSION = 1;
  * 中间各步各占一段：全新安装 5 段，升级 3 段。
  */
 export const STEPS = Object.freeze({
-  fresh: Object.freeze(["welcome", "bind", "try", "workspaces", "sets", "scope", "done"]),
-  upgrade: Object.freeze(["upgrade", "workspaces", "sets", "scope", "done"]),
+  fresh: Object.freeze(["welcome", "bind", "try", "workspaces", "sets", "power", "done"]),
+  upgrade: Object.freeze(["upgrade", "workspaces", "sets", "power", "done"]),
 });
 
 /** 未知路线一律按全新安装处理。 */

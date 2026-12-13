@@ -59,14 +59,14 @@ describe("progress", () => {
   it("全新安装 5 段，开场页为 0，完成页超出一格", () => {
     expect(progress("fresh", "welcome")).toEqual({ index: 0, total: 5 });
     expect(progress("fresh", "bind")).toEqual({ index: 1, total: 5 });
-    expect(progress("fresh", "scope")).toEqual({ index: 5, total: 5 });
+    expect(progress("fresh", "power")).toEqual({ index: 5, total: 5 });
     expect(progress("fresh", "done")).toEqual({ index: 6, total: 5 });
   });
 
   it("升级 3 段", () => {
     expect(progress("upgrade", "upgrade")).toEqual({ index: 0, total: 3 });
     expect(progress("upgrade", "workspaces")).toEqual({ index: 1, total: 3 });
-    expect(progress("upgrade", "scope")).toEqual({ index: 3, total: 3 });
+    expect(progress("upgrade", "power")).toEqual({ index: 3, total: 3 });
     expect(progress("upgrade", "done")).toEqual({ index: 4, total: 3 });
   });
 

@@ -1,16 +1,13 @@
-// 新手引导「窗口组」一步的纯逻辑：迷你桌面的排布、已选窗口的小标签、改名落定。
+// 新手引导「窗口组」一步的纯逻辑：迷你桌面的排布、已选窗口的小标签。
 // 迷你桌面只是示意，开关不动真实配置；新建窗口组时才改 app.config（见 steps/Sets.svelte）。
 
 import {programKey} from "./bindings.js";
 import {
-  LEGACY_SET_ID,
-  SET,
   WORKSPACE,
   deckName,
   itemLabel,
   nextDeckName,
   previewItems,
-  settleDeckName,
 } from "./decks.js";
 
 /** 迷你桌面里每个工作区、窗口组最多画几扇窗口。 */
@@ -101,14 +98,4 @@ export function pickChips(available, programs, windows) {
     });
   }
   return chips;
-}
-
-/**
- * 已有窗口组改名落定后的名称。从 v3.2.0 迁移来的那个留空也行（显示「原隐藏列表」）；
- * 其余留空写入「窗口组 {n}」，与窗口组页一致。
- */
-export function settleSetName(set, name, sets, t) {
-  const trimmed = (name ?? "").trim();
-  if (!trimmed && set?.id === LEGACY_SET_ID) return "";
-  return settleDeckName(set, trimmed, sets ?? [], t, SET);
 }

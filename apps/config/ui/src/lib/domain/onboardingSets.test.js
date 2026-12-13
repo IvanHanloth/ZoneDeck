@@ -3,7 +3,6 @@ import {
   STAGE_SET_MAX,
   STAGE_WORKSPACE_MAX,
   pickChips,
-  settleSetName,
   stageItems,
   stageSlots,
   stageWorkspaces,
@@ -91,21 +90,5 @@ describe("pickChips", () => {
 
   it("已关掉的窗口与程序不出标签", () => {
     expect(pickChips(live, ["gone.exe"], [99])).toEqual([]);
-  });
-});
-
-describe("settleSetName", () => {
-  const sets = [
-    {id: "set-legacy", name: "", order: 0},
-    {id: "set-a", name: "聊天", order: 1},
-  ];
-
-  it("迁移来的窗口组可以留空", () => {
-    expect(settleSetName(sets[0], "  ", sets, t)).toBe("");
-  });
-
-  it("其余留空写入「窗口组 {n}」，有字就去掉首尾空白", () => {
-    expect(settleSetName(sets[1], "", sets, t)).toBe("sets.unnamed#2");
-    expect(settleSetName(sets[1], " 办公 ", sets, t)).toBe("办公");
   });
 });

@@ -1,8 +1,7 @@
 <script>
   // 引导第 3 步「工作区」：讲清同一时间只有一个工作区生效，并就地操作真实的工作区——
-  // 改名、点选窗口加进来、切换（真的收起与放回窗口）、设直达热键、再建一个。
+  // 切换（真的收起与放回窗口）、改名、再建一个。加窗口与直达热键留给「工作区」页。
   // 上方的迷你桌面用各工作区真实绑定的窗口演示切换：当前的显示着，其余的收进底栏。
-  // 不用 transform / filter / backdrop-filter：卡片里的 HotkeyRecorder 带 position:fixed 的对话框。
   import { onMount, tick } from "svelte";
   import IconAppWindow from "~icons/lucide/app-window";
   import IconBoxes from "~icons/lucide/boxes";
@@ -12,10 +11,6 @@
   import IconRegex from "~icons/lucide/regex";
   import StepFrame from "../StepFrame.svelte";
   import TextBox from "../../fluent/TextBox.svelte";
-  import SettingsCard from "../../fluent/SettingsCard.svelte";
-  import ToggleSwitch from "../../fluent/ToggleSwitch.svelte";
-  import IconMonitor from "~icons/lucide/monitor";
-  import HotkeyRecorder from "../../widgets/HotkeyRecorder.svelte";
   import { back, next } from "../../../lib/stores/onboarding.svelte.js";
   import { t } from "../../../lib/stores/i18n.svelte.js";
   import { app } from "../../../lib/stores/app.svelte.js";
@@ -30,7 +25,7 @@
     switchDeck,
     updateDeck,
   } from "../../../lib/stores/decks.svelte.js";
-  import { captureIntoRules, refreshWindows } from "../../../lib/stores/windows.svelte.js";
+  import { refreshWindows } from "../../../lib/stores/windows.svelte.js";
   import {
     WORKSPACE,
     fallbackName,
@@ -45,13 +40,8 @@
     stashedDeck,
   } from "../../../lib/domain/onboardingWorkspaces.js";
 
-  /** 卡片上最多列几个窗口，其余记成「+n」。 */
-  const CHIP_MAX = 4;
-
   /** 刚被切走的工作区，底栏优先说它收起了。 */
   let prevId = $state("");
-  /** 正在点选窗口的工作区 id；期间「+」禁用，避免叠开第二个高亮层。 */
-  let picking = $state("");
   /** 「新建工作区」的草稿卡是否展开、名称草稿。 */
   let drafting = $state(false);
   let draftName = $state("");
@@ -87,7 +77,7 @@
 
   onMount(() => {
     ensureDecks();
-    // 取回当前窗口与各工作区规则的图标，迷你桌面和卡片上的窗口才有图标。
+    // 取回当前窗口与各工作区规则的图标，迷你桌面上的窗口才有图标。
     refreshWindows().catch(() => {});
   });
 
@@ -98,10 +88,6 @@
   function FallbackIcon(item) {
     if (item.rule.regex != null) return IconRegex;
     return item.kind === "process" ? IconBoxes : IconAppWindow;
-  }
-
-  function chipsOf(deck) {
-    return previewItems(deckRules(deck), CHIP_MAX);
   }
 
   /** 改名落定：留空时回到「工作区 {n}」，默认工作区回到它的专名。 */
@@ -127,16 +113,6 @@
   function activate(deck) {
     const before = activeId;
     if (switchDeck(deck.id)) prevId = before;
-  }
-
-  /** 在屏幕上点一个窗口，绑进这个工作区。 */
-  async function capture(deck) {
-    picking = deck.id;
-    try {
-      await captureIntoRules("window", deck);
-    } finally {
-      picking = "";
-    }
   }
 
   async function openDraft() {
@@ -242,7 +218,6 @@
       <div class="cards">
         {#each list as deck (deck.id)}
           {@const current = deck.id === activeId}
-          {@const chips = chipsOf(deck)}
           <div class="ws-card" class:current>
             <div class="row head">
               <span class="ws-icon"><IconLayers width="16" height="16" /></span>
@@ -256,6 +231,11 @@
                 onchange={(e) => commitName(deck, e)}
                 onkeydown={(e) => onNameKey(deck, e)}
               />
+              <span class="count">
+                {boundCount(deck) > 0
+                  ? t("binding.windowCount", { n: boundCount(deck) })
+                  : t("onboarding.workspaces.noWindows")}
+              </span>
               <span class="ob-spacer"></span>
               {#if current}
                 <span class="ob-badge"><span class="dot"></span>{t("onboarding.workspaces.current")}</span>
@@ -264,45 +244,6 @@
                   {t("onboarding.workspaces.switchTo")}
                 </button>
               {/if}
-            </div>
-
-            <div class="row chips">
-              {#each chips.shown as item, i (i)}
-                <span class="ob-chip" title={itemLabel(item)}>
-                  {#if iconOf(item)}
-                    <img class="chip-ico" src={iconOf(item)} alt="" />
-                  {:else}
-                    {@const Fallback = FallbackIcon(item)}
-                    <span class="chip-ico tile"><Fallback width="11" height="11" /></span>
-                  {/if}
-                  <span class="chip-label">{itemLabel(item)}</span>
-                </span>
-              {/each}
-              {#if chips.extra > 0}
-                <span class="ob-chip more">+{chips.extra}</span>
-              {/if}
-              {#if chips.shown.length === 0}
-                <span class="none">{t("onboarding.workspaces.noWindows")}</span>
-              {/if}
-              <button
-                type="button"
-                class="add"
-                title={t("onboarding.workspaces.addWindow")}
-                aria-label={t("onboarding.workspaces.addWindowAria", { name: deckName(deck) })}
-                disabled={!!picking}
-                onclick={() => capture(deck)}
-              >
-                <IconPlus width="12" height="12" />
-              </button>
-            </div>
-
-            <div class="hk">
-              <HotkeyRecorder
-                label={t("onboarding.workspaces.hotkey")}
-                bind:value={() => deck.hotkey ?? "", (hotkey) => updateDeck(deck, { hotkey })}
-                switches={false}
-                owner={"deck:" + deck.id}
-              />
             </div>
           </div>
         {/each}
@@ -341,22 +282,6 @@
       {/if}
     </div>
 
-    <!-- 切换时在屏幕中央显示工作区名；与「通用设置」里的同一开关，默认关闭。 -->
-    <div class="osd">
-      <SettingsCard
-        icon={IconMonitor}
-        label={t("notify.deckSwitchOsd")}
-        description={t("notify.deckSwitchOsdDesc")}
-      >
-        {#snippet control()}
-          <ToggleSwitch
-            bind:checked={app.config.notifications.deck_switch_osd}
-            ariaLabel={t("notify.deckSwitchOsd")}
-          />
-        {/snippet}
-      </SettingsCard>
-    </div>
-
     {#snippet footer()}
       <button type="button" class="ob-btn secondary" onclick={back}>{t("onboarding.common.back")}</button>
       <span class="ob-spacer"></span>
@@ -369,15 +294,12 @@
   .ws-step {
     height: 100%;
   }
-  .osd {
-    margin-top: 14px;
-  }
   /* 导语按设计稿分两行 */
   .ws-step :global(.ob-lead) {
     white-space: pre-line;
   }
 
-  /* 外框照 .ob-card 的样子，但不带 backdrop-filter：它会让卡片里的热键对话框按外框定位。 */
+  /* 外框照 .ob-card 的样子，不带毛玻璃。 */
   .panel {
     box-sizing: border-box;
     padding: 18px;
@@ -476,8 +398,7 @@
     height: 14px;
     border-radius: 4px;
   }
-  .mini-ico.tile,
-  .chip-ico.tile {
+  .mini-ico.tile {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -564,19 +485,18 @@
 
   /* ---- 工作区卡片 ---- */
   .cards {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   .ws-card {
     min-width: 0;
     border-radius: 14px;
     background: var(--card-2);
     box-shadow: 0 0 0 1px var(--stroke);
-    padding: 12px 14px;
+    padding: 10px 14px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
     transition:
       box-shadow var(--dur-fast) var(--ease-standard),
       background var(--dur-fast) var(--ease-standard);
@@ -647,71 +567,14 @@
     background: var(--ob-tint);
   }
 
-  .chips {
-    flex-wrap: wrap;
-    min-height: 26px;
-  }
-  .ob-chip {
-    max-width: 100%;
-    min-width: 0;
-  }
-  .ob-chip.more {
-    padding: 0 9px;
-    color: var(--text-2);
-  }
-  .chip-ico {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-  }
-  .chip-label {
-    min-width: 0;
-    max-width: 120px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .none {
-    font-size: 12px;
-    color: var(--text-2);
-  }
-  .add {
-    flex: none;
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border-radius: 13px;
-    border: 1px dashed var(--text-3);
-    background: transparent;
-    color: var(--text-2);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .add:hover:not(:disabled) {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-  .add:disabled {
-    opacity: 0.5;
-  }
-
-  /* HotkeyRecorder 自带一张设置卡；放在小卡片里压成一行「直达热键  键帽 ✎」。 */
-  .hk :global(.card.card) {
-    min-height: 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    gap: 6px 12px;
-  }
-  .hk :global(.card .label) {
+  .count {
     font-size: 12px;
     color: var(--text-2);
   }
 
   /* ---- 新建工作区 ---- */
   .draft {
+    gap: 10px;
     background: var(--card);
     box-shadow: 0 0 0 1px var(--stroke);
     border: 0;
