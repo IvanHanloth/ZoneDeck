@@ -372,13 +372,16 @@ fn load_icon(path: &str) -> Option<HICON> {
     unsafe {
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         let mut fi = SHFILEINFOW::default();
-        let ok = SHGetFileInfoW(
-            PCWSTR(wide.as_ptr()),
-            Default::default(),
-            Some(&mut fi),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        );
+        // 须在 COM 单元里调用，理由见 `zonedeck_platform::com`。
+        let ok = zonedeck_platform::com::with_sta(|| {
+            SHGetFileInfoW(
+                PCWSTR(wide.as_ptr()),
+                Default::default(),
+                Some(&mut fi),
+                size_of::<SHFILEINFOW>() as u32,
+                SHGFI_ICON | SHGFI_LARGEICON,
+            )
+        });
         (ok != 0 && !fi.hIcon.is_invalid()).then_some(fi.hIcon)
     }
 }

@@ -5,6 +5,7 @@
 
 pub mod autostart;
 pub mod clock;
+pub mod com;
 pub mod effects;
 pub mod effects_worker;
 pub mod hotkey;

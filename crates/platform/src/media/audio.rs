@@ -7,12 +7,10 @@ use windows::Win32::Media::Audio::{
     IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
     eRender,
 };
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::core::{Interface, Result};
 
+use crate::com::with_mta;
 use crate::window::process_path;
 use zonedeck_common::{log_warn, logging};
 
@@ -77,19 +75,6 @@ fn record(entry: Touched) {
         && let Some(i) = list.iter().position(|r| r.orphan)
     {
         list.remove(i);
-    }
-}
-
-/// 在初始化好的 COM 单元里跑一段；本线程原本就初始化过的不重复卸载。
-fn with_com<T>(f: impl FnOnce() -> T) -> T {
-    unsafe {
-        let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let should_uninit = hr.is_ok();
-        let out = f();
-        if should_uninit {
-            CoUninitialize();
-        }
-        out
     }
 }
 
@@ -223,7 +208,7 @@ pub fn mute(pid: u32, path: &str) {
     if pid == 0 {
         return;
     }
-    with_com(|| {
+    with_mta(|| {
         // 路径可能为空（任务栏这类补不齐身份的目标），现查一次兜底。
         let target = if path.is_empty() {
             process_path(pid)
@@ -280,7 +265,7 @@ pub fn mute(pid: u32, path: &str) {
 /// 这一趟够不着的（设备被拔掉、会话不在了）记为欠账，之后每次静音 / 取消静音
 /// 枚举到它时补解。
 pub fn unmute(pid: u32, path: &str) {
-    with_com(|| {
+    with_mta(|| {
         let result = unsafe {
             for_each_session(|s| {
                 if !same_target(s.pid, &s.path, pid, path) {
@@ -356,7 +341,7 @@ pub fn any_target_audible(pids: &[u32], paths: &[String]) -> bool {
     if pids.is_empty() && paths.is_empty() {
         return false;
     }
-    with_com(|| {
+    with_mta(|| {
         let mut meters: Vec<IAudioMeterInformation> = Vec::new();
         // 取不到音量表的活动会话没法细看，只能照旧按「在出声」算。
         let mut unmetered = false;

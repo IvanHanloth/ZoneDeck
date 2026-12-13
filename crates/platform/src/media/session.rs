@@ -12,15 +12,14 @@ use windows::Media::Control::{
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS};
 use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
-use windows::Win32::System::Com::{
-    COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
-};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Shell::{
     FOLDERID_AppsFolder, IShellItem2, KNOWN_FOLDER_FLAG, SHCreateItemInKnownFolder,
 };
 use windows::core::{HSTRING, PWSTR, Result};
 
+use crate::com::with_mta;
 use zonedeck_common::{log_warn, logging};
 use zonedeck_domain::ports::PauseTarget;
 
@@ -66,19 +65,6 @@ fn run_limited<T: Default + Send + 'static>(
             log_warn!("媒体会话在 {SMTC_TIMEOUT:?} 内没有响应，本次跳过{what}");
             T::default()
         }
-    }
-}
-
-/// 在初始化好的 COM 单元里跑一段；本线程原本就初始化过的不重复卸载。
-fn with_com<T>(f: impl FnOnce() -> T) -> T {
-    unsafe {
-        let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let should_uninit = hr.is_ok();
-        let out = f();
-        if should_uninit {
-            CoUninitialize();
-        }
-        out
     }
 }
 
@@ -262,7 +248,7 @@ pub fn pause_sessions(targets: &[PauseTarget]) -> PauseOutcome {
     }
     let owned: Vec<PauseTarget> = targets.to_vec();
     run_limited("暂停媒体", move || {
-        with_com(|| {
+        with_mta(|| {
             let apps: Vec<App> = owned.iter().map(App::of).collect();
             // 这些目标的旧记账到此作废：这一轮停没停、要不要续播，全看下面的结果。
             paused_map().retain(|_, key| !apps.iter().any(|a| a.key().eq_ignore_ascii_case(key)));
@@ -346,7 +332,7 @@ pub fn resume_sessions(targets: &[PauseTarget]) -> usize {
     }
     let owned: Vec<PauseTarget> = targets.to_vec();
     run_limited("续播媒体", move || {
-        with_com(|| {
+        with_mta(|| {
             let apps: Vec<App> = owned.iter().map(App::of).collect();
             let ours: Vec<String> = {
                 let mut map = paused_map();
