@@ -209,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 84] = [
+    const ALL_MSGS: [Msg; 89] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -287,6 +287,11 @@ mod tests {
         Msg::ErrFeedbackContactRequired,
         Msg::ErrKeyCaptureFailed,
         Msg::GuardPromptTitle,
+        Msg::GuardPromptDeck,
+        Msg::GuardPromptSet,
+        Msg::GuardPromptHint,
+        Msg::GuardPromptReveal,
+        Msg::GuardPromptCapsLock,
         Msg::GuardPromptOk,
         Msg::GuardPromptCancel,
         Msg::GuardPromptWrong,

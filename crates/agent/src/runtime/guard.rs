@@ -396,9 +396,14 @@ impl AgentState {
             return Gate::Done;
         };
         let asking = if guard.method == GUARD_METHOD_TEXT {
-            let name = self.group_name(&group);
+            // 只说是哪一类，不报名字：旁人也看得见这个窗口。
+            let title = if self.config.sets.iter().any(|s| s.id == group) {
+                Msg::GuardPromptSet
+            } else {
+                Msg::GuardPromptDeck
+            };
             // 冒烟与集成测试不抢跑测试的人的焦点。
-            GuardPrompt::open(self.hwnd, &name, !self.smoke).map(Asking::Prompt)
+            GuardPrompt::open(self.hwnd, i18n::t(title), !self.smoke).map(Asking::Prompt)
         } else {
             self.start_listening()
         };
