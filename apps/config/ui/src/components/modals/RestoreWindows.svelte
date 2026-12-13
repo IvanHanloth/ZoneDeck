@@ -8,6 +8,8 @@
   import {toast} from "../../lib/stores/toast.svelte.js";
   import { applyListFilters } from "../../lib/domain/grouping.js";
   import { t } from "../../lib/stores/i18n.svelte.js";
+  import {awaitAuth} from "../../lib/stores/core.svelte.js";
+  import {AUTH_REQUIRED} from "../../lib/domain/guard.js";
 
   let { open = $bindable(false) } = $props();
 
@@ -66,8 +68,9 @@
   function showSel() {
     if (selected.length === 0) return toast(t("restore.pickFirst"), true);
     run(t("restore.showWindows"), async () => {
-      await invoke("show_windows", { hwnds: selected });
+      const outcome = await invoke("show_windows", { hwnds: selected });
       track("restore_tool_action", { action: "show", count: selected.length });
+      if (outcome === AUTH_REQUIRED) return awaitAuth();
       toast(t("restore.shown"));
     });
   }

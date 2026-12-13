@@ -9,7 +9,7 @@
     /** 键盘高亮项的下标。 */
     active = $bindable(-1),
     anchor = null,
-    /** 选项 `{value, label, hint?}`；hint 显示在选项右侧。 */
+    /** 选项 `{value, label, hint?, icon?, iconLabel?}`；icon 跟在名称后面，hint 显示在选项右侧。 */
     options = [],
     /** 选中项的下标。 */
     selected = -1,
@@ -79,6 +79,9 @@
       >
         <span class="ind" aria-hidden="true"></span>
         <span class="opt-label">{opt.label}</span>
+        {#if opt.icon}
+          <span class="opt-icon" role="img" aria-label={opt.iconLabel}><opt.icon width="12" height="12" /></span>
+        {/if}
         {#if opt.hint}<span class="hint">{opt.hint}</span>{/if}
       </div>
     {/each}
@@ -126,6 +129,11 @@
   }
   .opt.sel:active {
     background: var(--subtle-pressed);
+    color: var(--text-2);
+  }
+  .opt-icon {
+    flex: none;
+    display: inline-flex;
     color: var(--text-2);
   }
   .opt-label {

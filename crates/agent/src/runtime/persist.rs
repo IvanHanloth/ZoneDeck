@@ -42,6 +42,7 @@ impl AgentState {
 
     /// 按控制器当前状态落盘。隐藏记录的每次变动都经过这里，托盘图标随之对齐。
     pub(super) fn persist_recovery(&mut self) {
+        self.prune_taken();
         let snapshot = self.controller.snapshot();
         self.persist_snapshot(&snapshot);
         self.sync_app_icons();

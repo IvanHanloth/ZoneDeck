@@ -468,6 +468,11 @@ impl DormantState {
         self.snapshot.hidden.iter().map(|t| t.hwnd).collect()
     }
 
+    /// 同 [`Self::hidden_hwnds`]，但只列真被本程序藏起来的（不含 [`Restore::Skip`]）。
+    pub fn hiding_hwnds(&self) -> Vec<i64> {
+        hiding_hwnds(&self.snapshot.hidden)
+    }
+
     /// 把另一份寄存记录并进来，窗口与进程都不动。
     /// 供窗口组用：恢复某一组时，也属于另一个仍隐藏着的窗口组的窗口转交给它继续藏着。
     pub fn absorb(&mut self, other: DormantState) {
@@ -538,6 +543,15 @@ impl DormantState {
             parked,
         }
     }
+}
+
+/// 记录里真被本程序藏起来的窗口。
+fn hiding_hwnds(hidden: &[Target]) -> Vec<i64> {
+    hidden
+        .iter()
+        .filter(|t| t.restore != Restore::Skip)
+        .map(|t| t.hwnd)
+        .collect()
 }
 
 pub struct HideController<W: WindowManager, E: Effects> {
@@ -1223,11 +1237,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
     /// 被本程序藏起来的窗口（不含 [`Restore::Skip`]）。它们隐藏前是可见的，
     /// 判断「别的工作区是不是也绑着它」时须按可见算。
     pub fn hidden_hwnds(&self) -> Vec<i64> {
-        self.hidden
-            .iter()
-            .filter(|t| t.restore != Restore::Skip)
-            .map(|t| t.hwnd)
-            .collect()
+        hiding_hwnds(&self.hidden)
     }
 
     /// 把指定窗口与进程从记录里交出去，供切换工作区时让给目标工作区：

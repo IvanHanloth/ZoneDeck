@@ -16,6 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
+use crate::input::OWN_KEY_TAG;
+use crate::input::listen::{self, Heard};
 use crate::input::modifiers::{self, current_modifiers, is_modifier};
 use zonedeck_domain::hotkey::{ParsedHotkey, modifiers_match, modifiers_within};
 
@@ -174,6 +176,31 @@ pub fn set_hotkeys(list: &[(i32, ParsedHotkey, bool)]) {
     }
 }
 
+/// 钩子承载的热键里此刻按着的主键。
+pub(super) fn held_hotkey_keys() -> Vec<u16> {
+    let Ok(states) = HOTKEYS.lock() else {
+        return Vec::new();
+    };
+    states
+        .iter()
+        .flat_map(|st| {
+            let held = st.held;
+            st.keys
+                .iter()
+                .enumerate()
+                .filter(move |(i, _)| held & (1 << i) != 0)
+                .map(|(_, vk)| *vk)
+        })
+        .collect()
+}
+
+/// 主键被 [`listen`] 截走、不再参与热键判定时，纯修饰键热键仍须知道按过别的键。
+fn poison_modifier_only(states: &mut [HookHotkey], pressed: u32) {
+    for st in states.iter_mut().filter(|st| st.keys.is_empty()) {
+        st.step_modifiers_only(true, false, pressed);
+    }
+}
+
 fn post(id: i32) {
     let raw = HWND_RAW.load(Relaxed);
     if raw == 0 {
@@ -185,33 +212,53 @@ fn post(id: i32) {
     }
 }
 
+/// 处理一条键盘事件，返回要不要吞掉它。
+fn on_event(msg: u32, data: &KBDLLHOOKSTRUCT) -> bool {
+    let vk = data.vkCode as u16;
+    let down = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
+    // 修饰键状态按事件跟踪；注入的按键同样计入。
+    if down || matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
+        modifiers::note_key(vk, down);
+    }
+    let pressed = current_modifiers();
+    let injected = data.flags.0 & LLKHF_INJECTED.0 != 0;
+
+    // 屏幕键盘与远程控制软件的按键都是注入的，监听同样要算，否则只能这么输入的人解不了锁；
+    // 本程序自己注入的除外。
+    let own = injected && data.dwExtraInfo == OWN_KEY_TAG;
+    if !own && listen::on_key(HWND_RAW.load(Relaxed), vk, down, pressed) != Heard::Pass {
+        if down
+            && !injected
+            && let Ok(mut states) = HOTKEYS.lock()
+        {
+            poison_modifier_only(&mut states, pressed);
+        }
+        return true;
+    }
+
+    // 注入的按键不参与热键判定，避免反馈回路。
+    if injected {
+        return false;
+    }
+    let decision = HOTKEYS
+        .lock()
+        .map(|mut states| decide(msg, vk, pressed, &mut states))
+        .unwrap_or(Decision::Pass);
+    match decision {
+        Decision::Pass => false,
+        Decision::Swallow => true,
+        Decision::Fire { id, swallow } => {
+            post(id);
+            swallow
+        }
+    }
+}
+
 unsafe extern "system" fn hook_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if ncode == 0 {
         let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        let msg = wparam.0 as u32;
-        // 修饰键状态按事件跟踪；注入的按键同样计入。
-        if matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN) {
-            modifiers::note_key(data.vkCode as u16, true);
-        } else if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
-            modifiers::note_key(data.vkCode as u16, false);
-        }
-        // 注入的按键不参与热键判定，避免反馈回路。
-        if data.flags.0 & LLKHF_INJECTED.0 == 0 {
-            let pressed = current_modifiers();
-            let decision = HOTKEYS
-                .lock()
-                .map(|mut states| decide(msg, data.vkCode as u16, pressed, &mut states))
-                .unwrap_or(Decision::Pass);
-            match decision {
-                Decision::Pass => {}
-                Decision::Swallow => return LRESULT(1),
-                Decision::Fire { id, swallow } => {
-                    post(id);
-                    if swallow {
-                        return LRESULT(1);
-                    }
-                }
-            }
+        if on_event(wparam.0 as u32, data) {
+            return LRESULT(1);
         }
     }
     unsafe { CallNextHookEx(None, ncode, wparam, lparam) }
@@ -561,7 +608,71 @@ mod tests {
     }
 
     #[test]
+    fn a_key_taken_by_the_listener_still_cancels_a_modifier_only_hotkey() {
+        let mut s = vec![hotkey(1, MOD_SHIFT, &[], false)];
+        decide(WM_KEYDOWN, VK_LSHIFT, MOD_SHIFT, &mut s);
+        poison_modifier_only(&mut s, MOD_SHIFT);
+        assert_eq!(decide(WM_KEYUP, VK_LSHIFT, 0, &mut s), Decision::Pass);
+    }
+
+    /// 监听期间注入的按键照样截走、算输入；本程序自己注入的放行，热键判定则一律跳过注入键。
+    #[test]
+    fn injected_keys_count_for_the_listener_but_not_for_hotkeys() {
+        use windows::Win32::UI::WindowsAndMessaging::KBDLLHOOKSTRUCT_FLAGS;
+        let _serial = modifiers::serial();
+        // 冷门键：跑测试的人不会恰好按着它。
+        const F23: u32 = 0x86;
+        let event = |injected: bool, tag: usize| KBDLLHOOKSTRUCT {
+            vkCode: F23,
+            flags: KBDLLHOOKSTRUCT_FLAGS(if injected { LLKHF_INJECTED.0 } else { 0 }),
+            dwExtraInfo: tag,
+            ..Default::default()
+        };
+        let injected = event(true, 0);
+        let own = event(true, OWN_KEY_TAG);
+
+        set_hotkeys(&[(
+            7,
+            ParsedHotkey {
+                modifiers: 0,
+                keys: vec![F23 as u16],
+            },
+            true,
+        )]);
+        let on_hotkey = [
+            on_event(WM_KEYDOWN, &injected),
+            on_event(WM_KEYUP, &injected),
+        ];
+        let physical = [
+            on_event(WM_KEYDOWN, &event(false, 0)),
+            on_event(WM_KEYUP, &event(false, 0)),
+        ];
+        set_hotkeys(&[]);
+
+        // 位集按空的算，免得跑测试的人按着的修饰键掺进来。
+        modifiers::begin_tracking();
+        listen::begin();
+        for vk in [0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C] {
+            modifiers::note_key(vk, false);
+        }
+        let heard = [
+            on_event(WM_KEYDOWN, &injected),
+            on_event(WM_KEYUP, &injected),
+        ];
+        let own_heard = [on_event(WM_KEYDOWN, &own), on_event(WM_KEYUP, &own)];
+        let drained = !listen::stop();
+        modifiers::end_tracking();
+
+        assert_eq!(on_hotkey, [false, false], "没在监听时注入键照旧不管");
+        assert_eq!(physical, [true, true], "同一条热键真按才触发");
+        assert_eq!(heard, [true, true]);
+        assert_eq!(own_heard, [false, false]);
+        assert!(drained);
+    }
+
+    #[test]
     fn set_hotkeys_replaces_the_set_and_resets_state() {
+        let _serial = modifiers::serial();
         set_hotkeys(&[(
             7,
             ParsedHotkey {

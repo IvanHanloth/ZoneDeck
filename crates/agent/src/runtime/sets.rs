@@ -7,6 +7,11 @@
 //! 显示规则：窗口显示 =（属于当前工作区，或不属于任何工作区）且 不在任何隐藏着的窗口组里。
 //! 所以任何一份记录要恢复之前，先把也属于某个隐藏着的窗口组的窗口转交给它继续藏着，
 //! 见 [`AgentState::withhold_for_hidden_sets`]。
+//!
+//! 窗口这样转手之后仍记着是从哪个工作区来的（[`AgentState::note_taken`]）：那个工作区设了
+//! 访问密码时，放出它照样要那份密码，否则新建一个没密码的窗口组就能把窗口借道放出来。
+
+use std::collections::HashMap;
 
 use zonedeck_common::{Config, Deck, LEGACY_SET_ID, Setting, WindowInfo};
 use zonedeck_domain::hide::{
@@ -16,6 +21,7 @@ use zonedeck_domain::ports::Restore;
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 
+use super::guard::{Gate, GuardedAction};
 use super::persist::with_stashed;
 use super::{AgentState, Trigger, menu};
 
@@ -30,21 +36,28 @@ impl AgentState {
             .collect()
     }
 
-    /// 显示或隐藏一个窗口组；找不到这个窗口组时什么都不做。返回动作后它是否隐藏着。
-    pub(super) fn toggle_set(&mut self, id: &str, trigger: Trigger) -> bool {
-        // 手动切换过的窗口组不再随主显示放出，也不再算进主隐藏状态。
-        self.main_followers.retain(|f| f != id);
+    /// 显示或隐藏一个窗口组；要显示的设了访问密码时先验证。找不到这个窗口组时什么都不做。
+    pub(super) fn toggle_set(&mut self, id: &str, trigger: Trigger) -> Gate {
         if self.set_stash.contains_key(id) {
-            self.count_action("set_toggle", trigger);
-            self.show_set(id, trigger);
-            return false;
+            return self.request(vec![GuardedAction::ShowSet { id: id.to_string() }], trigger);
         }
+        self.main_followers.retain(|f| f != id);
         let Some(index) = self.config.sets.iter().position(|s| s.id == id) else {
             logging::debug(&format!("{trigger}：找不到窗口组 {id}，忽略"));
-            return false;
+            return Gate::Done;
         };
+        self.cancel_auth("隐藏窗口组");
         self.count_action("set_toggle", trigger);
-        self.hide_set(index, trigger)
+        self.hide_set(index, trigger);
+        Gate::Done
+    }
+
+    /// 手动显示一个隐藏着的窗口组。
+    pub(super) fn show_set_now(&mut self, id: &str, trigger: Trigger) {
+        // 手动切换过的窗口组不再随主显示放出，也不再算进主隐藏状态。
+        self.main_followers.retain(|f| f != id);
+        self.count_action("set_toggle", trigger);
+        self.show_set(id, trigger);
     }
 
     /// 主隐藏时一并藏起此刻显示着的「跟随主隐藏」窗口组，并记下来等主显示时放出。
@@ -250,7 +263,10 @@ impl AgentState {
         }
         let mut claimed = 0;
         let mut current = self.controller.detach();
-        for stash in std::iter::once(&mut current).chain(self.deck_stash.values_mut()) {
+        let mut taken: Vec<(String, Vec<i64>)> = Vec::new();
+        for (deck, stash) in
+            std::iter::once((&self.config.active_deck, &mut current)).chain(&mut self.deck_stash)
+        {
             let mine: Vec<i64> = matched
                 .iter()
                 .copied()
@@ -258,8 +274,13 @@ impl AgentState {
                 .collect();
             if !mine.is_empty() {
                 claimed += mine.len();
-                state.absorb(stash.split_off(&mine));
+                let part = stash.split_off(&mine);
+                taken.push((deck.clone(), part.hiding_hwnds()));
+                state.absorb(part);
             }
+        }
+        for (deck, hwnds) in taken {
+            self.note_taken(&hwnds, &deck);
         }
         self.controller.reattach(current);
         self.deck_stash.retain(|_, s| !s.is_empty());
@@ -272,7 +293,7 @@ impl AgentState {
         let Some(mut state) = self.set_stash.remove(id) else {
             return;
         };
-        self.withhold_for_hidden_sets(&mut state);
+        self.withhold_for_hidden_sets(&mut state, None);
         self.withhold_for_inactive_decks(&mut state);
         let outcome = self.attach_beside_current(state);
         logging::info(&format!(
@@ -283,52 +304,197 @@ impl AgentState {
         self.sync_tray();
     }
 
-    /// 把 `state` 里只属于非当前工作区的窗口交回那个工作区的抽屉。
-    /// 同时绑在当前工作区上的、常驻的，以及不属于任何工作区的，留下来显示。
-    /// 临时归入某个非当前工作区的窗口同样回它的抽屉。
+    /// 把 `state` 里只属于非当前工作区的窗口交回那个工作区的抽屉，
+    /// 归属怎么算见 [`Self::inactive_deck_claims`]。
     fn withhold_for_inactive_decks(&mut self, state: &mut DormantState) {
         if state.is_empty() || self.config.decks.len() < 2 {
             return;
         }
-        let hidden = state.hidden_hwnds();
         let windows = self.controller.enumerate();
-        let active = self
-            .config
-            .decks
-            .iter()
-            .find(|d| d.id == self.config.active_deck)
-            .cloned()
-            .unwrap_or_default();
-        let mut keep = self.matched_hwnds(&active, &windows, &hidden);
-        // 常驻窗口在所有工作区都显示，从不回哪个工作区的抽屉。
-        keep.extend(self.pinned_hwnds(&windows, &hidden));
-        let others: Vec<Deck> = self
-            .config
-            .decks
-            .iter()
-            .filter(|d| d.id != active.id)
-            .cloned()
-            .collect();
-        for deck in others {
-            let mut theirs = self.matched_hwnds(&deck, &windows, &hidden);
-            theirs.extend(self.adoption.members_of(&deck.id));
-            theirs.retain(|h| !keep.contains(h) && state.tracks_window(*h));
-            theirs.sort_unstable();
-            theirs.dedup();
+        for (deck, mut theirs) in self.inactive_deck_claims(&windows, &state.hidden_hwnds()) {
+            // 排在前面的工作区已经领走的不再领。
+            theirs.retain(|h| state.tracks_window(*h));
             if theirs.is_empty() {
                 continue;
             }
             logging::debug(&format!(
-                "工作区 {} 不是当前工作区，它绑着的 {} 个窗口回它的抽屉",
-                deck.id,
+                "工作区 {deck} 不是当前工作区，它绑着的 {} 个窗口回它的抽屉",
                 theirs.len()
             ));
             let part = state.split_off(&theirs);
-            self.deck_stash
-                .entry(deck.id.clone())
-                .or_default()
-                .absorb(part);
+            self.deck_stash.entry(deck).or_default().absorb(part);
         }
+    }
+
+    /// `hidden` 里各窗口归哪个非当前工作区，按优先次序列出；一个窗口可能出现不止一次。
+    ///
+    /// 绑着它的、临时收下它的工作区都算。同时绑在当前工作区上的、常驻的不归任何一个，
+    /// 该留在桌面上；从设了访问密码的工作区转来的例外，始终归那个工作区。
+    /// 常驻也不豁免设了密码的工作区：把窗口加进常驻列表不用密码。
+    fn inactive_deck_claims(
+        &self,
+        windows: &[WindowInfo],
+        hidden: &[i64],
+    ) -> Vec<(String, Vec<i64>)> {
+        let (here, inactive): (Vec<&Deck>, Vec<&Deck>) = self
+            .config
+            .decks
+            .iter()
+            .partition(|d| d.id == self.config.active_deck);
+        let mut claims: Vec<(String, Vec<i64>)> = inactive
+            .iter()
+            .filter(|d| d.guard.is_some())
+            .map(|d| (d.id.clone(), self.taken_among(hidden, &d.id)))
+            .collect();
+        let bound_here: Vec<i64> = here
+            .into_iter()
+            .flat_map(|d| self.matched_hwnds(d, windows, hidden))
+            .collect();
+        let pinned = self.pinned_hwnds(windows, hidden);
+        for deck in inactive {
+            let mut theirs = self.matched_hwnds(deck, windows, hidden);
+            theirs.extend(self.adoption.members_of(&deck.id));
+            theirs.retain(|h| {
+                hidden.contains(h)
+                    && !bound_here.contains(h)
+                    && (deck.guard.is_some() || !pinned.contains(h))
+            });
+            theirs.sort_unstable();
+            theirs.dedup();
+            claims.push((deck.id.clone(), theirs));
+        }
+        claims.retain(|(_, theirs)| !theirs.is_empty());
+        claims
+    }
+
+    /// 记下这些窗口从工作区 `deck` 的隐藏记录转到了窗口组名下。
+    /// 不论它设没设密码都记：密码可能是之后才设的。
+    fn note_taken(&mut self, hwnds: &[i64], deck: &str) {
+        for hwnd in hwnds {
+            let from = self.taken_from.entry(*hwnd).or_default();
+            if !from.iter().any(|d| d == deck) {
+                from.push(deck.to_string());
+            }
+        }
+    }
+
+    /// 工作区 `deck` 已经放出来了，从它那里转来的窗口不再算它的。
+    pub(super) fn forget_taken(&mut self, deck: &str) {
+        for from in self.taken_from.values_mut() {
+            from.retain(|d| d != deck);
+        }
+    }
+
+    /// 已不在窗口组名下的窗口，来源一并忘掉。
+    pub(super) fn prune_taken(&mut self) {
+        let sets = &self.set_stash;
+        self.taken_from
+            .retain(|h, from| !from.is_empty() && sets.values().any(|s| s.tracks_window(*h)));
+    }
+
+    /// `hwnds` 里从工作区 `deck` 转来的那些。
+    fn taken_among(&self, hwnds: &[i64], deck: &str) -> Vec<i64> {
+        hwnds
+            .iter()
+            .copied()
+            .filter(|h| {
+                self.taken_from
+                    .get(h)
+                    .is_some_and(|from| from.iter().any(|d| d == deck))
+            })
+            .collect()
+    }
+
+    /// 离开当前工作区：它的窗口若正由隐藏着的窗口组藏着，就没有跟着进它的抽屉，
+    /// 在这里记作从它那里转来的。目标工作区 `to` 也绑着的除外，它们本就留在桌面上。
+    pub(super) fn note_left_behind(&mut self, to: &Deck, windows: &[WindowInfo]) {
+        let hidden: Vec<i64> = self
+            .set_stash
+            .values()
+            .flat_map(DormantState::hiding_hwnds)
+            .collect();
+        if hidden.is_empty() {
+            return;
+        }
+        let from = self.config.active_deck.clone();
+        let mut theirs = self.adoption.members_of(&from);
+        if let Some(deck) = self.config.decks.iter().find(|d| d.id == from) {
+            theirs.extend(self.matched_hwnds(deck, windows, &hidden));
+        }
+        let shared = self.matched_hwnds(to, windows, &hidden);
+        theirs.retain(|h| hidden.contains(h) && !shared.contains(h));
+        self.note_taken(&theirs, &from);
+    }
+
+    /// 主隐藏藏起了当前工作区：先前已由窗口组藏着的、当前工作区也绑着的窗口不会进它的记录，
+    /// 在这里记作从它那里转来的，否则放出那个窗口组就绕过了它的密码。
+    pub(super) fn note_held_by_sets(&mut self, windows: &[WindowInfo]) {
+        if !self.controller.is_hidden() {
+            return;
+        }
+        let hidden: Vec<i64> = self
+            .set_stash
+            .values()
+            .flat_map(DormantState::hiding_hwnds)
+            .collect();
+        if hidden.is_empty() {
+            return;
+        }
+        let active = self.config.active_deck.clone();
+        let Some(deck) = self.config.decks.iter().find(|d| d.id == active) else {
+            return;
+        };
+        let mut theirs = self.matched_hwnds(deck, windows, &hidden);
+        theirs.retain(|h| hidden.contains(h));
+        self.note_taken(&theirs, &active);
+    }
+
+    /// 窗口组藏着的窗口里，除了窗口组自己，放出来还牵涉到哪些组：窗口 → 那些组。
+    ///
+    /// 转来的算它原先的工作区；`by_rule` 时再按此刻的规则算上它该回的非当前工作区，
+    /// 以及也绑着它、设了访问密码且隐藏着的窗口组。显示窗口组时后两种窗口会被留下、
+    /// 不露面，用不着算；恢复工具与退出则不管归属，一概放出。
+    pub(super) fn set_windows_claims(&self, by_rule: bool) -> HashMap<i64, Vec<String>> {
+        let mut claims = self.taken_from.clone();
+        let hidden: Vec<i64> = self
+            .set_stash
+            .values()
+            .flat_map(DormantState::hiding_hwnds)
+            .collect();
+        if !by_rule || hidden.is_empty() {
+            return claims;
+        }
+        let windows = self.controller.enumerate();
+        let mut bound = self.inactive_deck_claims(&windows, &hidden);
+        bound.extend(
+            self.config
+                .sets
+                .iter()
+                .filter(|s| s.guard.is_some() && self.set_stash.contains_key(&s.id))
+                .map(|s| (s.id.clone(), self.matched_hwnds(s, &windows, &hidden))),
+        );
+        for (group, hwnds) in bound {
+            for hwnd in hwnds {
+                claims.entry(hwnd).or_default().push(group.clone());
+            }
+        }
+        claims
+    }
+
+    /// 把 `state` 里从当前工作区转来的窗口还给它继续藏着。
+    /// 只在它设了访问密码、而这次放出又没问过密码时用。
+    fn withhold_for_guarded_current(&mut self, state: &mut DormantState) {
+        let active = self.config.active_deck.clone();
+        if !self.is_guarded(&active) {
+            return;
+        }
+        let theirs = self.taken_among(&state.hidden_hwnds(), &active);
+        if theirs.is_empty() {
+            return;
+        }
+        let mut current = self.controller.detach();
+        current.absorb(state.split_off(&theirs));
+        self.controller.reattach(current);
     }
 
     /// 恢复一份记录而不碰控制器上当前工作区的那份。
@@ -341,7 +507,12 @@ impl AgentState {
 
     /// 把 `state` 里也属于某个隐藏着的窗口组的窗口摘出来，并进那个窗口组的抽屉。
     /// 任何一份记录（窗口组、工作区、隐藏热键）恢复之前都先过这一道。
-    pub(super) fn withhold_for_hidden_sets(&mut self, state: &mut DormantState) {
+    /// `from` 为 `state` 所属的工作区，转手后要记着来源时才给；它已经解锁、正要放出来时不必。
+    pub(super) fn withhold_for_hidden_sets(
+        &mut self,
+        state: &mut DormantState,
+        from: Option<&str>,
+    ) {
         if self.set_stash.is_empty() || state.is_empty() {
             return;
         }
@@ -364,6 +535,9 @@ impl AgentState {
                 continue;
             }
             let part = state.split_off(&claimed);
+            if let Some(deck) = from {
+                self.note_taken(&part.hiding_hwnds(), deck);
+            }
             logging::debug(&format!(
                 "窗口组 {} 仍隐藏着，它也绑着的 {} 个窗口继续藏着",
                 set.id,
@@ -376,12 +550,12 @@ impl AgentState {
     }
 
     /// 控制器当前那份记录（隐藏热键藏起来的）恢复之前过一遍 [`Self::withhold_for_hidden_sets`]。
-    pub(super) fn withhold_current_for_hidden_sets(&mut self) {
+    pub(super) fn withhold_current_for_hidden_sets(&mut self, from: Option<&str>) {
         if self.set_stash.is_empty() {
             return;
         }
         let mut current = self.controller.detach();
-        self.withhold_for_hidden_sets(&mut current);
+        self.withhold_for_hidden_sets(&mut current, from);
         self.controller.reattach(current);
     }
 
@@ -505,7 +679,8 @@ impl AgentState {
             .collect()
     }
 
-    /// 放回已被删除的窗口组扣着的窗口。
+    /// 放回已被删除的窗口组扣着的窗口。也归别处管的照 [`Self::show_set`] 的规矩留给别处；
+    /// 删除不问密码，从设了密码的当前工作区转来的也还给它继续藏着。
     pub(super) fn release_orphan_sets(&mut self) {
         let orphans: Vec<String> = self
             .set_stash
@@ -514,7 +689,11 @@ impl AgentState {
             .cloned()
             .collect();
         for id in orphans {
-            if let Some(state) = self.set_stash.remove(&id) {
+            if let Some(mut state) = self.set_stash.remove(&id) {
+                self.withhold_for_hidden_sets(&mut state, None);
+                // 先还给设了密码的当前工作区，免得被别的也绑着它、没设密码的工作区领走。
+                self.withhold_for_guarded_current(&mut state);
+                self.withhold_for_inactive_decks(&mut state);
                 let outcome = self.attach_beside_current(state);
                 logging::info(&format!(
                     "窗口组 {id} 已被删除，放回它扣着的 {} 个窗口",

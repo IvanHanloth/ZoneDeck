@@ -8,6 +8,9 @@ let mockStatus = {running: true, config_rev: 3, active_deck: "a", auto_hide_enab
 let mockDisk = null;
 /** regex_breadth 的应答：命中数超过 100 即判为过宽。 */
 let mockBreadth = 0;
+const DONE = {outcome: "done", message: null};
+/** save_config 的应答：返回结果，或抛出错误代号。 */
+let mockSave = () => DONE;
 
 vi.mock("../ipc/index.js", () => ({
   IN_TAURI: false,
@@ -19,8 +22,13 @@ vi.mock("../ipc/index.js", () => ({
       case "load_config":
         return Promise.resolve({config: structuredClone(mockDisk)});
       case "save_config":
-        mockDisk = structuredClone(args.config);
-        return Promise.resolve(null);
+        try {
+          const outcome = mockSave(args.config);
+          mockDisk = structuredClone(args.config);
+          return Promise.resolve(outcome);
+        } catch (e) {
+          return Promise.reject(e);
+        }
       case "regex_breadth":
         return Promise.resolve((args?.patterns ?? []).map(() => mockBreadth));
       default:
@@ -38,6 +46,7 @@ const {
   flushSave,
   resetTrackingBaseline,
   scheduleSave,
+  switchHeld,
   syncConfigFromCore,
 } = await import("./save.svelte.js");
 
@@ -68,6 +77,7 @@ beforeEach(async () => {
   app.errorReport = null;
   app.broadPatterns = new Set();
   mockBreadth = 0;
+  mockSave = () => DONE;
   mockStatus = status(3);
   mockDisk = config();
   app.config = config();
@@ -170,6 +180,79 @@ describe("自动保存", () => {
     expect(await save()).toBe(false);
     expect(saves()).toBe(0);
     expect(app.errorReport).toMatchObject({message: t("state.saveFailed")});
+  });
+
+  it("动了没输对密码的访问密码被后端拒绝：界面恢复成磁盘上的样子，不再重试", async () => {
+    const guard = {method: "text", salt: "0", hash: "0", rounds: 1, length: 0};
+    mockDisk.decks[0].guard = guard;
+    await syncConfigFromCore(status(4));
+    mockStatus = status(4);
+    delete app.config.decks[0].guard;
+    mockSave = () => {
+      throw "guard_locked";
+    };
+    expect(await save()).toBe(false);
+    expect(toastState).toMatchObject({message: t("guard.saveRejected"), error: true});
+    expect(app.errorReport).toBeNull();
+    expect(app.config.decks[0].guard).toEqual(guard);
+    // 换回磁盘内容引出的那次自动保存没有要写的改动，到此为止。
+    expect(await save()).toBe(true);
+    expect(saves()).toBe(1);
+  });
+
+  it("核心把启用工作区改回去等密码：界面跟上，之后的保存不再把它推过去", async () => {
+    mockDisk.decks.push({id: "b", name: "", hotkey: "", order: 1, window_rules: [], process_rules: [], overrides: {}});
+    await syncConfigFromCore(status(4));
+    mockStatus = status(4);
+    app.config.active_deck = "b";
+    mockSave = () => ({outcome: "auth_required", message: null});
+    expect(await save()).toBe(true);
+    expect(toastState.message).toBe(t("guard.pending"));
+    // 核心：改回原工作区并落盘，版本加一。
+    mockDisk.active_deck = "a";
+    mockStatus = status(5);
+    expect(await syncConfigFromCore(mockStatus)).toBe(false);
+    expect(app.config.active_deck).toBe("a");
+    mockSave = () => DONE;
+    expect(await save()).toBe(true);
+    expect(saves()).toBe(1);
+    app.config.setting.hide_current = false;
+    expect(await save()).toBe(true);
+    expect(mockDisk.active_deck).toBe("a");
+  });
+
+  it("核心要不了密码：算已落盘并说明原因，不重试；界面安静地跟着改回去", async () => {
+    mockDisk.decks.push({id: "b", name: "", hotkey: "", order: 1, window_rules: [], process_rules: [], overrides: {}});
+    await syncConfigFromCore(status(4));
+    mockStatus = status(4);
+    app.config.active_deck = "b";
+    mockSave = () => ({outcome: "done", message: "当前版本不支持这种验证方式"});
+    expect(await save()).toBe(true);
+    expect(toastState).toMatchObject({message: "当前版本不支持这种验证方式", error: true});
+    expect(app.errorReport).toBeNull();
+    expect(switchHeld()).toBe(true);
+    expect(await save()).toBe(true);
+    expect(saves()).toBe(1);
+    mockDisk.active_deck = "a";
+    expect(await syncConfigFromCore(status(5))).toBe(false);
+    expect(app.config.active_deck).toBe("a");
+    expect(switchHeld()).toBe(false);
+    // 此后核心真的切换了，照常告知。
+    mockDisk.active_deck = "b";
+    expect(await syncConfigFromCore({...status(6), active_deck: "b"})).toBe(true);
+  });
+
+  it("没换工作区的保存带回说明：只提示，之后核心切换照常告知", async () => {
+    mockDisk.decks.push({id: "b", name: "", hotkey: "", order: 1, window_rules: [], process_rules: [], overrides: {}});
+    await syncConfigFromCore(status(4));
+    mockStatus = status(4);
+    app.config.setting.hide_current = false;
+    mockSave = () => ({outcome: "done", message: "重新加载配置失败"});
+    expect(await save()).toBe(true);
+    expect(toastState.message).toBe("重新加载配置失败");
+    expect(switchHeld()).toBe(false);
+    mockDisk.active_deck = "b";
+    expect(await syncConfigFromCore({...status(5), active_deck: "b"})).toBe(true);
   });
 
   it("核心状态在「正则过宽」弹窗之后才取", async () => {

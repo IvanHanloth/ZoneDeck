@@ -14,6 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PWSTR};
 use zonedeck_common::{NO_TITLE, WindowInfo};
 
+use crate::ui::guard_prompt::is_guard_prompt;
 use zonedeck_domain::ports::{Placement, Restore, WindowManager};
 
 const PATH_BUF_LEN: usize = 1024;
@@ -187,6 +188,10 @@ unsafe extern "system" fn owner_pair_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 }
 
 unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // 密码输入框不得被规则、前台捎带、临时归属或恢复工具当成普通窗口藏掉。
+    if is_guard_prompt(hwnd) {
+        return BOOL(1);
+    }
     unsafe {
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
         let has_owner = GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid());
@@ -367,7 +372,12 @@ impl WindowManager for WindowsWindowManager {
     }
 
     fn foreground(&self) -> i64 {
-        unsafe { hwnd_to_i64(GetForegroundWindow()) }
+        let hwnd = unsafe { GetForegroundWindow() };
+        // 枚举不到的前台窗口也会被「捎带前台窗口」带上，密码输入框须在这里一并排除。
+        if is_guard_prompt(hwnd) {
+            return 0;
+        }
+        hwnd_to_i64(hwnd)
     }
 
     fn is_window(&self, hwnd: i64) -> bool {

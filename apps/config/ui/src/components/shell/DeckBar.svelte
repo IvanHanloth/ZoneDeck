@@ -6,7 +6,9 @@
     import IconCheck from "~icons/lucide/check";
     import IconChevronDown from "~icons/lucide/chevron-down";
     import IconChevronRight from "~icons/lucide/chevron-right";
+    import IconLock from "~icons/lucide/lock";
     import ListboxFlyout from "../fluent/ListboxFlyout.svelte";
+    import GuardMark from "../widgets/GuardMark.svelte";
     import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {exitDeck} from "../../lib/stores/app.svelte.js";
@@ -27,6 +29,8 @@
         groupsOf(kind).map((d) => ({
             value: d.id,
             label: deckName(d),
+            icon: d.guard ? IconLock : null,
+            iconLabel: t("guard.mark"),
             hint: isSet
                 ? (isSetHidden(d.id) ? t("sets.hidden") : "")
                 : (d.id === activeDeckId() ? t("home.active") : ""),
@@ -49,9 +53,9 @@
         trigger?.focus();
     }
 
-    /** 启用后「启用」按钮随即卸载，焦点移到名称上。 */
+    /** 启用后「启用」按钮随即卸载，焦点移到名称上；在等访问密码时还没切换，焦点不动。 */
     async function activate() {
-        switchDeck(deck.id);
+        if (!switchDeck(deck.id)) return;
         await tick();
         trigger?.focus();
     }
@@ -71,7 +75,9 @@
                 class="crumb deck"
                 class:open
                 role="combobox"
-                aria-labelledby="deck-picker-label deck-picker-name"
+                aria-labelledby={deck?.guard
+                    ? "deck-picker-label deck-picker-name deck-picker-guard"
+                    : "deck-picker-label deck-picker-name"}
                 aria-controls="deck-picker-list"
                 aria-haspopup="listbox"
                 aria-expanded={open}
@@ -80,6 +86,9 @@
                 onkeydown={(e) => listbox.onkey(e)}
         >
             <span class="name" id="deck-picker-name" title={name}>{name}</span>
+            {#if deck?.guard}
+                <span class="guard" id="deck-picker-guard"><GuardMark group={deck} size={13}/></span>
+            {/if}
             <span class="caret" aria-hidden="true"><IconChevronDown height="14" width="14"/></span>
         </button>
         <span class="sep" aria-hidden="true"><IconChevronRight height="14" width="14"/></span>
@@ -191,6 +200,12 @@
     .page {
         flex: none;
         white-space: nowrap;
+    }
+
+    .guard {
+        flex: none;
+        display: inline-flex;
+        margin-left: 4px;
     }
 
     .sep,

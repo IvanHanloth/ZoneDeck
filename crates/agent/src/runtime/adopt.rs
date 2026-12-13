@@ -339,16 +339,21 @@ impl AgentState {
     }
 
     /// 只因切换工作区才寄存在抽屉里的常驻窗口放出来：它们在所有工作区都该显示。
-    /// 隐藏热键与窗口组藏着的不动。
+    /// 隐藏热键与窗口组藏着的不动，设了访问密码的工作区抽屉里的也不动。
     pub(super) fn release_pinned_from_drawers(&mut self) {
         if self.config.pinned_windows.is_empty() || self.switch_hidden.is_empty() {
             return;
         }
         let windows = self.controller.enumerate();
-        let hidden: Vec<i64> = self
+        let ids: Vec<String> = self
             .deck_stash
-            .values()
-            .flat_map(|s| s.hidden_hwnds())
+            .keys()
+            .filter(|id| !self.is_guarded(id))
+            .cloned()
+            .collect();
+        let hidden: Vec<i64> = ids
+            .iter()
+            .flat_map(|id| self.deck_stash[id].hidden_hwnds())
             .collect();
         let pinned: Vec<i64> = self
             .pinned_hwnds(&windows, &hidden)
@@ -358,7 +363,6 @@ impl AgentState {
         if pinned.is_empty() {
             return;
         }
-        let ids: Vec<String> = self.deck_stash.keys().cloned().collect();
         for id in ids {
             let Some(stash) = self.deck_stash.get_mut(&id) else {
                 continue;
@@ -375,7 +379,7 @@ impl AgentState {
             for h in &mine {
                 self.switch_hidden.remove(h);
             }
-            self.withhold_for_hidden_sets(&mut part);
+            self.withhold_for_hidden_sets(&mut part, None);
             let outcome = self.attach_beside_current(part);
             logging::info(&format!(
                 "常驻窗口在所有工作区都显示，从工作区 {id} 的抽屉放出 {} 个",

@@ -1,6 +1,6 @@
 <script>
   // Fluent TextBox：聚焦时底边长出 2px accent 下划线，而非整圈描边。
-  // suffix 供数字框挂单位（"毫秒""分钟"）。
+  // suffix 供数字框挂单位（"毫秒""分钟"）。type="password" 时不让 WebView 记住或填充内容。
   let {
     value = $bindable(""),
     type = "text",
@@ -17,6 +17,8 @@
     maxlength = undefined,
     spellcheck = false,
     width = "",
+    /** 放在对话框里时，打开后焦点落在这里。 */
+    autofocus = false,
     onblur = undefined,
     oninput = undefined,
   } = $props();
@@ -36,9 +38,24 @@
       {oninput}
       aria-label={ariaLabel || null}
     />
+  {:else if type === "password"}
+    <input
+      type="password"
+      autocomplete="new-password"
+      data-autofocus={autofocus ? "" : null}
+      bind:value
+      {placeholder}
+      {disabled}
+      {maxlength}
+      {onblur}
+      {oninput}
+      aria-invalid={invalid || null}
+      aria-label={ariaLabel || null}
+    />
   {:else}
     <input
       type="text"
+      data-autofocus={autofocus ? "" : null}
       bind:value
       {placeholder}
       {disabled}

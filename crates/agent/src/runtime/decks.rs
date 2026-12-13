@@ -4,28 +4,39 @@
 //! 里休眠。切换即一次交接：先把当前这份收好，再把目标那份取回来。
 //! 顶层配置是启用工作区的生效副本，见 `Config::normalize`。
 
-use windows::Win32::Foundation::HWND;
 use zonedeck_common::config::DEFAULT_DECK_ID;
 use zonedeck_common::{Config, Deck, WindowInfo, log_warn};
-use zonedeck_domain::hide::{ExternalShow, ShowOutcome, TargetMode, resolve_targets_with};
+use zonedeck_domain::hide::{
+    ExternalShow, HidePlan, ShowOutcome, Target, TargetMode, resolve_targets_with,
+};
 use zonedeck_domain::ports::Restore;
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 use zonedeck_platform::ui::osd::Osd;
 
+use super::guard::{Gate, GuardedAction};
 use super::{AgentState, MENU_DECK_BASE, Trigger, menu};
 
 impl AgentState {
-    /// 切换到指定工作区：收起当前工作区 → 换配置 → 恢复目标工作区上次收起的窗口，
+    /// 切换到指定工作区；目标设了访问密码时先验证。
+    pub(super) fn switch_deck(&mut self, id: &str, trigger: Trigger) -> Gate {
+        self.request(
+            vec![GuardedAction::SwitchDeck { id: id.to_string() }],
+            trigger,
+        )
+    }
+
+    /// 收起当前工作区 → 换配置 → 恢复目标工作区上次收起的窗口，
     /// 随后落盘、重装热键并对齐托盘图标。
-    pub(super) fn switch_deck(&mut self, hwnd: HWND, id: &str, trigger: Trigger) -> bool {
+    pub(super) fn switch_deck_now(&mut self, id: &str, trigger: Trigger) {
+        let hwnd = self.hwnd;
         if id == self.config.active_deck {
             logging::debug(&format!("{trigger}：目标工作区已是当前工作区，不动作"));
-            return false;
+            return;
         }
         let Some(to) = self.config.decks.iter().find(|d| d.id == id).cloned() else {
             log_warn!("{trigger}：找不到工作区 {id}，忽略这次切换");
-            return false;
+            return;
         };
 
         let from = self.stash_current_deck(&to);
@@ -61,7 +72,6 @@ impl AgentState {
                 &[("name", &name)],
             );
         }
-        true
     }
 
     /// 在鼠标所在显示器中央闪一下工作区的序号与名称。窗口首次用到时才创建，
@@ -92,23 +102,16 @@ impl AgentState {
     /// 目标工作区 `to` 也绑着的窗口与进程不收：还露着的留在桌面上，已经藏起来的
     /// （当前工作区先前被隐藏热键藏过）当场交给目标工作区放出来，不进旧工作区的抽屉，
     /// 免得切回旧工作区时再被「恢复」一次。常驻窗口在所有工作区都显示，同样对待。
+    /// 当前工作区设了访问密码时已经藏起来的一律不交：离开它不问密码，交出去就等于绕过了。
     pub(super) fn stash_current_deck(&mut self, to: &Deck) -> String {
         let windows = self.controller.enumerate();
         let mut spared = self.spared_by(to, &windows);
         self.spare_pinned(&windows, &mut spared);
         let temporaries = self.temporary_targets(&self.config.active_deck, &windows, &spared);
-        let plan = if !self.controller.is_hidden() {
-            Some(self.apply_hide_sparing(Trigger::DeckSwitch, &windows, &spared, &temporaries))
-        } else if !temporaries.is_empty() {
-            // 隐藏热键已经藏过规则命中的窗口，这里只补上临时成员。
-            let plan = self.hide_targets_sparing(&temporaries, &windows, &spared.pids);
-            logging::debug(&format!(
-                "切换工作区：当前工作区已被隐藏热键藏起，另收起 {} 个临时归入它的窗口",
-                plan.fresh.len()
-            ));
-            Some(plan)
+        let plan = if self.controller.is_hidden() {
+            self.hide_leftovers(&windows, &spared, temporaries)
         } else {
-            None
+            Some(self.apply_hide_sparing(Trigger::DeckSwitch, &windows, &spared, &temporaries))
         };
         if let Some(plan) = plan {
             self.switch_hidden.extend(
@@ -118,6 +121,10 @@ impl AgentState {
                     .map(|t| t.hwnd),
             );
         }
+        // 也属于隐藏着的窗口组的窗口不跟着交出去。
+        let from = self.config.active_deck.clone();
+        self.withhold_current_for_hidden_sets(Some(&from));
+        self.note_left_behind(to, &windows);
         let handed = self.controller.hand_over(&spared.hwnds, &spared.pids);
         if handed > 0 {
             logging::info(&format!(
@@ -125,12 +132,40 @@ impl AgentState {
                 to.id
             ));
         }
-        let from = std::mem::take(&mut self.config.active_deck);
+        self.config.active_deck.clear();
         let dormant = self.controller.detach();
         if !dormant.is_empty() {
             self.deck_stash.insert(from.clone(), dormant);
         }
         from
+    }
+
+    /// 切走时当前工作区已经藏着东西：隐藏热键藏起的未必是全部（「隐藏前台窗口」只藏一个，
+    /// 之后也可能又开了窗口），规则命中、仍露着的连同临时成员补收起来。没有可收的返回 `None`。
+    fn hide_leftovers(
+        &mut self,
+        windows: &[WindowInfo],
+        spared: &Spared,
+        temporaries: Vec<Target>,
+    ) -> Option<HidePlan> {
+        let (mut targets, _) =
+            resolve_targets_with(&mut self.config, windows, 0, TargetMode::RulesOnly);
+        // 本来就不可见的在上一轮隐藏时已经记过，不再添一遍 Skip 记录。
+        targets.retain(|t| {
+            windows.iter().any(|w| w.hwnd == t.hwnd && w.visible)
+                && !spared.hwnds.contains(&t.hwnd)
+                && !self.tracked_anywhere(t.hwnd)
+        });
+        targets.extend(temporaries);
+        if targets.is_empty() {
+            return None;
+        }
+        let plan = self.hide_targets_sparing(&targets, windows, &spared.pids);
+        logging::debug(&format!(
+            "切换工作区：当前工作区已藏着东西，补收 {} 个仍露着的窗口",
+            plan.fresh.len()
+        ));
+        Some(plan)
     }
 
     /// 工作区 `to` 的规则此刻命中的窗口与它们的进程。
@@ -152,7 +187,10 @@ impl AgentState {
             process_rules: to.process_rules.clone(),
             ..self.config.clone()
         };
-        let (targets, _) = resolve_targets_with(&mut probe, &windows, 0, TargetMode::RulesOnly);
+        let (mut targets, _) = resolve_targets_with(&mut probe, &windows, 0, TargetMode::RulesOnly);
+        if self.is_guarded(&self.config.active_deck) {
+            targets.retain(|t| !hidden.contains(&t.hwnd));
+        }
         let hwnds: Vec<i64> = targets.iter().map(|t| t.hwnd).collect();
         let mut pids: Vec<u32> = targets.iter().map(|t| t.pid).filter(|p| *p != 0).collect();
         pids.sort_unstable();
@@ -161,11 +199,13 @@ impl AgentState {
     }
 
     /// 把常驻窗口与它们的进程并进 `spared`：切换时不藏，已藏着的交给目标工作区放出来。
+    /// 当前工作区设了访问密码时，已藏着的不因常驻就放出来。
     fn spare_pinned(&self, windows: &[WindowInfo], spared: &mut Spared) {
         let hidden = self.controller.hidden_hwnds();
         let pinned = self.pinned_hwnds(windows, &hidden);
+        let locked = self.is_guarded(&self.config.active_deck);
         for hwnd in pinned {
-            if spared.hwnds.contains(&hwnd) {
+            if spared.hwnds.contains(&hwnd) || (locked && hidden.contains(&hwnd)) {
                 continue;
             }
             spared.hwnds.push(hwnd);
@@ -230,13 +270,26 @@ impl AgentState {
 
     /// 从抽屉里取出某个工作区上次藏起来的东西并全部恢复；没有记录时返回 `None`。
     pub(super) fn restore_deck(&mut self, id: &str) -> Option<ShowOutcome> {
+        // 它成了当前工作区并放出来了，窗口组手里那些也就不必再替它守着。
+        self.forget_taken(id);
         let mut state = self.deck_stash.remove(id)?;
         for hwnd in state.hidden_hwnds() {
             self.switch_hidden.remove(&hwnd);
         }
         // 也属于隐藏着的窗口组的窗口不跟着回来。
-        self.withhold_for_hidden_sets(&mut state);
+        self.withhold_for_hidden_sets(&mut state, None);
         Some(self.controller.attach(state))
+    }
+
+    /// 把某个工作区的抽屉原样搬到控制器手上，一个窗口都不放出来：它成了当前工作区，
+    /// 但仍处于隐藏状态。控制器此时应当是空的。
+    pub(super) fn take_drawer_hidden(&mut self, id: &str) {
+        if let Some(state) = self.deck_stash.remove(id) {
+            for hwnd in state.hidden_hwnds() {
+                self.switch_hidden.remove(&hwnd);
+            }
+            self.controller.reattach(state);
+        }
     }
 
     /// 恢复已删除工作区寄存着的窗口；临时归入它的窗口随之解除归属，成为不属于任何工作区的窗口。
@@ -305,19 +358,48 @@ impl AgentState {
     }
 
     /// 循环切到下一个工作区；只有一个工作区时不动作。
-    pub(super) fn cycle_deck(&mut self, hwnd: HWND, trigger: Trigger) {
-        let decks = &self.config.decks;
-        if decks.len() < 2 {
-            logging::debug(&format!("{trigger}：只有一个工作区，无处可切"));
-            return;
+    /// 正等着验证切去某个工作区时从它往后走，没有密码的人才越得过它。
+    /// 没法向用户要密码的工作区不会有验证可等，当场越过，否则循环永远卡在它前面；
+    /// 转了一圈都走不通才告诉用户。
+    pub(super) fn cycle_deck(&mut self, trigger: Trigger) -> Gate {
+        let active = self.config.active_deck.clone();
+        let mut from = self.pending_switch().unwrap_or(&active).to_string();
+        let mut refused: Option<String> = None;
+        for _ in 0..self.config.decks.len() {
+            let Some(next) = next_deck(&self.config.decks, &from, &active) else {
+                break;
+            };
+            if next == active && refused.is_some() {
+                break;
+            }
+            let action = GuardedAction::SwitchDeck { id: next.clone() };
+            match self.try_request(vec![action], trigger) {
+                Gate::Refused(message) => {
+                    refused.get_or_insert(message);
+                    from = next;
+                }
+                gate => return gate,
+            }
         }
-        let current = decks
-            .iter()
-            .position(|d| d.id == self.config.active_deck)
-            .unwrap_or(0);
-        let next = decks[(current + 1) % decks.len()].id.clone();
-        self.switch_deck(hwnd, &next, trigger);
+        match refused {
+            Some(message) => self.announce(Gate::Refused(message)),
+            None => {
+                logging::debug(&format!("{trigger}：只有一个工作区，无处可切"));
+                Gate::Done
+            }
+        }
     }
+}
+
+/// 循环次序里 `from` 的下一个工作区；`from` 已被删掉时从 `active` 算起。
+/// 只有一个工作区时返回 `None`。
+fn next_deck(decks: &[Deck], from: &str, active: &str) -> Option<String> {
+    if decks.len() < 2 {
+        return None;
+    }
+    let at = |id: &str| decks.iter().position(|d| d.id == id);
+    let current = at(from).or_else(|| at(active)).unwrap_or(0);
+    Some(decks[(current + 1) % decks.len()].id.clone())
 }
 
 /// 切换工作区时留在桌面上的东西：目标工作区也绑着的窗口与它们的进程。
@@ -445,6 +527,21 @@ mod tests {
             .collect();
         let id = unique_deck_id(&decks, "deck-2".to_string());
         assert!(!decks.iter().any(|d| d.id == id), "撞名时须换一个: {id}");
+    }
+
+    /// 在 default 上按循环键停在 deck-2 的密码前，再按就越过它；转完一圈回到当前工作区。
+    #[test]
+    fn cycling_goes_on_from_the_deck_waiting_for_its_password() {
+        let decks = sample_decks();
+        let next = |from: &str| next_deck(&decks, from, DEFAULT_DECK_ID).unwrap();
+        assert_eq!(next(DEFAULT_DECK_ID), "deck-2");
+        assert_eq!(next("deck-2"), "deck-3");
+        assert_eq!(next("deck-3"), DEFAULT_DECK_ID);
+        assert_eq!(next("gone"), "deck-2", "等着的那个已被删掉");
+        assert_eq!(
+            next_deck(&decks[..1], DEFAULT_DECK_ID, DEFAULT_DECK_ID),
+            None
+        );
     }
 
     /// 未命名的默认工作区、未命名的普通工作区、有名字的工作区各一个。

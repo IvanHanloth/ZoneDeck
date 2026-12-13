@@ -99,7 +99,7 @@ pub struct Palette {
     pub title: COLORREF,
 }
 
-const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
+pub(super) const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     COLORREF(r as u32 | (g as u32) << 8 | (b as u32) << 16)
 }
 
@@ -149,7 +149,7 @@ fn font_face() -> PCWSTR {
     }
 }
 
-fn create_font(px: i32, weight: i32) -> HFONT {
+pub(super) fn create_font(px: i32, weight: i32) -> HFONT {
     unsafe {
         CreateFontW(
             -px,
@@ -335,7 +335,7 @@ fn osd_state<'a>(hwnd: HWND) -> Option<&'a mut OsdState> {
 
 /// 某点所在显示器的有效 DPI；查不到时按 96。代理进程声明了 Per-Monitor V2，
 /// 这里拿到的就是该显示器的真实缩放。
-fn monitor_dpi(pt: POINT) -> u32 {
+pub(super) fn monitor_dpi(pt: POINT) -> u32 {
     let (mut x, mut y) = (96u32, 96u32);
     unsafe {
         let monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);

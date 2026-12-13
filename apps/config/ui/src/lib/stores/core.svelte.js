@@ -9,6 +9,7 @@ import * as analytics from "../services/analytics.js";
 import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
 import {syncConfigFromCore} from "./save.svelte.js";
+import {ERR_AUTH_CANCELLED} from "../domain/guard.js";
 import {refreshWindows} from "./windows.svelte.js";
 import {refreshTemporaryIfShown} from "./temporary.svelte.js";
 
@@ -82,9 +83,61 @@ export async function startCore(elevated) {
   }
 }
 
+/** 核心等密码期间的轮询间隔。 */
+const AUTH_POLL_MS = 600;
+/** 跟进的上限；密码窗口一直开着没人理时，交回平常的轮询。 */
+const AUTH_FOLLOW_MS = 120_000;
+let authTimer = null;
+
+/**
+ * 核心在等访问密码：提示一声，并加快轮询，通过或取消后界面随即跟上。
+ * 按键方式没有弹窗，所以提示不说「在弹出的窗口里输入」。
+ */
+export function awaitAuth() {
+  toast(t("guard.pending"), { long: true });
+  clearInterval(authTimer);
+  const deadline = Date.now() + AUTH_FOLLOW_MS;
+  authTimer = setInterval(async () => {
+    const status = await invoke("core_status").catch(() => null);
+    if (status?.auth_pending && Date.now() < deadline) return;
+    clearInterval(authTimer);
+    refreshStatus();
+  }, AUTH_POLL_MS);
+}
+
+/** 正在等核心退出；期间不再重复请求。 */
+let leaving = false;
+
+/**
+ * 下达会让核心退出的指令。核心要先验证访问密码时，后端一直等到它真的退出才返回，
+ * 所以等待期间另行探问，及时提示用户。返回 `{ok, value}`；没做成时已提示过。
+ */
+async function leaveCore(cmd, args) {
+  if (leaving) return { ok: false };
+  leaving = true;
+  let noticed = false;
+  const probe = setInterval(async () => {
+    const status = await invoke("core_status").catch(() => null);
+    if (!leaving || noticed || !status?.auth_pending) return;
+    noticed = true;
+    toast(t("guard.pending"), { long: true });
+  }, AUTH_POLL_MS);
+  try {
+    return { ok: true, value: await invoke(cmd, args) };
+  } catch (err) {
+    if (String(err) !== ERR_AUTH_CANCELLED) throw err;
+    toast(t("guard.stillRunning"), true);
+    return { ok: false };
+  } finally {
+    clearInterval(probe);
+    leaving = false;
+  }
+}
+
 export async function restartCore(elevated) {
   try {
-    const accepted = await invoke("restart_core", { elevated });
+    const { ok, value: accepted } = await leaveCore("restart_core", { elevated });
+    if (!ok) return;
     if (accepted === false) return toast(t("state.elevationCancelled"), true);
     analytics.track("core_action", { action: "restart", elevated });
     toast(t(elevated ? "state.coreRestartingAdmin" : "state.coreRestarting"));
@@ -96,7 +149,8 @@ export async function restartCore(elevated) {
 
 export async function quitCore() {
   try {
-    await invoke("quit_core");
+    const { ok } = await leaveCore("quit_core");
+    if (!ok) return;
     analytics.track("core_action", { action: "quit" });
     toast(t("state.coreQuitRequested"));
     setTimeout(refreshStatus, 800);
@@ -158,10 +212,13 @@ export async function refreshStatus() {
       auto_hide_enabled: false,
       active_deck: "",
       config_rev: 0,
+      hidden_sets: [],
+      auth_pending: false,
     };
   }
   if (await syncConfigFromCore(app.status)) {
-    toast(t("state.deckSwitchedByCore"));
+    // 还在等密码：核心只是把启用工作区改了回去，并没有切换。
+    if (!app.status.auth_pending) toast(t("state.deckSwitchedByCore"));
     refreshWindows().catch(() => {});
   }
   // 临时窗口随核心状态一起回读，只在看得到它们的页面上。

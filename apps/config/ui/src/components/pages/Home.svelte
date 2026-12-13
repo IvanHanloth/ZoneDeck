@@ -16,6 +16,7 @@
   import DeckManagerDialog from "../modals/DeckManager.svelte";
   import PinnedWindowsDialog from "../modals/PinnedWindows.svelte";
   import DeckPreview from "../widgets/DeckPreview.svelte";
+  import GuardMark from "../widgets/GuardMark.svelte";
   import ContentDialog from "../fluent/ContentDialog.svelte";
   import Flyout from "../fluent/Flyout.svelte";
   import TextBox from "../fluent/TextBox.svelte";
@@ -99,9 +100,9 @@
     else if (e.key === "ArrowRight") next();
   }
 
-  /** 启用后「启用」按钮随即卸载，焦点移到同一张卡的「配置」上。 */
+  /** 启用后「启用」按钮随即卸载，焦点移到同一张卡的「配置」上；在等访问密码时还没切换，焦点不动。 */
   async function activate(deck) {
-    switchDeck(deck.id);
+    if (!switchDeck(deck.id)) return;
     await tick();
     viewport?.querySelector(".deck-card.front .configure")?.focus();
   }
@@ -253,6 +254,7 @@
           <header class="deck-head">
             <span class="deck-index type-caption">{i + 1}</span>
             <h2 class="type-body-strong deck-name">{deckName(deck)}</h2>
+            <GuardMark group={deck} />
           </header>
 
           <div class="preview-slot">

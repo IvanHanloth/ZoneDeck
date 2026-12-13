@@ -14,14 +14,16 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    EnumThreadWindows, GetClassNameW, GetMessageW, IsWindowVisible, MSG, PostMessageW,
-    PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage,
-    WINDOW_EX_STYLE, WM_QUIT, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    EnumThreadWindows, GetClassNameW, GetDlgItem, GetMessageW, IDCANCEL, IDOK, IsWindowVisible,
+    MSG, PostMessageW, PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, SendMessageW,
+    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_GETTEXTLENGTH, WM_QUIT,
+    WM_SETTEXT, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{BOOL, PCWSTR, w};
 use zonedeck_agent::{AgentOptions, run};
 use zonedeck_common::ipc::{Command, PipeClient, Response, TemporaryGroup};
 use zonedeck_common::{Config, DeckScope, MouseSetting};
+use zonedeck_platform::ui::guard_prompt::{GUARD_PROMPT_CLASS, ID_EDIT};
 
 /// 代理窗口的类名，见 `create_agent_window`。
 const AGENT_CLASS: &str = "ZoneDeckAgentWindow";
@@ -31,6 +33,8 @@ const WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 测试用核心的兜底自动退出：用例中途失败也不会把核心留在后台。
 const AUTO_QUIT_MS: u32 = 60_000;
+/// 兜底退出定时器的 ID，与核心 `AUTO_QUIT_TIMER_ID` 一致。
+const AUTO_QUIT_TIMER_ID: usize = 10;
 
 /// 不注册热键、不装鼠标钩子；隐藏时不捎带前台窗口与配置窗口，不静音、不冻结、不降效率模式。
 /// 工作区级字段须写进全局配置，归一之后才留得住。
@@ -196,11 +200,14 @@ pub struct Status {
     pub active_deck: String,
     pub config_rev: u64,
     pub hidden_sets: Vec<String>,
+    pub auth_pending: bool,
 }
 
 /// 本进程里跑着的一个核心。
 pub struct Agent {
-    thread: JoinHandle<()>,
+    /// 退出之后为 `None`。
+    thread: Option<JoinHandle<()>>,
+    tid: u32,
     config_path: PathBuf,
     /// 代理窗口，供测试投递托盘回调与菜单命令。
     pub hwnd: HWND,
@@ -230,17 +237,16 @@ impl Agent {
             tid_tx.send(unsafe { GetCurrentThreadId() }).unwrap();
             run(options);
         });
-        let hwnd = agent_window(tid_rx.recv().expect("代理线程未上报线程 id"));
+        let tid = tid_rx.recv().expect("代理线程未上报线程 id");
+        let hwnd = agent_window(tid);
         let client = PipeClient::new(pipe);
-        assert!(
-            matches!(
-                client.send(&Command::GetState).unwrap(),
-                Response::State { .. }
-            ),
-            "核心应已就绪"
-        );
+        // 窗口先于管道建好；机器忙时中间隔得比客户端自带的重试久。
+        wait_until("核心应已就绪", || {
+            matches!(client.send(&Command::GetState), Ok(Response::State { .. }))
+        });
         Self {
-            thread,
+            thread: Some(thread),
+            tid,
             config_path: config_path.to_path_buf(),
             hwnd,
             client,
@@ -284,6 +290,7 @@ impl Agent {
                 active_deck,
                 config_rev,
                 hidden_sets,
+                auth_pending,
                 ..
             } => Status {
                 hidden,
@@ -291,6 +298,7 @@ impl Agent {
                 active_deck,
                 config_rev,
                 hidden_sets,
+                auth_pending,
             },
             other => panic!("GetStatus 应回 Status: {other:?}"),
         }
@@ -312,12 +320,17 @@ impl Agent {
             .map(|g| g.deck_id)
     }
 
-    /// 改写配置文件并让核心重载。
+    /// 改写配置文件并让核心重载，应答须是 `Ok`。
     pub fn reload_with(&self, edit: impl FnOnce(&mut Config)) {
+        assert_eq!(self.reload(edit), Response::Ok);
+    }
+
+    /// 同 [`Agent::reload_with`]，但原样返回应答。
+    pub fn reload(&self, edit: impl FnOnce(&mut Config)) -> Response {
         let mut config = Config::load(&self.config_path).unwrap();
         edit(&mut config);
         config.save(&self.config_path).unwrap();
-        self.send(Command::ReloadConfig);
+        self.client.send(&Command::ReloadConfig).unwrap()
     }
 
     /// 给代理窗口投递一条窗口消息，等同 shell 的托盘回调或菜单点击。
@@ -328,15 +341,88 @@ impl Agent {
         }
     }
 
+    /// 发一条须先验证访问密码的命令：应答须是 `AuthRequired`，且核心正等着密码。
+    pub fn ask(&self, command: Command) {
+        assert_eq!(
+            self.client.send(&command).unwrap(),
+            Response::AuthRequired,
+            "{command:?}"
+        );
+        assert!(self.status().auth_pending, "{command:?}");
+    }
+
+    /// 核心开着的密码输入框。
+    pub fn prompt(&self) -> Option<HWND> {
+        thread_window(self.tid, GUARD_PROMPT_CLASS)
+    }
+
+    /// 往密码输入框里填密码并提交。
+    pub fn enter_password(&self, password: &str) {
+        let prompt = self.prompt().expect("应有密码输入框");
+        let wide: Vec<u16> = password.encode_utf16().chain(Some(0)).collect();
+        unsafe {
+            let edit = GetDlgItem(Some(prompt), ID_EDIT).expect("输入框里应有密码栏");
+            SendMessageW(edit, WM_SETTEXT, None, Some(LPARAM(wide.as_ptr() as isize)));
+            PostMessageW(Some(prompt), WM_COMMAND, WPARAM(IDOK.0 as usize), LPARAM(0))
+                .expect("投递提交消息失败");
+        }
+    }
+
+    /// 提交一个错误的密码：须清空密码栏、继续等着。
+    pub fn enter_wrong_password(&self, password: &str) {
+        self.enter_password(password);
+        let prompt = self.prompt().expect("输错之后输入框应还在");
+        wait_until("输错之后密码栏应清空", || unsafe {
+            let edit = GetDlgItem(Some(prompt), ID_EDIT).expect("输入框里应有密码栏");
+            SendMessageW(edit, WM_GETTEXTLENGTH, None, None).0 == 0
+        });
+        assert!(self.status().auth_pending, "输错之后仍应等着");
+    }
+
+    /// 在密码输入框上点「取消」。
+    pub fn cancel_prompt(&self) {
+        let prompt = self.prompt().expect("应有密码输入框");
+        unsafe {
+            let cancel = WPARAM(IDCANCEL.0 as usize);
+            PostMessageW(Some(prompt), WM_COMMAND, cancel, LPARAM(0)).expect("投递取消消息失败");
+        }
+    }
+
     /// 发退出命令并等核心收尾。
-    pub fn quit(self) {
+    pub fn quit(mut self) {
         self.send(Command::Quit);
+        self.join();
+    }
+
+    /// 还藏着受保护的窗口时退出：输入密码之后核心才收尾。
+    pub fn quit_with_password(mut self, password: &str) {
+        self.ask(Command::Quit);
+        self.enter_password(password);
+        self.join();
+    }
+
+    fn join(&mut self) {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
         let deadline = Instant::now() + QUIT_TIMEOUT;
-        while !self.thread.is_finished() {
+        while !thread.is_finished() {
             assert!(Instant::now() < deadline, "代理线程未在退出命令后结束");
             std::thread::sleep(Duration::from_millis(50));
         }
-        self.thread.join().unwrap();
+        thread.join().unwrap();
+    }
+}
+
+/// 用例中途失败时让核心走兜底退出：它不问密码，不会留着核心与输入框等人。
+impl Drop for Agent {
+    fn drop(&mut self) {
+        if self.thread.as_ref().is_some_and(|t| !t.is_finished()) {
+            unsafe {
+                let id = WPARAM(AUTO_QUIT_TIMER_ID);
+                let _ = PostMessageW(Some(self.hwnd), WM_TIMER, id, LPARAM(0));
+            }
+        }
     }
 }
 
@@ -350,32 +436,34 @@ unsafe extern "system" fn default_proc(
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-unsafe extern "system" fn collect_agent_window(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+unsafe extern "system" fn match_class(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
+        let wanted = &mut *(lparam.0 as *mut (&str, Option<HWND>));
         let mut buf = [0u16; 64];
         let len = GetClassNameW(hwnd, &mut buf);
-        if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == AGENT_CLASS {
-            *(lparam.0 as *mut isize) = hwnd.0 as isize;
+        if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == wanted.0 {
+            wanted.1 = Some(hwnd);
             return false.into();
         }
     }
     true.into()
 }
 
+/// 指定线程上某个窗口类的窗口。
+fn thread_window(tid: u32, class: &str) -> Option<HWND> {
+    let mut wanted: (&str, Option<HWND>) = (class, None);
+    unsafe {
+        let _ = EnumThreadWindows(tid, Some(match_class), LPARAM(&raw mut wanted as isize));
+    }
+    wanted.1
+}
+
 /// 找出指定线程上的代理窗口。按线程定位，避免误伤本机正在运行的真实核心。
 fn agent_window(tid: u32) -> HWND {
     let deadline = Instant::now() + WAIT_TIMEOUT;
     loop {
-        let mut found: isize = 0;
-        unsafe {
-            let _ = EnumThreadWindows(
-                tid,
-                Some(collect_agent_window),
-                LPARAM(&mut found as *mut isize as isize),
-            );
-        }
-        if found != 0 {
-            return HWND(found as *mut std::ffi::c_void);
+        if let Some(hwnd) = thread_window(tid, AGENT_CLASS) {
+            return hwnd;
         }
         assert!(Instant::now() < deadline, "未能在代理线程上找到代理窗口");
         std::thread::sleep(Duration::from_millis(20));

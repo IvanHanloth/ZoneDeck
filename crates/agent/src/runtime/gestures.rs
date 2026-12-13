@@ -20,6 +20,7 @@ use zonedeck_domain::idle::{group_idle_step, should_auto_hide};
 use zonedeck_platform::input::mouse::{self, HookConfig, MouseTrigger};
 use zonedeck_platform::logging;
 
+use super::guard::GuardedAction;
 use super::{AUTO_HIDE_INTERVAL_MS, AUTO_HIDE_TIMER_ID, AgentState, Trigger};
 
 /// 挂起的短连击各占一个定时器：第 i 颗键用 `CLICK_DEFER_TIMER_BASE + i`。
@@ -162,6 +163,7 @@ impl AgentState {
     /// 一个手势命中的目标逐个切换：显示着的藏起来；隐藏着的只有 `restore`（按键恢复 /
     /// 角落恢复）开着才放出来。各目标的去向按触发前的状态定，前一个目标的动作已经顺带
     /// 做到的（主隐藏一并藏起了跟随它的窗口组）不再重复。
+    /// 要验证访问密码的留到最后合成一次请求：逐个请求的话，后一个会把前一个顶掉。
     pub(super) fn fire_gesture(
         &mut self,
         targets: &[GestureTarget],
@@ -172,6 +174,7 @@ impl AgentState {
             .iter()
             .map(|t| (t.clone(), self.target_hidden(t)))
             .collect();
+        let mut locked: Vec<GuardedAction> = Vec::new();
         for (target, was_hidden) in before {
             let now_hidden = self.target_hidden(&target);
             if was_hidden != now_hidden {
@@ -180,13 +183,26 @@ impl AgentState {
             if was_hidden && !restore {
                 continue;
             }
-            match target {
-                GestureTarget::Main if was_hidden => self.apply_show(trigger),
-                GestureTarget::Main => self.apply_hide(trigger),
-                GestureTarget::Set(id) => {
+            match (target, was_hidden) {
+                (GestureTarget::Main, false) => self.apply_hide(trigger),
+                (GestureTarget::Set(id), false) => {
                     self.toggle_set(&id, trigger);
                 }
+                (target, true) => {
+                    let action = match target {
+                        GestureTarget::Main => GuardedAction::ShowMain,
+                        GestureTarget::Set(id) => GuardedAction::ShowSet { id },
+                    };
+                    if self.locked_groups(std::slice::from_ref(&action)).is_empty() {
+                        self.request(vec![action], trigger);
+                    } else {
+                        locked.push(action);
+                    }
+                }
             }
+        }
+        if !locked.is_empty() {
+            self.request(locked, trigger);
         }
     }
 
@@ -217,6 +233,7 @@ impl AgentState {
             if step.hide
                 && let Some(index) = self.config.sets.iter().position(|s| s.id == id)
             {
+                self.cancel_auth("空闲自动隐藏");
                 self.hide_set(index, Trigger::Idle);
             }
         }

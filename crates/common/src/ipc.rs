@@ -10,6 +10,8 @@ pub const SUSPEND_HEARTBEAT_MS: u32 = 4_000;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
+    /// 重新读取配置文件。新配置要切去设了访问密码的工作区时，其余改动照常生效，切换这一项
+    /// 先按住：回 [`Response::AuthRequired`]，没法向用户要密码则回 [`Response::Error`]。
     ReloadConfig,
     GetState,
     GetElevation,
@@ -82,7 +84,13 @@ pub enum Response {
         /// 此刻处于隐藏状态的窗口组 id，按配置里的次序。
         #[serde(default)]
         hidden_sets: Vec<String>,
+        /// 核心正在等用户输入访问密码。
+        #[serde(default)]
+        auth_pending: bool,
     },
+    /// 该动作会放出设了访问密码的工作区或窗口组的窗口：动作尚未执行，
+    /// 核心已开始向用户索要密码，通过后自行执行。
+    AuthRequired,
     /// 切换窗口组之后，此刻处于隐藏状态的窗口组 id。
     HiddenSets {
         ids: Vec<String>,
@@ -271,6 +279,7 @@ mod tests {
                 active_deck: "default".to_string(),
                 config_rev: 7,
                 hidden_sets: vec!["set-chat".to_string()],
+                auth_pending: false,
             },
             Response::Status {
                 hidden: false,
@@ -280,6 +289,7 @@ mod tests {
                 active_deck: String::new(),
                 config_rev: 0,
                 hidden_sets: Vec::new(),
+                auth_pending: false,
             },
             Response::HiddenSets {
                 ids: vec!["set-a".to_string(), "set-b".to_string()],
@@ -310,6 +320,7 @@ mod tests {
                 active_deck: String::new(),
                 config_rev: 0,
                 hidden_sets: Vec::new(),
+                auth_pending: false,
             }
         );
     }

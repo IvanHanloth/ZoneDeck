@@ -11,6 +11,7 @@
 //! | [`sets`]      | 窗口组的显示 / 隐藏与跟随主隐藏        |
 //! | [`gestures`]  | 鼠标按键、四角与空闲隐藏的派发         |
 //! | [`hide_flow`] | 隐藏 / 恢复的编排                      |
+//! | [`guard`]     | 访问密码：放出受保护的窗口前先验证     |
 //! | [`capture`]   | 收录当前窗口                           |
 //! | [`tray_ui`]   | 托盘图标、角标与通知                   |
 //! | [`app_icons`] | 隐藏其他程序的托盘图标                 |
@@ -27,6 +28,7 @@ mod click;
 mod commands;
 mod decks;
 mod gestures;
+mod guard;
 mod hide_flow;
 mod hotkeys;
 mod log_fmt;
@@ -43,6 +45,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use decks::deck_index_from_menu_id;
+use guard::GuardedAction;
 use hotkeys::{
     HK_CAPTURE_DECK, HK_CAPTURE_WINDOWS, HK_CLOSE, HK_DECK_BASE, HK_DECK_CYCLE, HK_HIDE,
     HK_HIDE_FOREGROUND, HK_HIDE_ONLY, HK_SET_BASE, HK_SHOW_ONLY, HotkeyConflict, HotkeyRegistry,
@@ -69,6 +72,7 @@ use std::collections::{HashMap, HashSet};
 use zonedeck_platform::effects::WinEffects;
 use zonedeck_platform::effects_worker::{AsyncEffects, EffectsWorker};
 use zonedeck_platform::ui::float_window::{FLOAT_MENU, FLOAT_TOGGLE, FloatWindow, WM_APP_FLOAT};
+use zonedeck_platform::ui::guard_prompt::{self, WM_GUARD_PROMPT};
 use zonedeck_platform::ui::osd::Osd;
 
 use zonedeck_common::{log_error, log_warn};
@@ -79,6 +83,7 @@ use zonedeck_domain::usage::{USAGE_FILE_NAME, UsageStore};
 use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
 use zonedeck_platform::input::keyboard::WM_KEY_TRIGGER;
+use zonedeck_platform::input::listen::WM_GUARD_KEY;
 use zonedeck_platform::input::mouse::{BUTTON_COUNT, WM_MOUSE_TRIGGER};
 use zonedeck_platform::logging;
 use zonedeck_platform::ui::toast::{ToastSender, ToastWorker};
@@ -117,6 +122,8 @@ const SUSPEND_GUARD_TIMER_ID: usize = 12;
 const TRAY_RETRY_TIMER_ID: usize = 13;
 /// 单击后等双击判定的定时器；到点即认定为单击。
 const TRAY_CLICK_TIMER_ID: usize = 14;
+/// 监听按键序列时，长时间没有按键就取消。
+const GUARD_LISTEN_TIMER_ID: usize = 15;
 const AUTO_HIDE_INTERVAL_MS: u32 = 5000;
 const TRAY_RETRY_INTERVAL_MS: u32 = 2000;
 const IPC_REPLY_TIMEOUT: Duration = Duration::from_secs(3);
@@ -218,6 +225,10 @@ impl AgentOptions {
 }
 
 struct AgentState {
+    /// 代理窗口自己。
+    hwnd: HWND,
+    /// 冒烟与集成测试：到点自动退出，访问密码输入框也不抢焦点。
+    smoke: bool,
     config: Config,
     config_path: PathBuf,
     recovery_path: PathBuf,
@@ -269,6 +280,10 @@ struct AgentState {
     deck_stash: HashMap<String, DormantState>,
     /// 隐藏着的窗口组寄存的记录，键为窗口组 id；在这里就是隐藏着。
     set_stash: HashMap<String, DormantState>,
+    /// 窗口组藏着的窗口是从哪些工作区的隐藏记录里转来的，见 [`AgentState::note_taken`]。
+    taken_from: HashMap<i64, Vec<String>>,
+    /// 等着验证访问密码的动作，见 [`guard`]。
+    guard: guard::GuardState,
     /// 新窗口的临时归属，见 [`adopt`]。
     adoption: adopt::Adoption,
     /// 因切换工作区才藏进抽屉的窗口；与隐藏热键藏起来、随工作区一起寄存的区分开。
@@ -312,6 +327,10 @@ impl AgentState {
         }
     }
 
+    fn request_quit(&mut self, reason: &'static str, trigger: Trigger) {
+        self.request(vec![GuardedAction::Quit { reason }], trigger);
+    }
+
     fn refresh_runtime(&mut self, hwnd: HWND) {
         // 启用工作区与各窗口组的手势、空闲隐藏；关掉的通道当作没配。
         self.configure_gestures(hwnd);
@@ -346,6 +365,7 @@ fn state_cell<'a>(hwnd: HWND) -> Option<&'a RefCell<AgentState>> {
 }
 /// 退出核心。`reason` 写进会话结束标记。
 fn quit(state: &mut AgentState, hwnd: HWND, reason: &str) {
+    state.cancel_auth("核心退出");
     // 启用工作区、各工作区抽屉与各窗口组里藏着的窗口都还回来。
     let parked: Vec<String> = state.deck_stash.keys().cloned().collect();
     let mut outcomes = vec![state.controller.show()];
@@ -411,14 +431,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     match msg {
         WM_HOTKEY | WM_KEY_TRIGGER => {
             match wparam.0 as i32 {
-                HK_HIDE => state.apply_toggle(Trigger::Hotkey),
-                HK_CLOSE => quit(state, hwnd, "关闭热键"),
+                HK_HIDE => {
+                    state.apply_toggle(Trigger::Hotkey);
+                }
+                HK_CLOSE => state.request_quit("关闭热键", Trigger::Hotkey),
                 HK_HIDE_ONLY => state.apply_hide(Trigger::Hotkey),
-                HK_SHOW_ONLY => state.apply_show(Trigger::Hotkey),
+                HK_SHOW_ONLY => {
+                    state.apply_show(Trigger::Hotkey);
+                }
                 HK_HIDE_FOREGROUND => state.apply_hide_foreground(Trigger::Hotkey),
-                HK_DECK_CYCLE => state.cycle_deck(hwnd, Trigger::Hotkey),
+                HK_DECK_CYCLE => {
+                    state.cycle_deck(Trigger::Hotkey);
+                }
                 HK_CAPTURE_WINDOWS => state.apply_capture_windows(hwnd, Trigger::Hotkey),
-                HK_CAPTURE_DECK => state.apply_capture_as_deck(hwnd, Trigger::Hotkey),
+                HK_CAPTURE_DECK => state.apply_capture_as_deck(Trigger::Hotkey),
                 id if id >= HK_SET_BASE => {
                     let i = (id - HK_SET_BASE) as usize;
                     if let Some(set) = state.config.sets.get(i) {
@@ -431,7 +457,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     let i = (id - HK_DECK_BASE) as usize;
                     if let Some(deck) = state.config.decks.get(i) {
                         let target = deck.id.clone();
-                        state.switch_deck(hwnd, &target, Trigger::Hotkey);
+                        state.switch_deck(&target, Trigger::Hotkey);
                     }
                 }
                 _ => {}
@@ -450,7 +476,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 should_quit |= quit_flag;
             }
             if should_quit {
-                quit(state, hwnd, "配置程序发来退出命令");
+                quit(state, hwnd, commands::QUIT_BY_IPC);
             }
             LRESULT(0)
         }
@@ -461,17 +487,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_APP_FLOAT => {
             match wparam.0 {
                 // 双击悬浮窗触发。
-                FLOAT_TOGGLE => state.apply_toggle(Trigger::FloatWindow),
-                FLOAT_MENU => {
+                FLOAT_TOGGLE => {
+                    state.apply_toggle(Trigger::FloatWindow);
+                }
+                FLOAT_MENU => state.with_modal_menu(|_| {
                     zonedeck_platform::ui::float_window::show_float_menu(
                         hwnd,
                         MENU_SETTINGS,
                         MENU_QUIT,
                     );
-                    unsafe {
-                        let _ = PostMessageW(Some(hwnd), WM_APP_IPC, WPARAM(0), LPARAM(0));
-                    }
-                }
+                }),
                 _ => {}
             }
             LRESULT(0)
@@ -481,10 +506,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 MENU_SETTINGS => launch_settings(state, None),
                 MENU_RESTORE => launch_settings(state, Some(ARG_RESTORE)),
                 MENU_ABOUT => launch_settings(state, Some(ARG_ABOUT)),
-                MENU_TOGGLE => state.apply_toggle(Trigger::TrayMenu),
+                MENU_TOGGLE => {
+                    state.apply_toggle(Trigger::TrayMenu);
+                }
                 MENU_AUTO_HIDE => toggle_auto_hide(state, hwnd),
                 MENU_AUTOSTART => toggle_autostart(state),
-                MENU_QUIT => quit(state, hwnd, "托盘菜单"),
+                MENU_QUIT => state.request_quit("托盘菜单", Trigger::TrayMenu),
                 id if id >= MENU_SET_BASE => {
                     if let Some(set) = state.config.sets.get(id - MENU_SET_BASE) {
                         let target = set.id.clone();
@@ -496,7 +523,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         && let Some(deck) = state.config.decks.get(i)
                     {
                         let target = deck.id.clone();
-                        state.switch_deck(hwnd, &target, Trigger::TrayMenu);
+                        state.switch_deck(&target, Trigger::TrayMenu);
                     }
                 }
             }
@@ -507,9 +534,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             state.on_mouse_trigger(hwnd, wparam.0, lparam.0);
             LRESULT(0)
         }
+        WM_GUARD_PROMPT => {
+            state.on_guard_prompt(wparam.0, lparam.0);
+            LRESULT(0)
+        }
+        WM_GUARD_KEY => {
+            state.on_guard_key(wparam.0, lparam.0);
+            LRESULT(0)
+        }
         WM_TIMER => {
             match wparam.0 {
-                AUTO_QUIT_TIMER_ID => {
+                // 定时器消息谁都能投递，非冒烟运行时不认，免得绕开退出前的密码。
+                AUTO_QUIT_TIMER_ID if state.smoke => {
                     unsafe {
                         let _ = KillTimer(Some(hwnd), AUTO_QUIT_TIMER_ID);
                     }
@@ -541,6 +577,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // 双击判定窗口到点，此前那次抬起确实是单击。
                 TRAY_CLICK_TIMER_ID => click::on_click_timer(state, hwnd),
                 AUTO_HIDE_TIMER_ID => state.on_idle_tick(),
+                GUARD_LISTEN_TIMER_ID => state.on_listen_timeout(),
                 // 挂起的短连击到点：连击窗口里没有下一下。
                 id if (gestures::CLICK_DEFER_TIMER_BASE
                     ..gestures::CLICK_DEFER_TIMER_BASE + BUTTON_COUNT)
@@ -769,12 +806,16 @@ pub fn run(mut options: AgentOptions) {
         ToastWorker::spawn()
     };
     let state = Box::new(RefCell::new(AgentState {
+        hwnd,
+        smoke: options.auto_quit_ms.is_some(),
         config,
         config_path: options.config_path.clone(),
         recovery_path,
         controller: HideController::new(WindowsWindowManager, effects_worker.effects()),
         deck_stash: HashMap::new(),
         set_stash: HashMap::new(),
+        taken_from: HashMap::new(),
+        guard: guard::GuardState::default(),
         adoption: adopt::Adoption::default(),
         switch_hidden: HashSet::new(),
         main_followers: Vec::new(),
@@ -913,6 +954,9 @@ pub fn run(mut options: AgentOptions) {
             let ret = GetMessageW(&mut msg, None, 0, 0);
             if ret.0 <= 0 {
                 break;
+            }
+            if guard_prompt::translate(&msg) {
+                continue;
             }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);

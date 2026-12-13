@@ -13,6 +13,7 @@ import {
   ruleKey,
   settleDeckName,
   sharedRuleCount,
+  successorOf,
 } from "./decks.js";
 import { setLangPref, t as translate } from "../stores/i18n.svelte.js";
 
@@ -190,6 +191,24 @@ describe("replaceSummary", () => {
   it("没有规则或没有工作区时都为 0", () => {
     expect(replaceSummary({})).toEqual({ windows: 0, processes: 0 });
     expect(replaceSummary(null)).toEqual({ windows: 0, processes: 0 });
+  });
+});
+
+describe("successorOf", () => {
+  const decks = (...ids) => ids.map((id) => (id.endsWith("*") ? {id: id[0], guard: {}} : {id}));
+
+  it("取后面一个，到末尾就从头找", () => {
+    expect(successorOf(decks("a", "b", "c"), "a").id).toBe("b");
+    expect(successorOf(decks("a", "b", "c"), "c").id).toBe("a");
+  });
+
+  it("跳过设了访问密码的，全都设了就没有", () => {
+    expect(successorOf(decks("a", "b*", "c"), "a").id).toBe("c");
+    expect(successorOf(decks("a*", "b", "c*"), "b")).toBe(null);
+  });
+
+  it("被删的那个自己不算", () => {
+    expect(successorOf(decks("a"), "a")).toBe(null);
   });
 });
 

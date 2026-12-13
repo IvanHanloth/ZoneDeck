@@ -5,6 +5,7 @@
 //! 与它的归一化规则，并把各块的公开项重新导出，对外仍是一个 `config::` 命名空间。
 
 pub mod deck;
+pub mod guard;
 pub mod hotkey;
 pub mod onboarding;
 pub mod setting;
@@ -12,6 +13,9 @@ pub mod store;
 pub mod tray;
 
 pub use deck::{DeckOverrides, DeckScope};
+pub use guard::{
+    GUARD_MAX_KEYS, GUARD_METHOD_KEYS, GUARD_METHOD_TEXT, GUARD_METHODS, GUARD_MIN_KEYS, Guard,
+};
 pub use hotkey::{
     DEFAULT_CLOSE_HOTKEY, DEFAULT_HIDE_HOTKEY, DEFAULT_MULTI_CLICK_MS, Hotkey, MAX_CLICKS,
     MAX_MULTI_CLICK_MS, MIN_MULTI_CLICK_MS, MouseButton, MouseSetting,

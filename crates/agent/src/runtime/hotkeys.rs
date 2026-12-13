@@ -14,7 +14,7 @@ use zonedeck_domain::hotkey::{
 };
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::input::hooks::InputHooks;
-use zonedeck_platform::input::keyboard;
+use zonedeck_platform::input::{keyboard, listen};
 use zonedeck_platform::logging;
 
 use super::decks::deck_label;
@@ -160,6 +160,8 @@ impl HotkeyRegistry {
         let raws: Vec<&str> = specs.iter().map(|s| s.raw).collect();
         let sided = config.setting.distinguish_modifier_sides;
         let mut registered: Vec<i32> = Vec::new();
+        // 真正生效的那些，交给按键监听放行；被占用、没注册上的仍是普通按键。
+        let mut live: Vec<ParsedHotkey> = Vec::new();
         let mut hooked: Vec<HookedHotkey> = Vec::new();
         let mut conflicts: Vec<(i32, HotkeyConflict)> = Vec::new();
         for (spec, duplicate) in specs.iter().zip(duplicate_of(&raws, sided)) {
@@ -196,6 +198,7 @@ impl HotkeyRegistry {
                         match register(hwnd, spec.id, hk.modifiers, vk) {
                             Ok(()) => {
                                 registered.push(spec.id);
+                                live.push(hk);
                                 logging::debug(&format!("{label}热键已注册: {raw}"));
                             }
                             Err(e) => {
@@ -218,21 +221,23 @@ impl HotkeyRegistry {
             }
         }
         self.registered = registered;
-        self.arm_hook_hotkeys(hwnd, hooked, hooks);
+        live.extend(self.arm_hook_hotkeys(hwnd, hooked, hooks));
+        listen::set_hotkeys(&live);
         self.conflicts.refresh(conflicts)
     }
 
     /// 把走钩子的热键装载进键盘钩子；安装失败时能回退的回退 `RegisterHotKey`。
+    /// 返回其中生效了的。
     fn arm_hook_hotkeys(
         &mut self,
         hwnd: HWND,
         hooked: Vec<HookedHotkey>,
         hooks: Option<&InputHooks>,
-    ) {
+    ) -> Vec<ParsedHotkey> {
         if hooked.is_empty() {
             keyboard::set_hotkeys(&[]);
             set_keyboard_hook(hooks, false);
-            return;
+            return Vec::new();
         }
         let specs: Vec<(i32, ParsedHotkey, bool)> = hooked
             .iter()
@@ -251,10 +256,11 @@ impl HotkeyRegistry {
                     h.label, h.raw
                 ));
             }
-            return;
+            return hooked.into_iter().map(|h| h.hotkey).collect();
         }
         keyboard::set_hotkeys(&[]);
         log_warn!("键盘钩子安装失败，「不传递」不生效");
+        let mut live = Vec::new();
         for h in &hooked {
             let Some(vk) = h.hotkey.single() else {
                 log_warn!(
@@ -268,12 +274,14 @@ impl HotkeyRegistry {
                 match register(hwnd, h.id, h.hotkey.modifiers, vk) {
                     Ok(()) => {
                         self.registered.push(h.id);
+                        live.push(h.hotkey.clone());
                         logging::debug(&format!("{}热键已回退为普通注册: {}", h.label, h.raw))
                     }
                     Err(e) => log_warn!("{}", hotkey_failure_message(&h.label, &h.raw, &e)),
                 }
             }
         }
+        live
     }
 
     fn unregister_hotkeys(&mut self, hwnd: HWND, hooks: Option<&InputHooks>) {
@@ -283,6 +291,7 @@ impl HotkeyRegistry {
             }
         }
         keyboard::set_hotkeys(&[]);
+        listen::set_hotkeys(&[]);
         set_keyboard_hook(hooks, false);
     }
 }
@@ -581,11 +590,40 @@ mod tests {
         assert!(!text.contains("其他程序"), "{text}");
     }
 
-    /// 用重复注册制造真实的占用冲突，验证 RegisterHotKey 确实报出 1409。
+    /// 生效着的单主键热键交给按键监听放行：注册上的与钩子装不上而回退注册的都算，
+    /// 撤销后随即收回。
     #[test]
-    fn duplicate_registration_really_yields_the_occupied_message() {
+    fn the_key_listener_follows_the_hotkeys_in_effect() {
+        use zonedeck_domain::hotkey::{MOD_CONTROL, MOD_SHIFT};
+        const F22: u16 = 0x85;
+        const F23: u16 = 0x86;
+        let hwnd = test_window();
+        let mut config = Config::default();
+        config.hotkey.hide_hotkey = "Shift+F22".to_string();
+        config.hotkey.close_hotkey = "Shift+F23".to_string();
+        config.hotkey.close_hook = true;
+        let mut registry = HotkeyRegistry::default();
+
+        registry.sync(true, hwnd, &config, None);
+        assert!(listen::is_hotkey(F22, MOD_SHIFT));
+        assert!(listen::is_hotkey(F23, MOD_SHIFT));
+        assert!(!listen::is_hotkey(F22, 0) && !listen::is_hotkey(F22, MOD_SHIFT | MOD_CONTROL));
+
+        registry.sync(false, hwnd, &config, None);
+        config.hotkey.hide_hotkey.clear();
+        registry.sync(true, hwnd, &config, None);
+        assert!(!listen::is_hotkey(F22, MOD_SHIFT), "重新注册后按新的来");
+        assert!(listen::is_hotkey(F23, MOD_SHIFT));
+        registry.sync(false, hwnd, &config, None);
+        assert!(!listen::is_hotkey(F23, MOD_SHIFT));
         unsafe {
-            let hwnd = CreateWindowExW(
+            let _ = DestroyWindow(hwnd);
+        }
+    }
+
+    fn test_window() -> HWND {
+        unsafe {
+            CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("Static"),
                 w!("ZoneDeckHotkeyTestWindow"),
@@ -599,7 +637,15 @@ mod tests {
                 None,
                 None,
             )
-            .expect("创建测试窗口失败");
+            .expect("创建测试窗口失败")
+        }
+    }
+
+    /// 用重复注册制造真实的占用冲突，验证 RegisterHotKey 确实报出 1409。
+    #[test]
+    fn duplicate_registration_really_yields_the_occupied_message() {
+        unsafe {
+            let hwnd = test_window();
 
             // F24 + 三修饰键，避免与真实热键冲突。
             let modifiers = zonedeck_domain::hotkey::MOD_CONTROL

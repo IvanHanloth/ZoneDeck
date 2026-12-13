@@ -10,12 +10,15 @@
 //   设置   —— 各工作区只存对全局配置的覆盖项，没覆盖的实时跟着全局走。
 // 因此编辑任何一个工作区都不必先启用它：改的是它自己那份，与顶层无关。
 
+import {tick} from "svelte";
 import {app} from "./app.svelte.js";
-import {scheduleSave} from "./save.svelte.js";
+import {flushSave, scheduleSave, switchHeld} from "./save.svelte.js";
+import {awaitAuth, refreshStatus} from "./core.svelte.js";
 import {toast} from "./toast.svelte.js";
 import { t } from "./i18n.svelte.js";
 import {invoke} from "../ipc/index.js";
 import * as pure from "../domain/decks.js";
+import {AUTH_REQUIRED} from "../domain/guard.js";
 import {resolveScope} from "../domain/scope.js";
 import {normalizeGestures, setGestureDefaults} from "../domain/gestures.js";
 import {windowRuleFromWindow} from "../domain/grouping.js";
@@ -63,20 +66,44 @@ export function isSetHidden(id) {
 }
 
 /**
+ * 没切换成的说明。核心在运行却回绝了受保护的组（如不支持它的验证方式），
+ * 原因由核心给出，已是当前语言；其余一律请用户确认后台服务在运行。
+ */
+function refusal(err, group) {
+  if (group?.guard && app.status?.running) return String(err);
+  return t("sets.toggleFailed", {name: deckName(group)});
+}
+
+/**
  * 显示或隐藏一个窗口组。这是运行时状态，不写进配置；
- * 先就地翻转让开关立即响应，核心回报后以它为准。
+ * 先就地翻转让开关立即响应，核心回报后以它为准。显示设了访问密码的组要先过核心那一关，
+ * 开关随即弹回，等核心回报再动。
  */
 export async function toggleSet(id) {
   const was = isSetHidden(id);
   const set = deckById(id);
+  const restore = () => {
+    const others = hiddenSets().filter((x) => x !== id);
+    app.status.hidden_sets = was ? [...others, id] : others;
+  };
   app.status.hidden_sets = was ? hiddenSets().filter((x) => x !== id) : [...hiddenSets(), id];
+  if (was && set?.guard) {
+    // 开关自己已经拨过去了，要等它同步到翻转后的值，改回来才会跟着弹回。
+    await tick();
+    restore();
+  }
   try {
-    const next = await invoke("toggle_set", {id});
-    if (Array.isArray(next)) app.status.hidden_sets = next;
+    const result = await invoke("toggle_set", {id});
+    if (result?.outcome === AUTH_REQUIRED) {
+      restore();
+      awaitAuth();
+      return;
+    }
+    if (Array.isArray(result?.hidden_sets)) app.status.hidden_sets = result.hidden_sets;
     toast(t(was ? "sets.shown" : "sets.hid", {name: deckName(set)}));
   } catch (e) {
-    app.status.hidden_sets = was ? [...hiddenSets(), id] : hiddenSets().filter((x) => x !== id);
-    toast(t("sets.toggleFailed", {name: deckName(set)}), true);
+    restore();
+    toast(refusal(e, set), true);
   }
 }
 
@@ -131,12 +158,19 @@ export function ensureDecks() {
   normalizeGestures(cfg);
 }
 
-/** 启用指定工作区：把它的规则与生效配置装载到顶层，核心据此换窗口。 */
+/**
+ * 启用指定工作区：把它的规则与生效配置装载到顶层，核心据此换窗口。返回是否已切换。
+ * 目标设了访问密码时不先改配置，改由核心验证并切换，此时返回 false。
+ */
 export function switchDeck(id) {
   const cfg = app.config;
   if (!cfg || id === cfg.active_deck) return false;
   const target = cfg.decks?.find((d) => d.id === id);
   if (!target) return false;
+  if (target.guard && app.status?.running !== false) {
+    switchThroughCore(target);
+    return false;
+  }
   cfg.window_rules = structuredClone($state.snapshot(target.window_rules ?? []));
   cfg.process_rules = structuredClone($state.snapshot(target.process_rules ?? []));
   // 工作区级字段都在 config.setting 下。
@@ -146,8 +180,37 @@ export function switchDeck(id) {
   scheduleSave(0);
   // 核心交换完窗口后，临时窗口的显示状态也跟着变了。
   setTimeout(refreshTemporary, 800);
-  toast(t("home.switched", { name: deckName(target) }));
+  if (target.guard) announceGuardedSwitch(deckName(target));
+  else toast(t("home.switched", { name: deckName(target) }));
   return true;
+}
+
+/**
+ * 以为核心没在运行而直接改了配置，目标却设了访问密码：存好、确认核心没按住这次切换才说已切换。
+ * 按住时原因已由保存那边提示，这里只让界面马上跟着核心改回去。
+ */
+async function announceGuardedSwitch(name) {
+  if (!(await flushSave())) return;
+  if (switchHeld()) await refreshStatus();
+  else toast(t("home.switched", { name }));
+}
+
+/**
+ * 让核心切到设了访问密码的工作区。通过验证后核心自己写回 active_deck，
+ * 界面随状态轮询重读配置；没通过就什么都不变。
+ */
+async function switchThroughCore(target) {
+  const {id} = target;
+  const name = deckName(target);
+  // 核心手里的配置要先与界面一致。
+  if (!(await flushSave())) return;
+  try {
+    if ((await invoke("switch_deck", {id})) === AUTH_REQUIRED) return awaitAuth();
+    await refreshStatus();
+    if (activeDeckId() === id) toast(t("home.switched", {name}));
+  } catch (e) {
+    toast(refusal(e, target), true);
+  }
 }
 
 /** 新建工作区，返回其 id；名称留空时写入「工作区 {n}」。新工作区不带覆盖项，从全局配置起步。 */
@@ -204,7 +267,10 @@ export function updateDeck(deck, fields) {
   if (deck) Object.assign(deck, fields);
 }
 
-/** 删除工作区或窗口组；工作区最后一个不可删，删的是启用中的则先切到相邻一个。 */
+/**
+ * 删除工作区或窗口组；工作区最后一个不可删，删的是启用中的则先切到相邻一个没设访问密码的，
+ * 一个都没有就不删并提示。设了访问密码的组由调用方先行验证，否则后端会拒绝保存。
+ */
 export function removeDeck(id) {
   const cfg = app.config;
   if (!cfg) return false;
@@ -219,7 +285,12 @@ export function removeDeck(id) {
   if (index < 0) return false;
   // 删的是启用中的那个，先把相邻工作区装载到顶层，顶层才不会悬空。
   if (id === cfg.active_deck) {
-    switchDeck(cfg.decks[(index + 1) % cfg.decks.length].id);
+    const next = pure.successorOf(cfg.decks, id);
+    if (!next) {
+      toast(t("guard.deleteActive"), true);
+      return false;
+    }
+    switchDeck(next.id);
   }
   cfg.decks.splice(index, 1);
   renumber(cfg.decks);

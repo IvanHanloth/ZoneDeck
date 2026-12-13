@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::NO_TITLE;
-use crate::config::DeckOverrides;
+use crate::config::{DeckOverrides, Guard};
 
 fn default_title() -> String {
     NO_TITLE.to_string()
@@ -337,6 +337,10 @@ pub struct Deck {
     /// 工作区恒为 `false`。
     #[serde(default)]
     pub follow_main_hide: bool,
+    /// 访问密码：切换到该工作区、显示该窗口组，以及其他会放出它窗口的动作都须先通过验证。
+    /// 缺省不设。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<Guard>,
 }
 
 impl Default for Deck {
@@ -351,6 +355,7 @@ impl Default for Deck {
             order: 0,
             adopt_new_windows: true,
             follow_main_hide: false,
+            guard: None,
         }
     }
 }

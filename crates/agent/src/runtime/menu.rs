@@ -1,8 +1,8 @@
 //! 托盘菜单的构建与菜单项对应的动作。
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, MF_CHECKED, MF_SEPARATOR, MF_STRING, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
+    AppendMenuW, MF_CHECKED, MF_SEPARATOR, MF_STRING, PostMessageW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
 };
 use windows::core::PCWSTR;
 
@@ -14,8 +14,22 @@ use zonedeck_platform::wide::{append_menu_item, append_menu_text};
 use super::commands::autostart_method_name;
 use super::{
     AgentState, MENU_ABOUT, MENU_AUTO_HIDE, MENU_AUTOSTART, MENU_DECK_BASE, MENU_QUIT,
-    MENU_RESTORE, MENU_SET_BASE, MENU_SETTINGS, MENU_TOGGLE,
+    MENU_RESTORE, MENU_SET_BASE, MENU_SETTINGS, MENU_TOGGLE, WM_APP_IPC,
 };
+
+impl AgentState {
+    /// 弹一个菜单并等它关掉。菜单自带消息循环，期间投给代理的消息都被丢弃。
+    pub(super) fn with_modal_menu(&mut self, show: impl FnOnce(&Self)) {
+        self.stop_listening("弹出菜单");
+        show(self);
+        // 截下的最后几个键若在菜单开着时才松开，那条「可以卸钩子了」的消息也丢了。
+        self.release_listen_hook();
+        // 排干期间积压的 IPC 命令。
+        unsafe {
+            let _ = PostMessageW(Some(self.hwnd), WM_APP_IPC, WPARAM(0), LPARAM(0));
+        }
+    }
+}
 
 /// 托盘菜单切换自动隐藏：只改启用工作区的这一项，落盘后生效。
 pub(super) fn toggle_auto_hide(state: &mut AgentState, hwnd: HWND) {

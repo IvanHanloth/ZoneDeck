@@ -3,6 +3,7 @@
 // 只在开发构建里被引入（见 index.js 的动态导入），不进生产包。
 
 import {resolveScope} from "../domain/scope.js";
+import {AUTH_REQUIRED, ERR_AUTH_CANCELLED, ERR_GUARD_LOCKED} from "../domain/guard.js";
 
 /** 窗口组的手势绑定：一律显式写全，默认全关，与后端归一的结果一致。 */
 function gesturesOff() {
@@ -443,12 +444,72 @@ function mockTemporaryGroups(config) {
     .filter((g) => g.windows.length > 0);
 }
 
+/**
+ * 地址栏加 ?guard=unsupported：给「会议模式」一份更高版本写下的访问密码，看界面如何如实显示。
+ */
+if (new URLSearchParams(globalThis.location?.search ?? "").get("guard") === "unsupported") {
+  mockConfig.decks[2].guard = { method: "hello", salt: "", hash: "", rounds: 0, length: 0 };
+}
+
 /** mock 下的核心监控状态。 */
 let mockMonitoring = true;
 /** mock 下处于隐藏状态的窗口组。 */
 let mockHiddenSets = ["set-music"];
 /** mock 下「磁盘上」的配置：save_config 存下，load_config 读回，状态查询据此回报。 */
 let savedConfig = mockConfig;
+/** mock 下核心自行写配置的次数。 */
+let mockRev = 0;
+
+// ---- 访问密码 ----
+// 预览里没有核心，也就没有密码窗口：等密码的状态维持几秒后自动通过；
+// 地址栏加 ?auth=cancel 则按用户取消处理。
+
+const AUTH_MS = 4000;
+let mockAuthPending = false;
+/** 本次预览里输对过的密码的哈希。 */
+const mockUnlocked = new Set();
+
+const groupsIn = (config) => [...(config.decks ?? []), ...(config.sets ?? [])];
+const guardIn = (config, id) => groupsIn(config).find((g) => g.id === id)?.guard;
+
+/** 进入等密码状态；返回的 promise 在有结果后给出是否通过。 */
+function mockAuth() {
+  mockAuthPending = true;
+  const cancel = new URLSearchParams(location.search).get("auth") === "cancel";
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      mockAuthPending = false;
+      resolve(!cancel);
+    }, AUTH_MS);
+  });
+}
+
+/** 同核心：把 `id` 设为启用工作区并写回配置。 */
+function mockSwitch(id) {
+  savedConfig = { ...savedConfig, active_deck: id };
+  mockRev++;
+}
+
+async function mockHash(salt, steps) {
+  const data = new TextEncoder().encode([salt, ...steps].join("\n"));
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** 同后端 `breaks_guard`：动了没解锁的密码就不让存。 */
+function mockBreaksGuard(next) {
+  return groupsIn(savedConfig).some(
+    (g) =>
+      g.guard && guardIn(next, g.id)?.hash !== g.guard.hash && !mockUnlocked.has(g.guard.hash),
+  );
+}
+
+/** 退出或重启：有受保护的窗口藏着时先等密码，同后端等到有结果才返回。 */
+async function mockLeave() {
+  const locked = (savedConfig.sets ?? []).some((s) => s.guard && mockHiddenSets.includes(s.id));
+  if (locked && !(await mockAuth())) throw ERR_AUTH_CANCELLED;
+  return true;
+}
 
 /** 启用工作区的自动隐藏生效值：全局配置叠上它的覆盖项。 */
 function activeAutoHide(config) {
@@ -496,24 +557,70 @@ export function mockInvoke(cmd, args) {
       auto_hide_enabled: activeAutoHide(savedConfig),
       active_deck: savedConfig.active_deck,
       hidden_sets: [...mockHiddenSets],
-      config_rev: 0,
+      config_rev: mockRev,
+      auth_pending: mockAuthPending,
     };
-    case "toggle_set":
-    mockHiddenSets = mockHiddenSets.includes(args?.id)
-      ? mockHiddenSets.filter((x) => x !== args.id)
-      : [...mockHiddenSets, args.id];
-    return [...mockHiddenSets];
+    case "toggle_set": {
+      const hidden = mockHiddenSets.includes(args?.id);
+      const show = () => (mockHiddenSets = mockHiddenSets.filter((x) => x !== args.id));
+      if (hidden && guardIn(savedConfig, args.id)) {
+        mockAuth().then((ok) => ok && show());
+        return { outcome: AUTH_REQUIRED, hidden_sets: null };
+      }
+      if (hidden) show();
+      else mockHiddenSets = [...mockHiddenSets, args.id];
+      return { outcome: "done", hidden_sets: [...mockHiddenSets] };
+    }
+    case "switch_deck":
+    if (guardIn(savedConfig, args?.id)) {
+      mockAuth().then((ok) => ok && mockSwitch(args.id));
+      return AUTH_REQUIRED;
+    }
+    mockSwitch(args?.id);
+    return "done";
+    case "guard_create": {
+      const salt = crypto.randomUUID().replaceAll("-", "");
+      const length = args.method === "keys" ? args.steps.length : 0;
+      return mockHash(salt, args.steps).then((hash) => ({
+        method: args.method,
+        salt,
+        hash,
+        rounds: 1,
+        length,
+      }));
+    }
+    case "guard_verify": {
+      const guard = guardIn(savedConfig, args?.groupId);
+      if (!guard) return true;
+      return mockHash(guard.salt, args.steps).then((hash) => {
+        if (hash === guard.hash) mockUnlocked.add(hash);
+        return hash === guard.hash;
+      });
+    }
     case "temporary_windows":
     return structuredClone(mockTemporaryGroups(savedConfig));
     case "save_config":
-    if (args?.config) savedConfig = structuredClone(args.config);
-    return null;
+    if (args?.config) {
+      if (mockBreaksGuard(args.config)) throw ERR_GUARD_LOCKED;
+      const before = savedConfig.active_deck;
+      savedConfig = structuredClone(args.config);
+      const target = savedConfig.active_deck;
+      // 同核心：换到受保护的工作区要先过密码，启用工作区先改回去。
+      if (target !== before && guardIn(savedConfig, target)) {
+        mockSwitch(before);
+        mockAuth().then((ok) => ok && mockSwitch(target));
+        return { outcome: AUTH_REQUIRED, message: null };
+      }
+    }
+    return { outcome: "done", message: null };
     case "set_hotkeys_enabled":
     mockMonitoring = !!args?.enabled;
     return true;
     case "start_core":
-    case "restart_core":
     return true;
+    case "restart_core":
+    case "quit_core":
+    return mockLeave();
     case "pssuspend_available":
     return false;
     case "power_stats":
@@ -564,9 +671,10 @@ export function mockInvoke(cmd, args) {
     case "set_autostart":
     mockAutostart = !!args?.enabled;
     return null;
-    case "quit_core":
     case "show_windows":
+    case "hide_windows":
     case "show_all_windows":
+    return "done";
     case "open_log_dir":
     case "open_program_dir":
     return null;

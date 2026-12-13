@@ -2,10 +2,11 @@
 
 use serde::Serialize;
 use zonedeck_common::Config;
-use zonedeck_common::ipc::Command;
+use zonedeck_common::ipc::{Command, Response};
 use zonedeck_platform::i18n;
 
-use crate::core_proc::notify_core;
+use super::guard;
+use crate::core_proc::{Outcome, notify_core};
 use crate::paths::config_path;
 use crate::{analytics, blocking};
 
@@ -46,18 +47,39 @@ pub fn load_config() -> Result<LoadedConfig, String> {
     })
 }
 
+/// 保存配置的结果；能返回它就说明已经落盘。
+#[derive(Serialize, Debug, PartialEq)]
+pub(crate) struct Saved {
+    outcome: Outcome,
+    /// 核心回报的、没能照新配置生效的原因（如没法索要访问密码），已是当前语言；没有则为 `None`。
+    message: Option<String>,
+}
+
+/// 由核心对重载指令的应答得出保存结果。核心没在运行或没能应答不算问题，忽略。
+fn saved(reply: Result<Response, String>) -> Saved {
+    let (outcome, message) = match reply {
+        Ok(Response::AuthRequired) => (Outcome::AuthRequired, None),
+        Ok(Response::Error { message }) => (Outcome::Done, Some(message)),
+        _ => (Outcome::Done, None),
+    };
+    Saved { outcome, message }
+}
+
 /// 入参用 JSON 值而非 `Config`：经 [`Config::from_value`] 剥离 `null` 后再反序列化，
 /// 界面上被清空的输入框不会导致整份配置保存失败。
+///
+/// 动了没解锁的访问密码时拒绝保存，错误为 [`guard::ERR_GUARD_LOCKED`]。
+/// 结果为 [`Outcome::AuthRequired`] 表示已落盘，但核心生效前还在等用户输入密码
+/// （新的启用工作区要放出受保护的窗口）；带 `message` 表示已落盘，但核心没照办。
 #[tauri::command]
-pub async fn save_config(config: serde_json::Value) -> Result<(), String> {
+pub async fn save_config(config: serde_json::Value) -> Result<Saved, String> {
     blocking(move || {
         let config = Config::from_value(config).map_err(|e| e.to_string())?;
+        guard::check_save(&config)?;
         i18n::set_from_pref(&config.setting.language);
         analytics::apply_consent(config.verhub.analytics);
         config.save(&config_path()).map_err(|e| e.to_string())?;
-        // 通知核心热重载；核心未运行时忽略错误。
-        let _ = notify_core(&Command::ReloadConfig);
-        Ok(())
+        Ok(saved(notify_core(&Command::ReloadConfig)))
     })
     .await
 }
@@ -93,4 +115,38 @@ pub fn whitelist_builtins() -> Vec<BuiltinWhitelistEntry> {
             names: g.names,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 已经落盘的保存不因核心没照办而算失败，原因原样带给界面。
+    #[test]
+    fn a_refusal_from_the_core_is_still_saved_and_explained() {
+        let refused = saved(Ok(Response::Error {
+            message: "没法验证".into(),
+        }));
+        assert_eq!(
+            serde_json::to_value(&refused).unwrap(),
+            serde_json::json!({"outcome": "done", "message": "没法验证"})
+        );
+        assert_eq!(
+            serde_json::to_value(saved(Ok(Response::AuthRequired))).unwrap(),
+            serde_json::json!({"outcome": "auth_required", "message": null})
+        );
+    }
+
+    #[test]
+    fn a_silent_or_offline_core_needs_no_explanation() {
+        for reply in [Ok(Response::Ok), Err("没有管道".to_string())] {
+            assert_eq!(
+                saved(reply),
+                Saved {
+                    outcome: Outcome::Done,
+                    message: None
+                }
+            );
+        }
+    }
 }

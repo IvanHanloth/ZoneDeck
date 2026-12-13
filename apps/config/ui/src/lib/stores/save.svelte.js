@@ -8,6 +8,7 @@ import {sanitizeConfig} from "../ui/sanitize.js";
 import {createAutosave} from "../domain/autosave.js";
 import {coreRestarted, needsReload, saveWouldOverwrite} from "../domain/coreSync.js";
 import {sameValue} from "../domain/scope.js";
+import {AUTH_REQUIRED, ERR_GUARD_LOCKED} from "../domain/guard.js";
 import {normalizeGestures} from "../domain/gestures.js";
 import {createBreadthGuard} from "../domain/regexcheck.js";
 import * as analytics from "../services/analytics.js";
@@ -61,6 +62,17 @@ let trackedConfig = null;
 /** 界面副本对应的核心配置版本（`config_rev`）；null 表示尚未与核心对齐。 */
 let syncedRev = null;
 
+/**
+ * 核心按住了这次切换、会把启用工作区改回去的那个 id；没有为 null。
+ * 重读时据此认出「只是改了回去」，不当成核心自行切换。
+ */
+let revertsTo = null;
+
+/** 最近一次保存里的工作区切换是否被核心按住：没执行，或在等密码。 */
+export function switchHeld() {
+  return revertsTo !== null;
+}
+
 /** 换上从磁盘读回的配置并记下它对应的核心配置版本；内容没变时不替换副本。 */
 function adoptLoaded(config, rev) {
   syncedRev = rev;
@@ -72,6 +84,14 @@ function adoptLoaded(config, rev) {
 /** 磁盘上的配置是不是仍是界面副本的基线，即这之后没人再写过盘。 */
 function matchesTracked(config) {
   return sameValue(sanitizeConfig(structuredClone(config)), trackedConfig);
+}
+
+/** 后端拒绝了这次保存（动了没输对密码的访问密码）：换回磁盘上的那份，界面与它一致，也就不会再重试。 */
+async function rejectedByGuard(status) {
+  const loaded = await invoke("load_config").catch(() => null);
+  if (!loaded?.config) return reportError(t("state.saveFailed"));
+  adoptLoaded(loaded.config, status?.running ? status.config_rev : syncedRev);
+  toast(t("guard.saveRejected"), true);
 }
 
 const autosave = createAutosave(async () => {
@@ -104,11 +124,21 @@ const autosave = createAutosave(async () => {
   }
   app.saving = true;
   try {
-    await invoke("save_config", { config });
+    const result = await invoke("save_config", { config });
     if (status?.running) syncedRev = status.config_rev;
+    const active = (status?.running && status.active_deck) || trackedConfig?.active_deck;
     trackedConfig = analytics.trackConfigChanges(trackedConfig, config);
+    // 已落盘，但核心要先验证密码才换工作区，或要不了密码而回绝；它会把启用工作区改回去，由状态轮询跟上。
+    const pending = result?.outcome === AUTH_REQUIRED;
+    revertsTo = (pending || result?.message) && active !== config.active_deck ? active : null;
+    if (pending) toast(t("guard.pending"), { long: true });
+    else if (result?.message) toast(result.message, true);
     return true;
   } catch (err) {
+    if (String(err) === ERR_GUARD_LOCKED) {
+      await rejectedByGuard(status);
+      return false;
+    }
     reportError(t("state.saveFailed"), err);
     return false;
   } finally {
@@ -118,17 +148,22 @@ const autosave = createAutosave(async () => {
 
 /**
  * 核心侧写过配置（切换工作区、托盘开关、收录窗口）时整份重读；有未保存的改动时以界面为准，
- * 由保存前的检查兜底。返回重读后启用工作区是否换了。
+ * 由保存前的检查兜底。返回核心是否自行换了启用工作区；只是把没切成的改回去不算。
  */
 export async function syncConfigFromCore(status) {
   // 核心离线期间可能换了实例，重新上线后先对齐一次。
   if (status?.running === false) syncedRev = null;
   if (!needsReload(status, app.config, autosave.dirty, syncedRev)) return false;
-  const before = app.config.active_deck;
   const loaded = await invoke("load_config").catch(() => null);
   if (!loaded?.config || autosave.dirty) return false;
+  // 等待期间另一次重读可能已经换上了，比的是此刻的。
+  const before = app.config.active_deck;
   adoptLoaded(loaded.config, status.config_rev);
-  return loaded.config.active_deck !== before;
+  const { active_deck: now } = loaded.config;
+  if (now === before) return false;
+  const reverted = now === revertsTo;
+  revertsTo = null;
+  return !reverted;
 }
 
 /** 安排一次自动保存；连续改动只在停顿后写一次盘。 */

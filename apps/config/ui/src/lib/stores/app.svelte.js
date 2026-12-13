@@ -27,6 +27,8 @@ export const app = $state({
     active_deck: "",
     /** 此刻处于隐藏状态的窗口组 id。 */
     hidden_sets: [],
+    /** 核心正在等用户输入访问密码。 */
+    auth_pending: false,
   },
   autostart: false,
   /** 当前自启注册方式："task"｜"registry"｜null。 */

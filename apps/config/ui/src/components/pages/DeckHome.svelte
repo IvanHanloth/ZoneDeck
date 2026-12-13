@@ -17,6 +17,8 @@
     import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import DeckPreview from "../widgets/DeckPreview.svelte";
+    import GuardCard from "../widgets/GuardCard.svelte";
+    import GuardVerifyDialog from "../modals/GuardVerify.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
     import {app, exitDeck, goTab} from "../../lib/stores/app.svelte.js";
     import {t} from "../../lib/stores/i18n.svelte.js";
@@ -86,7 +88,7 @@
     let draft = $state("");
     let nameBtn = $state(null);
 
-    /** 待确认的动作："replace" | "revertAll" | "delete"；null 表示没有。 */
+    /** 待确认的动作："replace" | "revertAll" | "unlockDelete" | "delete"；null 表示没有。 */
     let pending = $state(null);
     /** 待替换的当前窗口与将移除的规则数。 */
     let replacement = $state({windows: [], removed: replaceSummary(null)});
@@ -161,13 +163,27 @@
         revertWithUndo(deck, fields, {focus: e.detail === 0});
     }
 
+    /** 设了访问密码的先输对密码，再走删除确认。 */
+    function askDelete() {
+        pending = deck.guard ? "unlockDelete" : "delete";
+    }
+
+    /** 先让密码框收起并归还焦点，再打开确认框。 */
+    async function unlocked() {
+        pending = null;
+        await tick();
+        pending = "delete";
+    }
+
     /** 删除后回到根层。 */
     function doDelete() {
         pending = null;
         const removed = name;
+        // 删掉之后 deck 会回落到别的组，回哪个列表要先记下。
+        const list = listTabOf(kind);
         if (!removeDeck(deck.id)) return;
         toast(t("home.deleted", {name: removed}));
-        exitDeck(listTabOf(kind));
+        exitDeck(list);
     }
 </script>
 
@@ -278,6 +294,8 @@
             {/if}
         {/if}
 
+        <GuardCard group={deck}/>
+
         <SettingsCard
                 description={t("deckHome.captureDesc")}
                 icon={IconReplace}
@@ -333,7 +351,7 @@
                         class="btn danger"
                         disabled={last}
                         aria-describedby={last ? "deck-delete-why" : null}
-                        onclick={() => (pending = "delete")}
+                        onclick={askDelete}
                 >{t("common.delete")}</button>
                 {#if last}<span id="deck-delete-why" hidden>{t("home.deleteLast")}</span>{/if}
             {/snippet}
@@ -362,6 +380,16 @@
             <button class="btn primary" onclick={revertAll}>{t("deckHome.revertAll")}</button>
         {/snippet}
     </ContentDialog>
+
+    {#if pending === "unlockDelete"}
+        <GuardVerifyDialog
+                group={deck}
+                {name}
+                onclose={() => (pending = null)}
+                onpass={unlocked}
+                title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}
+        />
+    {/if}
 
     <ContentDialog closable={false} bind:open={() => pending === "delete", () => (pending = null)} title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}>
         <p class="dialog-body">{t("home.deleteConfirm", {name})}</p>

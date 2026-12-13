@@ -15,6 +15,7 @@ pub mod locale;
 pub mod logging;
 pub mod media;
 pub mod process;
+pub mod secret;
 pub mod shell;
 pub mod single_instance;
 pub mod ui;

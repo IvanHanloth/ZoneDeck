@@ -90,6 +90,15 @@ pub enum Msg {
     ErrFeedbackEmpty,
     ErrFeedbackContactRequired,
     ErrKeyCaptureFailed,
+    // 访问密码：输入框，以及没法索要密码时的通知。
+    GuardPromptTitle,
+    GuardPromptOk,
+    GuardPromptCancel,
+    GuardPromptWrong,
+    GuardFailedTitle,
+    GuardUnsupportedBody,
+    GuardListenFailedBody,
+    GuardPromptFailedBody,
 }
 
 impl Msg {
@@ -194,6 +203,16 @@ impl Msg {
             Msg::ErrFeedbackEmpty => "请先填写反馈内容",
             Msg::ErrFeedbackContactRequired => "转换为 Issue 需要留下 GitHub 账号",
             Msg::ErrKeyCaptureFailed => "无法独占键盘，录制期间的按键可能触发其他程序",
+            Msg::GuardPromptTitle => "输入密码",
+            Msg::GuardPromptOk => "确定",
+            Msg::GuardPromptCancel => "取消",
+            Msg::GuardPromptWrong => "密码不正确，请重新输入",
+            Msg::GuardFailedTitle => "无法验证访问密码",
+            Msg::GuardUnsupportedBody => {
+                "当前版本不支持「{name}」所用的验证方式，它会保持锁定。请更新 ZoneDeck 后再试。"
+            }
+            Msg::GuardListenFailedBody => "键盘监听未能启动，「{name}」保持锁定。请稍后再试。",
+            Msg::GuardPromptFailedBody => "密码输入框未能打开，「{name}」保持锁定。请稍后再试。",
         }
     }
 
@@ -299,6 +318,20 @@ impl Msg {
             Msg::ErrKeyCaptureFailed => {
                 "Cannot capture the keyboard exclusively; keys pressed while recording may trigger other programs"
             }
+            Msg::GuardPromptTitle => "Enter password",
+            Msg::GuardPromptOk => "OK",
+            Msg::GuardPromptCancel => "Cancel",
+            Msg::GuardPromptWrong => "Incorrect password. Try again.",
+            Msg::GuardFailedTitle => "Cannot verify the access password",
+            Msg::GuardUnsupportedBody => {
+                "This version does not support the verification method used by “{name}”, so it stays locked. Update ZoneDeck and try again."
+            }
+            Msg::GuardListenFailedBody => {
+                "The keyboard listener could not start, so “{name}” stays locked. Please try again later."
+            }
+            Msg::GuardPromptFailedBody => {
+                "The password prompt could not be opened, so “{name}” stays locked. Please try again later."
+            }
         }
     }
 
@@ -394,6 +427,16 @@ impl Msg {
             Msg::ErrFeedbackEmpty => "請先填寫意見回饋內容",
             Msg::ErrFeedbackContactRequired => "轉換為 Issue 需要留下 GitHub 帳號",
             Msg::ErrKeyCaptureFailed => "無法獨佔鍵盤，錄製期間的按鍵可能觸發其他程式",
+            Msg::GuardPromptTitle => "輸入密碼",
+            Msg::GuardPromptOk => "確定",
+            Msg::GuardPromptCancel => "取消",
+            Msg::GuardPromptWrong => "密碼不正確，請重新輸入",
+            Msg::GuardFailedTitle => "無法驗證存取密碼",
+            Msg::GuardUnsupportedBody => {
+                "目前版本不支援「{name}」所用的驗證方式，它會保持鎖定。請更新 ZoneDeck 後再試。"
+            }
+            Msg::GuardListenFailedBody => "鍵盤監聽未能啟動，「{name}」保持鎖定。請稍後再試。",
+            Msg::GuardPromptFailedBody => "密碼輸入框未能開啟，「{name}」保持鎖定。請稍後再試。",
         }
     }
 }

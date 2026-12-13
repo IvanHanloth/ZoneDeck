@@ -4,7 +4,7 @@ use zonedeck_common::ipc::Command;
 use zonedeck_common::model::WindowInfo;
 
 use crate::blocking;
-use crate::core_proc::{notify_core, try_core_window_op};
+use crate::core_proc::{CoreReply, Outcome, ask_core};
 use tauri::{AppHandle, Manager};
 
 #[tauri::command]
@@ -111,43 +111,95 @@ pub async fn window_icons(paths: Vec<String>) -> std::collections::HashMap<Strin
     .await
 }
 
+/// 全部显示。核心没在运行时报错：没有核心就没有被藏起来的窗口可恢复。
 #[tauri::command]
-pub async fn show_all_windows() -> Result<(), String> {
-    blocking(|| notify_core(&Command::Show).map(|_| ())).await
+pub async fn show_all_windows() -> Result<Outcome, String> {
+    blocking(|| match ask_core(&Command::Show) {
+        CoreReply::Handled(outcome) => Ok(outcome),
+        CoreReply::Failed(message) | CoreReply::Offline(message) => Err(message),
+    })
+    .await
 }
 
 /// 恢复显示指定窗口（窗口恢复工具）；核心不在运行才直接对句柄 ShowWindow。
 #[tauri::command]
-pub async fn show_windows(hwnds: Vec<i64>) {
+pub async fn show_windows(hwnds: Vec<i64>) -> Result<Outcome, String> {
     blocking(move || {
-        if try_core_window_op(&Command::ReleaseWindows {
-            hwnds: hwnds.clone(),
-        }) {
-            return;
-        }
         use zonedeck_domain::ports::WindowManager;
-        let mgr = zonedeck_platform::manager();
-        for h in hwnds {
-            mgr.show(h);
-        }
+        window_op(
+            &Command::ReleaseWindows {
+                hwnds: hwnds.clone(),
+            },
+            || {
+                let mgr = zonedeck_platform::manager();
+                for h in hwnds {
+                    mgr.show(h);
+                }
+            },
+        )
     })
     .await
 }
 
 /// 隐藏指定窗口（窗口恢复工具），不施加静音 / 冻结；核心不在运行才直接隐藏。
 #[tauri::command]
-pub async fn hide_windows(hwnds: Vec<i64>) {
+pub async fn hide_windows(hwnds: Vec<i64>) -> Result<Outcome, String> {
     blocking(move || {
-        if try_core_window_op(&Command::AdoptWindows {
-            hwnds: hwnds.clone(),
-        }) {
-            return;
-        }
         use zonedeck_domain::ports::WindowManager;
-        let mgr = zonedeck_platform::manager();
-        for h in hwnds {
-            mgr.hide(h);
-        }
+        window_op(
+            &Command::AdoptWindows {
+                hwnds: hwnds.clone(),
+            },
+            || {
+                let mgr = zonedeck_platform::manager();
+                for h in hwnds {
+                    mgr.hide(h);
+                }
+            },
+        )
     })
     .await
+}
+
+/// 把恢复工具的窗口操作交给核心；只有核心确实没在运行才用 `directly` 直接操作。
+/// 核心在等密码或报了错都不能退回，否则受保护的窗口会绕过密码露出来。
+fn window_op(command: &Command, directly: impl FnOnce()) -> Result<Outcome, String> {
+    settle_window_op(ask_core(command), directly)
+}
+
+fn settle_window_op(reply: CoreReply, directly: impl FnOnce()) -> Result<Outcome, String> {
+    match reply {
+        CoreReply::Handled(outcome) => Ok(outcome),
+        CoreReply::Failed(message) => Err(message),
+        CoreReply::Offline(_) => {
+            directly();
+            Ok(Outcome::Done)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_absent_core_lets_windows_be_touched_directly() {
+        let run = |reply| {
+            let mut direct = false;
+            let result = settle_window_op(reply, || direct = true);
+            (result, direct)
+        };
+        assert_eq!(
+            run(CoreReply::Handled(Outcome::AuthRequired)),
+            (Ok(Outcome::AuthRequired), false)
+        );
+        assert_eq!(
+            run(CoreReply::Failed("忙".into())),
+            (Err("忙".into()), false)
+        );
+        assert_eq!(
+            run(CoreReply::Offline("没有管道".into())),
+            (Ok(Outcome::Done), true)
+        );
+    }
 }

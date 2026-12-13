@@ -209,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 76] = [
+    const ALL_MSGS: [Msg; 84] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -286,6 +286,14 @@ mod tests {
         Msg::ErrFeedbackEmpty,
         Msg::ErrFeedbackContactRequired,
         Msg::ErrKeyCaptureFailed,
+        Msg::GuardPromptTitle,
+        Msg::GuardPromptOk,
+        Msg::GuardPromptCancel,
+        Msg::GuardPromptWrong,
+        Msg::GuardFailedTitle,
+        Msg::GuardUnsupportedBody,
+        Msg::GuardListenFailedBody,
+        Msg::GuardPromptFailedBody,
     ];
 
     /// 逐条校验三种语言均非空且互不相同。

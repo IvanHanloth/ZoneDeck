@@ -4,6 +4,7 @@
 
 pub mod analytics;
 pub mod config;
+pub mod guard;
 pub mod hotkeys;
 pub mod power;
 pub mod system;

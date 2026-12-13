@@ -29,6 +29,7 @@ const WM_HOOK_SET: u32 = WM_APP + 7;
 
 const HOOK_MOUSE: usize = 0;
 const HOOK_KEYBOARD: usize = 1;
+const HOOK_LISTEN: usize = 2;
 
 /// 代理窗口句柄，钩子命中后把触发投递给它。
 static AGENT_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -38,6 +39,10 @@ static AGENT_HWND: AtomicIsize = AtomicIsize::new(0);
 struct Installed {
     mouse: Option<MouseHook>,
     keyboard: Option<KeyboardHook>,
+    /// 键盘钩子有两个用户：热键与按键监听。有一个要就装着，
+    /// 免得监听期间重新注册热键把钩子卸了，或监听结束连累热键。
+    keyboard_for_hotkeys: bool,
+    keyboard_for_listen: bool,
 }
 
 thread_local! {
@@ -58,8 +63,13 @@ fn apply(kind: usize, want: bool) -> bool {
                 }
                 installed.mouse.is_some()
             }
-            HOOK_KEYBOARD => {
-                if !want {
+            HOOK_KEYBOARD | HOOK_LISTEN => {
+                if kind == HOOK_KEYBOARD {
+                    installed.keyboard_for_hotkeys = want;
+                } else {
+                    installed.keyboard_for_listen = want;
+                }
+                if !installed.keyboard_for_hotkeys && !installed.keyboard_for_listen {
                     installed.keyboard = None;
                 } else if installed.keyboard.is_none() {
                     installed.keyboard = KeyboardHook::install(agent);
@@ -187,9 +197,14 @@ impl InputHooks {
         self.set(HOOK_MOUSE, on)
     }
 
-    /// 让键盘钩子对齐 `on`，返回对齐后是否已装上。
+    /// 热键要不要键盘钩子。返回对齐后是否已装上。
     pub fn set_keyboard(&self, on: bool) -> bool {
         self.set(HOOK_KEYBOARD, on)
+    }
+
+    /// 按键监听（[`crate::input::listen`]）要不要键盘钩子。返回对齐后是否已装上。
+    pub fn set_listen(&self, on: bool) -> bool {
+        self.set(HOOK_LISTEN, on)
     }
 
     /// 钩子线程从不阻塞、也从不回发消息给代理线程，故 `SendMessageW` 不会死锁。
@@ -225,6 +240,7 @@ impl Drop for InputHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::modifiers;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
@@ -250,6 +266,7 @@ mod tests {
     /// 低级钩子只能装在跑消息泵的线程上，能装上即说明请求落到了钩子线程。
     #[test]
     fn mouse_and_keyboard_hooks_arm_and_disarm_independently() {
+        let _serial = modifiers::serial();
         let hooks = hooks();
         assert!(hooks.set_mouse(true));
         assert!(hooks.set_mouse(true), "重复请求应幂等，不重复安装");
@@ -259,6 +276,18 @@ mod tests {
         assert!(!hooks.set_mouse(false));
         assert!(hooks.set_keyboard(true), "卸掉鼠标钩子不应连累键盘钩子");
 
+        assert!(!hooks.set_keyboard(false));
+    }
+
+    /// 热键与按键监听共用一个键盘钩子，一方不要了不得卸掉另一方的。
+    #[test]
+    fn the_keyboard_hook_stays_while_either_user_needs_it() {
+        let _serial = modifiers::serial();
+        let hooks = hooks();
+        assert!(hooks.set_listen(true));
+        assert!(hooks.set_keyboard(false), "监听期间重新注册热键不卸钩子");
+        assert!(hooks.set_keyboard(true));
+        assert!(hooks.set_listen(false), "监听结束后热键照旧");
         assert!(!hooks.set_keyboard(false));
     }
 

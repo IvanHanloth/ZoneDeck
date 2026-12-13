@@ -6,6 +6,8 @@
     import IconCheck from "~icons/lucide/check";
     import ContentDialog from "../fluent/ContentDialog.svelte";
     import TextBox from "../fluent/TextBox.svelte";
+    import GuardMark from "../widgets/GuardMark.svelte";
+    import GuardVerifyDialog from "./GuardVerify.svelte";
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {toast} from "../../lib/stores/toast.svelte.js";
     import {activeDeckId, deckName, groupsOf, moveDeckTo, removeDeck} from "../../lib/stores/decks.svelte.js";
@@ -21,6 +23,8 @@
     let dragging = $state(null);
     /** 待确认删除的工作区；有值即弹出二次确认。 */
     let pending = $state(null);
+    /** 设了访问密码、要先输对密码才能删的那一个。 */
+    let unlocking = $state(null);
     let closeBtn = $state(null);
 
     /** 编号输入框里的临时值，失焦或回车才生效。 */
@@ -48,6 +52,19 @@
         if (!Number.isFinite(raw)) return;
         const to = Math.min(list.length - 1, Math.max(0, Math.round(raw) - 1));
         moveDeckTo(deck.id, to);
+    }
+
+    function askDelete(deck) {
+        if (deck.guard) unlocking = deck;
+        else pending = deck;
+    }
+
+    /** 先让密码框收起并归还焦点，再打开确认框。 */
+    async function unlocked() {
+        const deck = unlocking;
+        unlocking = null;
+        await tick();
+        pending = deck;
     }
 
     /** 删掉的那一行随之消失，焦点交给「关闭」。 */
@@ -89,6 +106,7 @@
                 />
 
                 <span class="name">{deckName(deck)}</span>
+                <GuardMark group={deck}/>
 
                 {#if !isSet && deck.id === activeDeckId()}
                     <span class="chip on"><IconCheck width="12" height="12"/>{t("home.active")}</span>
@@ -107,7 +125,7 @@
                         aria-label={deleteLabel}
                         aria-describedby={locked ? "deck-delete-hint" : null}
                         disabled={locked}
-                        onclick={() => (pending = deck)}
+                        onclick={() => askDelete(deck)}
                 >
                     <IconTrash width="14" height="14"/>
                 </button>
@@ -124,6 +142,16 @@
         <button bind:this={closeBtn} class="btn primary" onclick={() => (open = false)}>{t("common.close")}</button>
     {/snippet}
 </ContentDialog>
+
+{#if unlocking}
+    <GuardVerifyDialog
+            group={unlocking}
+            name={deckName(unlocking)}
+            onclose={() => (unlocking = null)}
+            onpass={unlocked}
+            title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}
+    />
+{/if}
 
 <ContentDialog closable={false} bind:open={() => !!pending, () => (pending = null)} title={t(isSet ? "sets.deleteTitle" : "home.deleteTitle")}>
     <p>{t("home.deleteConfirm", {name: deckName(pending)})}</p>

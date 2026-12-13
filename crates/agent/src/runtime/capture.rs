@@ -61,7 +61,7 @@ impl AgentState {
     /// 从当前窗口新建一个工作区，并切换过去。
     ///
     /// 名称按 [`next_deck_name`] 生成；新工作区从全局配置起步，切过去时当前工作区照常收起。
-    pub(super) fn apply_capture_as_deck(&mut self, hwnd: HWND, trigger: Trigger) {
+    pub(super) fn apply_capture_as_deck(&mut self, trigger: Trigger) {
         let windows = self.controller.enumerate();
         let picked = capturable_windows(&windows, self.config.whitelist());
         if picked.is_empty() {
@@ -81,6 +81,7 @@ impl AgentState {
             order: self.config.decks.len() as i32,
             adopt_new_windows: true,
             follow_main_hide: false,
+            guard: None,
         };
         let count = deck.window_rules.len();
         self.config.decks.push(deck);
@@ -89,6 +90,6 @@ impl AgentState {
         logging::info(&format!(
             "{trigger}：从当前窗口新建工作区 {id}，收录 {count} 个窗口"
         ));
-        self.switch_deck(hwnd, &id, trigger);
+        self.switch_deck(&id, trigger);
     }
 }

@@ -142,13 +142,23 @@ pub fn resync() {
     }
 }
 
+/// 位集、监听与热键的运行态都是进程级的，碰它们（含安装键盘钩子）的用例须逐个跑。
+#[cfg(test)]
+pub(super) fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use zonedeck_domain::hotkey::MOD_KINDS;
 
-    fn reset() {
+    /// 清空位集；守卫在手期间别的用例动不了它。
+    fn reset() -> std::sync::MutexGuard<'static, ()> {
+        let guard = serial();
         TRACKED.store(0, Relaxed);
+        guard
     }
 
     /// 不分左右的掩码。
@@ -170,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_pressed_modifier_shows_up_in_the_mask() {
-        reset();
+        let _serial = reset();
         note_key(VK_LCONTROL.0, true);
         assert_eq!(mask(), MOD_CONTROL);
         note_key(VK_LCONTROL.0, false);
@@ -179,7 +189,7 @@ mod tests {
 
     #[test]
     fn left_and_right_are_tracked_separately() {
-        reset();
+        let _serial = reset();
         note_key(VK_LCONTROL.0, true);
         note_key(VK_RCONTROL.0, true);
         note_key(VK_LCONTROL.0, false);
@@ -190,7 +200,7 @@ mod tests {
 
     #[test]
     fn generic_codes_are_accepted_alongside_sided_ones() {
-        reset();
+        let _serial = reset();
         note_key(VK_CONTROL.0, true);
         assert_eq!(mask(), MOD_CONTROL);
         note_key(VK_CONTROL.0, false);
@@ -199,7 +209,7 @@ mod tests {
 
     #[test]
     fn a_generic_release_does_not_clear_a_sided_press() {
-        reset();
+        let _serial = reset();
         note_key(VK_LCONTROL.0, true);
         note_key(VK_CONTROL.0, false);
         assert_eq!(mask(), MOD_CONTROL, "左 Ctrl 的按下不该被通用码的抬起抹掉");
@@ -207,7 +217,7 @@ mod tests {
 
     #[test]
     fn repeated_downs_need_only_one_up() {
-        reset();
+        let _serial = reset();
         for _ in 0..5 {
             note_key(VK_LSHIFT.0, true);
         }
@@ -218,7 +228,7 @@ mod tests {
 
     #[test]
     fn combinations_accumulate() {
-        reset();
+        let _serial = reset();
         note_key(VK_LCONTROL.0, true);
         note_key(VK_LSHIFT.0, true);
         note_key(VK_LMENU.0, true);
@@ -228,7 +238,7 @@ mod tests {
 
     #[test]
     fn non_modifier_keys_leave_the_mask_alone() {
-        reset();
+        let _serial = reset();
         note_key(VK_LCONTROL.0, true);
         note_key(b'Q' as u16, true);
         note_key(b'Q' as u16, false);
@@ -237,7 +247,7 @@ mod tests {
 
     #[test]
     fn win_key_has_no_generic_code_and_uses_both_sides() {
-        reset();
+        let _serial = reset();
         note_key(VK_LWIN.0, true);
         assert_eq!(mask(), MOD_WIN);
         note_key(VK_RWIN.0, true);

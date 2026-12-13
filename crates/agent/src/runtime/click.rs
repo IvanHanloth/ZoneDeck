@@ -1,9 +1,9 @@
 //! 托盘图标的点击行为分发，以及单击与双击的消歧。
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, PostMessageW, SetTimer, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP,
+    KillTimer, SetTimer, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP,
 };
 use zonedeck_common::{
     TRAY_ACTION_MENU, TRAY_ACTION_NONE, TRAY_ACTION_SETTINGS, TRAY_ACTION_TOGGLE,
@@ -15,7 +15,7 @@ use super::commands::launch_settings;
 use super::decks::deck_entries;
 use super::menu::show_tray_menu;
 use super::sets::set_entries;
-use super::{AgentState, TRAY_CLICK_TIMER_ID, Trigger, WM_APP_IPC};
+use super::{AgentState, TRAY_CLICK_TIMER_ID, Trigger};
 
 /// 单击是否必须等过双击判定窗口才能执行。
 ///
@@ -28,21 +28,21 @@ pub(super) fn needs_delay(double_action: &str) -> bool {
 /// 执行一次点击动作；取值已由配置归一兜底，认不出的静默忽略。
 fn run_tray_action(state: &mut AgentState, hwnd: HWND, action: &str) {
     match action {
-        TRAY_ACTION_TOGGLE => state.apply_toggle(Trigger::TrayClick),
+        TRAY_ACTION_TOGGLE => {
+            state.apply_toggle(Trigger::TrayClick);
+        }
         TRAY_ACTION_MENU => {
-            let decks = deck_entries(&state.config, i18n::lang());
-            let sets = set_entries(state, i18n::lang());
-            show_tray_menu(
-                hwnd,
-                state.main_hidden(),
-                state.config.setting.auto_hide_enabled,
-                &decks,
-                &sets,
-            );
-            // 排干菜单模态期间积压的 IPC 命令。
-            unsafe {
-                let _ = PostMessageW(Some(hwnd), WM_APP_IPC, WPARAM(0), LPARAM(0));
-            }
+            state.with_modal_menu(|state| {
+                let decks = deck_entries(&state.config, i18n::lang());
+                let sets = set_entries(state, i18n::lang());
+                show_tray_menu(
+                    hwnd,
+                    state.main_hidden(),
+                    state.config.setting.auto_hide_enabled,
+                    &decks,
+                    &sets,
+                );
+            });
         }
         TRAY_ACTION_SETTINGS => launch_settings(state, None),
         _ => {}

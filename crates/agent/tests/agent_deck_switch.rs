@@ -200,6 +200,90 @@ fn a_window_bound_to_both_decks_stays_on_screen() {
     only_a.close();
 }
 
+/// 隐藏热键只藏过一个窗口（「隐藏前台窗口」就是这样）就切走：同工作区还露着的一并收起，
+/// 没绑定的仍留在桌面上，切回来全都恢复。
+#[test]
+fn leaving_a_partly_hidden_deck_collects_the_rest() {
+    let titles = [
+        "ZoneDeckPartlyOne",
+        "ZoneDeckPartlyTwo",
+        "ZoneDeckPartlyFree",
+    ];
+    let [one, two, free] = titles.map(TestWindow::open);
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    let mut config = deck_config();
+    config.decks[0].window_rules = titles[..2]
+        .iter()
+        .map(|t| WindowRule::from_regex(format!("^{t}$")))
+        .collect();
+    config.save(&config_path).unwrap();
+    let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_deck_partly");
+
+    agent.send(Command::AdoptWindows {
+        hwnds: vec![one.id()],
+    });
+    wait_until("先藏起一个", || !one.is_visible());
+    assert!(two.is_visible());
+    agent.send(Command::SwitchDeck {
+        id: "b".to_string(),
+    });
+    wait_until("切走时其余的也收起", || !two.is_visible());
+    assert!(free.is_visible());
+    agent.send(Command::SwitchDeck {
+        id: "a".to_string(),
+    });
+    wait_until("切回来都恢复", || {
+        one.is_visible() && two.is_visible()
+    });
+    agent.quit();
+    [one, two, free].into_iter().for_each(TestWindow::close);
+}
+
+/// 隐藏热键藏过整个工作区之后再切走：记录原样进抽屉，不重复、也不多出什么。
+#[test]
+fn leaving_a_fully_hidden_deck_records_nothing_new() {
+    let (shown, unseen) = ("ZoneDeckFullyShown", "ZoneDeckFullyUnseen");
+    let window = TestWindow::open(shown);
+    let invisible = TestWindow::open_hidden(unseen);
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    let mut config = deck_config();
+    config.decks[0].window_rules = vec![
+        WindowRule::from_regex(format!("^{shown}$")),
+        WindowRule {
+            hwnd: invisible.id(),
+            pid: std::process::id(),
+            title: unseen.to_string(),
+            ..WindowRule::from_regex(String::new())
+        },
+    ];
+    config.decks[0].window_rules[1].regex = None;
+    config.save(&config_path).unwrap();
+    let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_deck_fully");
+    let records = || {
+        let snapshot = recovery::load(&dir.path().join(recovery::RECOVERY_FILE_NAME));
+        snapshot.map(|s| s.hidden).unwrap_or_default()
+    };
+
+    agent.send(Command::Hide);
+    wait_until("隐藏", || !window.is_visible());
+    let before = records();
+    assert_eq!(before.len(), 2, "本来就不可见的只记一条: {before:?}");
+    agent.send(Command::SwitchDeck {
+        id: "b".to_string(),
+    });
+    assert_eq!(records(), before);
+    agent.send(Command::SwitchDeck {
+        id: "a".to_string(),
+    });
+    wait_until("切回来恢复", || window.is_visible());
+    assert!(!invisible.is_visible(), "本来就不可见的不弹出来");
+    agent.quit();
+    window.close();
+    invisible.close();
+}
+
 /// 「从已打开窗口新建工作区」把当前工作区露着的窗口一并收进新工作区，
 /// 切过去时它们不能被当成旧工作区的窗口藏掉。
 #[test]

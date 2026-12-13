@@ -10,6 +10,7 @@
     import TextBox from "../fluent/TextBox.svelte";
     import ToggleSwitch from "../fluent/ToggleSwitch.svelte";
     import DeckManagerDialog from "../modals/DeckManager.svelte";
+    import GuardMark from "../widgets/GuardMark.svelte";
     import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
     import SetGlyph from "../widgets/SetGlyph.svelte";
     import {app, enterDeck} from "../../lib/stores/app.svelte.js";
@@ -58,6 +59,12 @@
         return parts;
     }
 
+    /** 整行按钮的读屏名盖住了里面的小锁，设了访问密码的在名字里说明。 */
+    function configureLabel(set) {
+        const label = t("sets.configureAria", {name: deckName(set)});
+        return set.guard ? t("guard.withMark", {label}) : label;
+    }
+
     const bound = (set) => {
         const r = deckRules(set);
         return r.windows.length + r.processes.length > 0;
@@ -96,8 +103,11 @@
                     <SetGlyph {set} {hidden}/>
 
                     <!-- 整行都能点进配置；开关浮在它上面，各管各的 -->
-                    <button class="open" onclick={() => openSet(set)} aria-label={t("sets.configureAria", {name})}>
-                        <span class="name type-body-strong">{name}</span>
+                    <button class="open" onclick={() => openSet(set)} aria-label={configureLabel(set)}>
+                        <span class="title">
+                            <span class="name type-body-strong">{name}</span>
+                            <GuardMark group={set} size={13}/>
+                        </span>
                         <span class="meta type-caption">
                             {#each meta(set) as part, i}
                                 {#if i === 0}<IconKeyboard height="12" width="12"/>{/if}
@@ -231,8 +241,15 @@
         border-radius: var(--r-card);
     }
 
-    .name {
+    .title {
         max-width: 100%;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .name {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;

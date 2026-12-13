@@ -12,6 +12,7 @@ use zonedeck_platform::i18n::Msg;
 use zonedeck_platform::logging;
 
 use super::decks::Spared;
+use super::guard::{Gate, GuardedAction};
 use super::{AgentState, Trigger, log_hide, log_show};
 
 use zonedeck_common::{IgnoreMode, Setting};
@@ -139,9 +140,11 @@ impl AgentState {
     /// 主隐藏：按规则隐藏（枚举 → 解析规则 → 展开能效目标 → 执行并记日志），
     /// 再把此刻显示着的「跟随主隐藏」窗口组一并藏起来。
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
+        self.cancel_auth("隐藏窗口");
         let windows = self.controller.enumerate();
         let plan = self.apply_hide_sparing(trigger, &windows, &Spared::default(), &[]);
         let followed = self.hide_main_followers(trigger);
+        self.note_held_by_sets(&windows);
         if followed || !plan.fresh.is_empty() {
             self.count_action("hide", trigger);
             self.usage.add("windows_hidden", plan.fresh.len() as u64);
@@ -185,6 +188,7 @@ impl AgentState {
 
     /// 只隐藏当前前台窗口，可连续触发逐个隐藏。
     pub(super) fn apply_hide_foreground(&mut self, trigger: Trigger) {
+        self.cancel_auth("隐藏前台窗口");
         let windows = self.controller.enumerate();
         let foreground = self.controller.foreground();
         let Some(target) = foreground_target(&windows, foreground) else {
@@ -283,11 +287,20 @@ impl AgentState {
         }
     }
 
-    /// 主显示：先放出被主隐藏一并藏起来的窗口组，再恢复隐藏热键藏起来的窗口。
-    pub(super) fn apply_show(&mut self, trigger: Trigger) {
+    /// 主显示；会放出设了访问密码的窗口时先验证。
+    pub(super) fn apply_show(&mut self, trigger: Trigger) -> Gate {
+        self.request(vec![GuardedAction::ShowMain], trigger)
+    }
+
+    /// 先放出被主隐藏一并藏起来的窗口组，再恢复隐藏热键藏起来的窗口。
+    pub(super) fn show_now(&mut self, trigger: Trigger) {
+        // 没藏着东西时不问当前工作区的密码，它那份接管来源就不能算数了。
+        if self.controller.is_hidden() {
+            self.forget_taken(&self.config.active_deck.clone());
+        }
         self.show_main_followers(trigger);
         // 也属于隐藏着的窗口组的窗口不跟着回来。
-        self.withhold_current_for_hidden_sets();
+        self.withhold_current_for_hidden_sets(None);
         let outcome = self.controller.show();
         log_show(trigger, outcome);
         self.count_action("show", trigger);
@@ -298,12 +311,12 @@ impl AgentState {
         }
     }
 
-    pub(super) fn apply_toggle(&mut self, trigger: Trigger) {
+    pub(super) fn apply_toggle(&mut self, trigger: Trigger) -> Gate {
         if self.main_hidden() {
-            self.apply_show(trigger);
-        } else {
-            self.apply_hide(trigger);
+            return self.apply_show(trigger);
         }
+        self.apply_hide(trigger);
+        Gate::Done
     }
 }
 

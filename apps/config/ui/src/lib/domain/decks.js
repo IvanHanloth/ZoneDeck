@@ -88,6 +88,15 @@ export function newDeckId(rand = Math.random, prefix = "deck") {
   return `${prefix}-${Date.now().toString(36)}${rand().toString(36).slice(2, 6)}`;
 }
 
+/**
+ * 删除启用中的工作区 `id` 后接着启用哪一个：从它后面一个起轮着找，跳过设了访问密码的，
+ * 免得删除顺带要输另一组的密码。没有可用的返回 null。
+ */
+export function successorOf(decks, id) {
+  const i = decks.findIndex((d) => d.id === id);
+  return [...decks.slice(i + 1), ...decks.slice(0, Math.max(i, 0))].find((d) => !d.guard) ?? null;
+}
+
 /** 用当前窗口替换绑定时将移除的窗口规则数与进程规则数。 */
 export function replaceSummary(deck) {
   return {
