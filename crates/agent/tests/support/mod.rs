@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command as OsCommand, Stdio};
 use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -35,6 +36,14 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTO_QUIT_MS: u32 = 60_000;
 /// 兜底退出定时器的 ID，与核心 `AUTO_QUIT_TIMER_ID` 一致。
 const AUTO_QUIT_TIMER_ID: usize = 10;
+
+/// 子进程核心的配置路径与管道名。
+const CHILD_CONFIG: &str = "ZONEDECK_TEST_CHILD_CONFIG";
+const CHILD_PIPE: &str = "ZONEDECK_TEST_CHILD_PIPE";
+/// 子进程重入的用例名，见 [`ChildCore`]。
+const CHILD_TEST: &str = "child_core";
+/// 子进程核心就绪的等待上限。
+const CHILD_READY_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// 不注册热键、不装鼠标钩子；隐藏时不捎带前台窗口与配置窗口，不静音、不冻结、不降效率模式。
 /// 工作区级字段须写进全局配置，归一之后才留得住。
@@ -424,6 +433,78 @@ impl Drop for Agent {
             }
         }
     }
+}
+
+/// 另一个进程里跑着的核心，可以强行结束，模拟核心崩溃。
+///
+/// 子进程重入本测试程序，只跑名为 `child_core` 的用例；用到它的测试文件须定义
+/// 这个用例，里面调用 [`serve_as_child_core`]。
+pub struct ChildCore {
+    process: Child,
+    client: PipeClient,
+}
+
+impl ChildCore {
+    /// 让子进程跑一个核心，等它应答后返回。
+    pub fn spawn(config_path: &Path, pipe: &str) -> Self {
+        let exe = std::env::current_exe().expect("取不到测试程序路径");
+        let process = OsCommand::new(exe)
+            .args(["--exact", CHILD_TEST])
+            .env(CHILD_CONFIG, config_path)
+            .env(CHILD_PIPE, pipe)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("启动子进程核心失败");
+        let core = Self {
+            process,
+            client: PipeClient::new(pipe),
+        };
+        let deadline = Instant::now() + CHILD_READY_TIMEOUT;
+        while !matches!(
+            core.client.send(&Command::GetState),
+            Ok(Response::State { .. })
+        ) {
+            assert!(Instant::now() < deadline, "子进程里的核心未在时限内就绪");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        core
+    }
+
+    /// 发一条命令，不得报错，也不得停下来要密码。
+    pub fn send(&self, command: Command) {
+        let response = self.client.send(&command).unwrap();
+        assert!(
+            matches!(response, Response::Ok | Response::HiddenSets { .. }),
+            "{command:?}: {response:?}"
+        );
+    }
+
+    /// 强行结束：不走退出流程，窗口保持隐藏，恢复文件原样留着。
+    pub fn kill(mut self) {
+        let _ = self.process.kill();
+        self.process.wait().expect("等待子进程核心退出失败");
+    }
+}
+
+impl Drop for ChildCore {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+/// 本进程若是 [`ChildCore`] 起的子进程，就在这里跑核心，直到被强行结束。
+pub fn serve_as_child_core() {
+    let (Ok(config), Ok(pipe)) = (std::env::var(CHILD_CONFIG), std::env::var(CHILD_PIPE)) else {
+        return;
+    };
+    run(AgentOptions {
+        pipe_name: pipe,
+        enable_tray: false,
+        auto_quit_ms: Some(AUTO_QUIT_MS),
+        ..AgentOptions::standard(PathBuf::from(config))
+    });
 }
 
 /// 自注册窗口类的窗口过程：全交给系统默认处理。
