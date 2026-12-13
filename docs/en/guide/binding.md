@@ -1,127 +1,117 @@
 ---
-title: Binding windows & processes
+title: Binding windows & programs
+description: Choose the windows ZoneDeck manages. Bind single windows or whole programs, pick a window on screen, change matching options in bulk, and match names with regular expressions.
 ---
 
-# Binding windows & processes
+# Binding windows & programs
 
-"Binding" determines **which windows are hidden** when you press the hotkey. Each workspace has its own bindings, and the hide hotkey hides the windows bound to the active workspace. By binding several targets you can hide every private window in one go, leaving nothing behind when you switch context.
+**Bindings** decide which windows a workspace or window group manages. Every workspace and every window group has its own bindings, and the same program can be bound in several places.
 
-Open a workspace from the **Workspaces** page in the settings window's navigation pane and go to its **Bindings** page (the header reads "Workspaces › {workspace name} › Bindings"). You are editing that workspace's bindings, whether or not it is active. The page has two columns:
+Open a workspace or window group and go to its **Bindings** page. It has two columns:
 
-- **Left (Open windows)**: windows that are open and not bound yet, grouped by program.
-- **Right (Bound)**: the programs and windows you have bound, plus rules matched by name.
+- **Open windows** on the left: windows that are open now and not yet bound here, grouped by program.
+- **Bound** on the right: programs and windows already bound, with name-matching rules at the end.
 
-A window appears in only one column: binding it moves it to the right, and deleting the binding moves it back to the left.
+Items move from left to right when you bind them, and back when you delete them. Changes are saved automatically.
 
-![ZoneDeck window binding page](/static/screenshot-1.png)
+![Bindings page: open windows on the left, bound programs and windows on the right](/static/v4/en/binding.png)
 
-## Hidden windows vs. hidden processes
+## Single window or whole program
 
-ZoneDeck offers two levels of granularity:
-
-| Type | Granularity | Description |
+| What you bind | Covers | Best for |
 | --- | --- | --- |
-| **Hidden windows** | Fine | Targets a **single window** (matched by window title plus handle, with smart re-acquisition) |
-| **Hidden processes** | Coarse | Hides **every window** of a program (matched by executable) |
+| **Single window** | Only this one window | Managing just some of a program's windows |
+| **Whole program** | All windows of the program, including ones opened later | Most cases, especially programs whose titles change often, such as chat apps and browsers |
 
-::: tip Which to choose
-
-- To hide one particular chat window → use **hidden windows**.
-- To hide every window of a program (a game, a messaging app) → use **hidden processes**; windows opened later are hidden too.
-  :::
+When a single window is closed and reopened, ZoneDeck finds it again if both its program and its title are the same as before. If the title has changed, the window is not recognized; bind the whole program or match by name instead.
 
 ## Adding a binding
 
-1. **Tick** what you want to hide under "Open windows" on the left:
-    - Tick a **window** → binds that window only (hidden windows).
-    - Tick a **program** → binds the whole program, including windows opened later (hidden processes).
-2. Click **Add**, which appears at the bottom of the list. Everything you ticked moves to the right.
+1. Tick items in the left column:
+    - tick the **program** row to bind the whole program;
+    - tick **windows** below it to bind only those.
+2. Click **Add** at the bottom of the list.
 
-To add a single item, skip the ticking: point at its row and click the **+** at the end.
+To add just one item, point at its row and click the **＋** at the end.
 
-If a window you just opened is missing from the left-hand list, click the **refresh** button above the list.
+You can also click **Capture** in the right column and then click a window on screen: left-click to pick it, `Esc` or right-click to cancel. This binds a single window.
 
-You can also click **Capture** on the right and then click a window on screen to bind it (left-click to select, Esc or right-click to cancel).
-
-## Switching to the whole program
-
-When only some windows of a program are bound, point at the program's row on the right and click **Bind whole program**.
-
-To change several at once, tick them on the right, then choose **Manage** › **Bind whole program** in the title bar. The matching options (same program in other folders, untitled windows, background windows) can be changed together here too; they apply only to whole programs and rules matched by name.
-
-To build or top up the bindings from the windows that are open right now, see [Creating workspaces and adding windows](/en/guide/workspaces#creating-workspaces-and-adding-windows).
-
-## Filtering and searching open windows
-
-The open-windows list has filters to help you find a target among many:
-
-- **Search box**: filter by title keyword.
-- **Background processes**: whether to show windows that are currently invisible or in the background.
-- **Untitled windows**: whether to show windows without a title.
-
-## Removing a binding
-
-Tick the bindings you no longer need on the right and click **Delete**. They return to the left-hand list and will no longer be hidden.
-
-## Advanced: regular-expression matching
-
-Besides exact targeting, ZoneDeck can match window titles and process paths in bulk with **regular expressions** — useful when a title changes over time, or when you want to match a whole class of programs.
-
-Click the **Regex** button above the hidden-windows / hidden-processes list to create a regex rule, seeded from the current selection so it is easy to adapt.
-
-::: warning
-Regex matching is an advanced mode. Make sure you are comfortable with regex syntax; otherwise a rule may match nothing, or far too much.
-
-If you are not familiar with regex, stick to the default exact matching.
+::: tip Can't find a window on the left?
+- Click **Refresh window list**, or use **Search** to look it up by title or program name.
+- Tick **Background processes** or **Untitled windows** under **More options** to list windows that aren't normally shown.
+- Windows that are already bound are in the right column. ZoneDeck's own settings window is never listed; whether it is hidden with the hide hotkey is decided by [Also hide the settings window](/en/guide/options#also-hide-the-settings-window).
 :::
 
-### Too-broad warning
+Some programs have anti-cheat protection that keeps ZoneDeck from identifying them. Their program row can't be ticked; tick their windows instead.
 
-When saving, ZoneDeck tries every pattern against **200 random strings**. Matching more than half of them (100) means the pattern catches almost anything — `.*` is the classic case, and it would hide every window on your desktop.
+## Viewing and changing bindings
 
-A warning appears and the input turns red:
+Each row in the right column shows its current state:
 
-- **Save anyway**: the pattern is what you intended. The warning stops and the red marker clears.
-- **Got it**: dismisses the warning but keeps the red marker so you can come back and fix it.
+| Shown | Meaning |
+| --- | --- |
+| **Whole program** | All windows of this program are bound |
+| **M of N windows** | The program has N windows open, and only M of them are bound |
+| **Not running** | The binding is still valid and takes effect when the program opens |
+| **Included** | A window bound individually whose program is also bound as a whole |
+| **Reopened · still matched** | The window was reopened and has been found again by its title |
+| **Not found / closed** | The window isn't open, or its title changed when it was reopened |
+| The name of a workspace or window group at the end of the row | The item is bound there too. If that window group is hidden, the window won't show for now |
 
-Neither choice **affects saving**; the warning is only a heads-up.
+### Switching to the whole program
 
-### Window regex rules
+If only some of a program's windows are bound, point at that program's row in the right column and click **Bind whole program**. To change several at once, select them, then click **Manage** › **Bind whole program** in the column header.
 
-The regex applies to the **window title**. Additional options:
+### Matching options
 
-- **Match untitled windows**: whether to include untitled windows (off by default; untitled windows are usually invisible).
-- **Match background windows**: whether to include background / invisible windows (off by default).
+A whole-program row has a **Matching options** button at the end. You rarely need to change these:
 
-For example, the title regex `^Notepad.*` matches every window whose title starts with "Notepad".
+| Option | Default | Details |
+| --- | --- | --- |
+| **Also match the same program in other folders** | On | Looks at the file name only, so the program is still recognized after being installed elsewhere. When off, only this exact full path matches |
+| **Match untitled windows** | Off | Untitled windows are usually internal to the program and not visible |
+| **Match background windows** | Off | Background windows are not visible at the moment |
 
-By default, the **Regex** button adds a *contains* rule:
+Select several items to change them together under **Manage** in the column header.
 
-```regex
-.*keyword.*
-```
+### Deleting bindings
 
-This matches every window whose title contains "keyword". Adapt the expression for more complex matching.
+Select the bindings you no longer need in the right column and click **Delete**.
 
-### Process regex rules
+## Matching by name
 
-By default the regex applies to the **full path of the executable**. Additional options:
+If a title keeps changing, or you want one rule for a whole class of windows, use a **regular expression** to match window titles or program names. If you aren't familiar with regular expressions, binding the whole program is usually enough.
 
-- **File name**: match on the `xxx.exe` file name only, ignoring the folder it lives in.
-- **Match untitled windows**: whether to include untitled windows (off by default; untitled windows are usually invisible).
-- **Match background windows**: whether to include background / invisible windows (off by default).
+1. Optional: tick a similar window in the left column first. The new rule starts out with its title or program name.
+2. Click **Match by name** in the header of the right column and choose one:
+    - **Match window title…** matches window titles.
+    - **Match program name…** matches the full path of the program. Change **Path** to **File name** on the row to look only at `xxx.exe`.
+3. Edit the regular expression in the new rule.
 
-For example, the process regex `.*\\WeChat\.exe$` matches the WeChat main program in any folder.
+The match scope is set at the end of the rule's row. The default is **Visible windows only**; you can add untitled and background windows.
 
-::: warning Writing regexes
-Special characters such as the backslash `\` and the dot `.` must be escaped correctly. The Windows path separator is a backslash, normally written `\\` in a regex. If a rule has no effect, check the expression first.
-:::
-By default, the **Regex** button adds a *contains* rule on the path:
+Common patterns:
 
-```regex
-.*program\.exe.*
-```
+| Goal | Regular expression |
+| --- | --- |
+| Title contains "Weekly report" | `.*Weekly report.*` |
+| Title starts with "Inbox" | `^Inbox.*` |
+| Title contains chrome, ignoring case | `(?i)chrome` |
+| Discord.exe in any folder (by path) | `.*\\Discord\.exe$` |
 
-## See also
+Things to note:
 
-[Regular expressions – MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions)
+- Write a backslash as `\\` and a dot as `\.`. A separator in a path therefore takes two backslashes.
+- Matching is case-sensitive by default. Put `(?i)` at the start to ignore case.
+- Lookaround (such as `(?=…)`) and backreferences (such as `\1`) are not supported. An invalid expression matches nothing.
+
+Apart from the points above, you can refer to the [MDN guide to regular expressions](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions) for the syntax.
+
+### When a regex may be too broad
+
+An expression like `.*` matches almost every window and would hide unrelated ones too. ZoneDeck tests each expression against 200 random samples. If more than half match, it shows "This regex may be too broad" and marks the field red:
+
+- **Don't warn again**: you've checked the expression; removes the red marker.
+- **Fix later**: closes the message and keeps the red marker so you can come back to it.
+
+Your change is saved either way. No warning doesn't mean the expression is right, so press the hotkey once to check the result.

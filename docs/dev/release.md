@@ -1,5 +1,6 @@
 ---
 title: 打包与发布
+description: 用 scripts/package.ps1 在本机打包便携版与安装包，版本号的唯一来源，以及基于 GitHub Actions 的签名与发版流程。
 ---
 
 # 打包与发布
@@ -9,10 +10,10 @@ title: 打包与发布
 ## 本机一键打包
 
 ```powershell
-# 便携文件夹：前端构建 → cargo release → 组装 dist/
+# 便携文件夹：前端构建 → 生产编译 → 组装 dist/
 powershell -File scripts/package.ps1
 
-# 追加生成 InnoSetup 安装包（需 Inno Setup）
+# 追加生成安装包（需 Inno Setup 7，未安装时自动安装）
 powershell -File scripts/package.ps1 -Installer
 
 # 复用已有前端产物（前端没改时提速）
@@ -21,12 +22,12 @@ powershell -File scripts/package.ps1 -SkipFrontend
 # 只用现有 dist/ZoneDeck 重打安装包（发版流程签完名后用）
 powershell -File scripts/package.ps1 -InstallerOnly
 
-# 卸载程序签名（发版流程用）：先生成待签的 dist/uninstaller/uninst-*.e32，签完名再打安装包
+# 卸载程序签名（发版流程用）：先生成待签的 dist/uninstaller/uninst-*.e64，签完名再打安装包
 powershell -File scripts/package.ps1 -PrepareUninstaller
 powershell -File scripts/package.ps1 -InstallerOnly -SignedUninstaller
 ```
 
-`package.ps1` 的流程：编译前端（Vite + Svelte）→ 生产编译 Rust workspace（Tauri 构建脚本会把前端 `dist` 内嵌进 `zonedeck-config.exe`）→ 组装便携文件夹 → 可选生成安装包。
+`package.ps1` 的流程：编译前端（Vite + Svelte）→ 生产编译 Rust workspace（Tauri 构建脚本会把前端 `dist` 内嵌进 `zonedeck-config.exe`）→ 组装便携文件夹 → 可选生成安装包。发布构建一律走这个脚本，不要直接编译 release：漏掉前端构建时，配置程序会内嵌过期的界面。
 
 ### 产物结构
 
@@ -48,13 +49,19 @@ dist/
 
 便携版**无需安装、无外部依赖**（除系统自带的 WebView2）。两个程序通过[数据目录](/dev/architecture#数据目录)下的 `config.json` 与命名管道协作。
 
-三语 README 都要带上：便携版没有安装向导，README 是唯一的随包说明，其中「数据存放位置与清理」一节交代了程序在用户目录下留了什么、怎么用 `cleanup.ps1` 清掉。
+三语 README 都要带上：便携版没有安装向导，README 是唯一的随包说明，其中「数据存放与清理」一节交代了程序在用户目录下留了什么、怎么用 `cleanup.ps1` 清掉。
 
 ::: danger 便携文件夹里不能出现 installed.marker
 程序凭它认出自己是安装版并改用 `%APPDATA%\ZoneDeck`（见[数据目录](/dev/architecture#数据目录)）。该文件由 `.iss` 从脚本目录直取，不经过 `dist\ZoneDeck`——若混进便携包，便携版就不便携了。
 :::
 
 安装包默认走**普通权限**安装（`%LocalAppData%\Programs\ZoneDeck`），用户可在向导首屏改选「为所有用户安装」装进 `Program Files`。两种模式下数据都在 `%APPDATA%\ZoneDeck`，不在安装目录里。
+
+安装程序是 64 位的（`SetupArchitecture=x64`）。3.2.0 及以前是 32 位安装模式，按机器安装的登记在注册表的 32 位视图，64 位安装程序默认看不到，`.iss` 的 `[Code]` 为此做了三件事：
+
+- **原地升级**：沿用旧目录（多在 `Program Files (x86)`），不搬进 `Program Files`。自启任务、免确认提权任务与用量上报启动项都记着旧 exe 的绝对路径，换目录会让它们失效。
+- **沿用安装范围**：以按用户模式启动、却发现旧的按机器安装时，改以 `/ALLUSERS` 重新启动，避免装出第二份。命令行指定了 `/CURRENTUSER` 时不干预。
+- **清理旧的卸载信息**：两种安装模式的卸载日志不能续写，Inno 会另建 `unins001`；装完后删掉 `unins000` 与 32 位视图里的登记，「已安装的应用」里只留一条。
 
 ### 安装向导里的隐私声明
 
@@ -66,7 +73,7 @@ dist/
 | 繁體中文    | `docs/zh-tw/privacy.md` | `.github/inno-script/privacy/PRIVACY.chinesetraditional.txt` |
 | English | `docs/en/privacy.md`    | `.github/inno-script/privacy/PRIVACY.english.txt`            |
 
-转换由 `scripts/gen-privacy.ps1` 完成（`package.ps1` 在编译安装包前自动调用），产物不入库。要改隐私声明只动文档站那三份，手抄一份到安装脚本里迟早和网站对不上。
+转换由 `scripts/gen-privacy.ps1` 完成（`package.ps1` 在编译安装包前自动调用），产物不入库。修改隐私声明时只改文档站的三份原文。
 
 ::: warning 直接调 ISCC 会编译失败
 纯文本不入库，跳过 `package.ps1` 直接跑 `ISCC` 时这三个文件不存在。先执行 `powershell -File scripts/gen-privacy.ps1`。
@@ -90,10 +97,10 @@ dist/
 
 ```powershell
 # 把版本号写入 Cargo.toml（并同步 Cargo.lock）
-powershell -File scripts/version.ps1 apply 3.0.1
+powershell -File scripts/version.ps1 apply 4.0.1
 
 # 校验 Cargo.toml 与该 tag 一致，不一致则失败
-powershell -File scripts/version.ps1 check 3.0.1
+powershell -File scripts/version.ps1 check 4.0.1
 
 # 不给 tag 时只回显当前版本号
 powershell -File scripts/version.ps1 check
@@ -102,7 +109,7 @@ powershell -File scripts/version.ps1 check
 powershell -File scripts/version.ps1 show
 ```
 
-支持 semver（如 `3.0.1`、`3.1.0-rc.1`，可带前导 `v`）。带 `-` 的版本视为**预发布**。安装包要求纯数字四段号，会自动换算（`3.1.0-rc.1` → `3.1.0.0`）。
+支持 semver（如 `4.0.1`、`4.1.0-rc.1`，可带前导 `v`）。带 `-` 的版本视为**预发布**。安装包要求纯数字四段号，会自动换算（`4.1.0-rc.1` → `4.1.0.0`）。
 
 ## CI/CD 工作流
 
@@ -110,9 +117,9 @@ powershell -File scripts/version.ps1 show
 
 ### `build-test.yml` — 构建与测试
 
-**触发**：任意分支的 PR / push（tag 除外），以及手动触发。
+**触发**：任意分支的 PR / push（tag 除外，只改动 `docs/` 或文档部署工作流时不运行），以及手动触发。
 
-**做什么**：版本号一致性检查 → 前端安装 / 测试 / 构建 → `cargo fmt --check` → `cargo clippy` → `cargo test` → `cargo build --release` → 上传二进制供检查。
+**做什么**：版本号一致性检查 → [i18n 一致性检查](/dev/contributing#i18n-一致性检查) → 前端安装 / 测试 / 构建 → `cargo fmt --check` → `cargo clippy` → `cargo test`。不做生产编译，也不上传产物。
 
 同一分支有新推送时会自动取消旧任务（`concurrency` + `cancel-in-progress`）。
 
@@ -134,7 +141,7 @@ powershell -File scripts/version.ps1 show
 tag 已存在时跳过第 2、3 步，直接检出该 tag 重新构建——重跑 / 补发就是再次运行并填入同一版本号。
 
 ::: tip 卸载程序为什么要单独签
-`unins000.exe` 是编译安装包时嵌进去、安装时才生成的，事后签 `Setup.exe` 签不到它。Inno 的外部签名流程是先编译出 `uninst-*.e32`（首次编译就此中止），签好名再编译一次，签名随安装包写进 `unins000.exe`。
+`unins000.exe` 是编译安装包时嵌进去、安装时才生成的，事后签 `Setup.exe` 签不到它。Inno 的外部签名流程是先编译出 `uninst-*.e64`（首次编译就此中止），签好名再编译一次，签名随安装包写进 `unins000.exe`。
 :::
 
 ::: info 凭据从哪来
@@ -150,18 +157,22 @@ environment 后，OIDC 的 `sub` 尾段由 `ref:refs/heads/...` 变成 `environm
 
 ### `deploy-docs.yml` — 文档站部署
 
-**触发**：`main` / `dev` 上涉及 `docs/` 的推送、Release 的发布 / 编辑 / 删除，以及手动触发。
+**触发**：`main` 上涉及文档站的推送（`docs/`、相关脚本与依赖清单）、Release 的发布 / 编辑 / 删除，以及手动触发。
 
-**做什么**：[i18n 一致性检查](/dev/contributing#i18n-一致性检查) → 重新生成 `docs/public/releases.json`（旧版客户端的更新检查数据源，只收录**非草稿** Release）→ VitePress 构建 → 部署到 GitHub Pages。
+**做什么**：[i18n 一致性检查](/dev/contributing#i18n-一致性检查) → 重新生成 `docs/public/releases.json`（旧版客户端的更新检查数据源，只收录**非草稿** Release）→ VitePress 构建 → 站内链接与锚点检查 → 部署到 GitHub Pages。
 
-::: warning Release 要点了「Publish」才会刷新文档
+::: warning Release 要点了「Publish」才会更新文档站
 `release.yml` 建的是**草稿** Release，草稿不发 `published` 事件。必须在网页上点 **Publish release**，才会触发文档站重新部署、把这个版本写进 `releases.json`。
 :::
+
+### `issue-title-check.yml` — Issue 标题检查
+
+自动关闭标题仍为模板占位文字的 Issue。
 
 ### 发布一个新版本
 
 ```
-main ──① Release──▶ 版本号提交（Verified）+ v3.0.1 tag ──▶ 构建 + 草稿 Release
+main ──① Release──▶ 版本号提交（Verified）+ v4.0.1 tag ──▶ 构建 + 草稿 Release
                                                               │
                                                               ② Publish
                                                               ▼
@@ -169,9 +180,8 @@ main ──① Release──▶ 版本号提交（Verified）+ v3.0.1 tag ──
 ```
 
 1. 功能开发完毕，照常把 `dev` 经 PR 合并进 `main`。
-2. 在 `main` 上运行 **"Release"**，填入版本号（如 `3.0.1`）。`sign` 环境要求人工批准，去 Actions 页面点 **Review deployments
-   ** 放行后工作流才开跑；随后它把版本号提交与 tag 落在 `main`，完成生产构建，留下一个**草稿** Release。
-3. 检查产物与发布说明，点 **Publish release** 正式发布 —— 这一步同时会刷新文档站与 `releases.json`。
+2. 在 `main` 上运行 **"Release"**，填入版本号（如 `4.0.1`）。`sign` 环境要求人工批准，去 Actions 页面点 **Review deployments** 放行后工作流才开始运行；随后它把版本号提交与 tag 落在 `main`，完成生产构建，留下一个**草稿** Release。
+3. 检查产物与发布说明，点 **Publish release** 正式发布 —— 这一步同时会更新文档站与 `releases.json`。
 4. 把 `main` 合回 `dev`（或在下次从 `dev` 开 PR 前先合并 `main`），让版本号提交回到 `dev`。
 
 需要重跑或补发时，再次运行 **"Release"** 并填入同一版本号即可。

@@ -36,6 +36,8 @@ qodana.sarif.json
 
 docs/.vitepress/dist
 docs/.vitepress/cache
+# 构建旧版文档归档时的临时目录
+/.docs-archive/
 
 __pycache__/
 /design/

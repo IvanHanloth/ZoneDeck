@@ -1,10 +1,11 @@
 ---
 title: 貢獻指南
+description: 參與 ZoneDeck 開發的流程與要求：分支命名、提交前檢查清單、程式碼風格、三語文案、i18n 一致性檢查與 Issue 提交方式。
 ---
 
 # 貢獻指南
 
-感謝您願意為 ZoneDeck 貢獻程式碼！為了高效、安全地協作，請在提交前閱讀本頁的要求。
+感謝你為 ZoneDeck 貢獻程式碼。提交前請先閱讀本頁的要求。
 
 ## 貢獻流程
 
@@ -29,12 +30,12 @@ title: 貢獻指南
 | `chore/` | 雜項／建置 | `chore/ci` |
 
 ::: tip 文件相關分支
-所有**文件相關**的改動請使用 `doc` 開頭的分支（如 `doc/guide-freeze`）。文件站的部署工作流程會在推送到此類分支時自動建置預覽／部署，詳見 [文件站維護](/zh-tw/dev/docs-site)。
+文件相關的改動請使用 `doc/` 開頭的分支（如 `doc/guide-freeze`）。文件站只在改動合併進 `main` 後部署，合併前請在本機預覽，詳見[文件站維護](/zh-tw/dev/docs-site)。
 :::
 
 ## 提交前檢查清單
 
-提交 PR 前，請確保本機通過以下檢查（與 CI 一致）：
+提交 PR 前，請確保本機通過以下檢查：
 
 ```bash
 # 1. 格式
@@ -44,15 +45,17 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 
 # 3. 前端測試與建置
-npm --prefix apps/config/ui test
-npm --prefix apps/config/ui run build
+pnpm --dir apps/config/ui test
+pnpm --dir apps/config/ui run build
 
 # 4. Rust 測試
 cargo test --workspace
 
-# 5. 生產編譯能通過
-cargo build --release
+# 5. 三語文件、文案與術語
+pwsh -File scripts/i18n-check.ps1 -SkipVitest
 ```
+
+CI 執行同樣的檢查，另外驗證版本號。改動涉及打包、建置指令碼或 `Cargo.toml` 的 release profile 時，再用 `powershell -File scripts/package.ps1` 確認生產建置能通過。
 
 ::: warning 版本號一致性
 版本號只寫在 `Cargo.toml` 的 `[workspace.package] version`，`Cargo.lock` 跟著它走；其餘地方建置時自動取用，無需手改。CI 會用 `scripts/version.ps1 check` 驗證。日常功能開發一般**不要**手動改版本號——版本號由發布流程統一管理，詳見 [打包與發布](/zh-tw/dev/release)。
@@ -61,7 +64,7 @@ cargo build --release
 ## 程式碼風格
 
 - **Rust**：遵循 `rustfmt` 預設風格；`clippy` 零警告。
-- **前端**：Svelte 5 + 現代 JS；純邏輯放入 `ui/src/lib/` 並配套 `vitest` 測試，UI 放入 `ui/src/components/`。
+- **前端**：Svelte 5 + 現代 JS；純邏輯放入 `apps/config/ui/src/lib/` 並配套 `vitest` 測試，介面放入 `apps/config/ui/src/components/`。
 - **提交訊息**：建議使用類似 `feat: …`、`fix: …`、`doc: …`、`refactor: …` 的前綴，與分支類型呼應。
 
 ## 測試要求
@@ -75,13 +78,13 @@ cargo build --release
 新增任何使用者可見文案都必須補齊三種語言，否則測試不通過：
 
 - **設定介面**：先在 `apps/config/ui/src/locales/zh-CN.js`（文案基準）加鍵，再同步 `en.js` 與 `zh-TW.js`。
-- **核心**（通知區域選單／通知／IPC 錯誤）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 列舉加變體，補齊三種語言，並登記到測試模組的 `ALL_MSGS`。
+- **核心**（通知區域選單／通知／IPC 錯誤）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 列舉加變體，補齊三種語言，並登記到 `i18n/mod.rs` 測試模組的 `ALL_MSGS`。
 - 繁體中文使用台灣用語（如「視窗」「程式」「檔案」「滑鼠」「快速鍵」），不要只做簡繁字形轉換。
 - **記錄檔不翻譯**，一律使用簡體中文。
 
 ### i18n 一致性檢查
 
-單元測試只能驗證 catalog 內部（鍵集、空值、佔位符），跨檔案的疏漏由 `scripts/i18n-check.ps1` 兜底：
+單元測試只能驗證 catalog 內部（鍵集、空值、佔位符），跨檔案的疏漏由 `scripts/i18n-check.ps1` 把關：
 
 | 檢查項 | 漏掉會怎樣 |
 | --- | --- |
@@ -100,11 +103,16 @@ pwsh -File scripts/i18n-check.ps1
 # 只跑術語守衛的自測
 pwsh -File scripts/i18n-check.ps1 -SelfTest
 
-# 站內連結與錨點（需先建構）
+# 站內連結與錨點（需先建置）
 pnpm docs:build && pnpm docs:linkcheck
 ```
 
-儲存庫帶了 `pre-commit` 掛鉤跑這套檢查（只檢查與本次暫存內容相關的部分）。**每個克隆需啟用一次**：
+儲存庫帶了 `pre-commit` 掛鉤，只檢查與本次暫存內容相關的部分：
+
+1. 暫存了 `.rs` 檔案時執行 `cargo fmt --all`，並把格式化後的檔案重新暫存。已暫存的 `.rs` 檔案若還有未暫存的改動，提交會中止。
+2. 執行 i18n 一致性檢查。
+
+**每個複製的儲存庫需啟用一次**：
 
 ```bash
 git config core.hooksPath .githooks
@@ -119,8 +127,10 @@ git config core.hooksPath .githooks
 - **Bug 回報**：請附版本號、系統版本、重現步驟與記錄檔。
 - **功能建議**：請描述使用情境與期望行為。
 
+標題請寫明具體問題。標題仍保留範本佔位文字的 Issue 會被自動關閉。
+
 盡量將 **Issue–Pull Request–Project** 三者關聯，方便統一管理（見 [專案管理策略](/zh-tw/dev/project-management)）。
 
 ## 授權
 
-本專案基於 **MIT** 授權條款發布。提交貢獻即表示您同意您的程式碼以相同授權條款發布。
+本專案基於 **MIT** 授權條款發布。提交貢獻即表示你同意你的程式碼以相同授權條款發布。

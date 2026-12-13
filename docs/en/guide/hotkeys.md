@@ -1,158 +1,158 @@
 ---
 title: Hotkeys, mouse & idle
+description: Set up ZoneDeck keyboard hotkeys, mouse buttons, screen corners and idle auto-hide. Find out what to do when a hotkey is taken and which gestures can differ per workspace or group.
 ---
 
 # Hotkeys, mouse & idle
 
-ZoneDeck offers several ways to trigger hiding and restoring: keyboard hotkeys, mouse button clicks, fast movement into a screen corner, and auto-hide on idle. They live in two places in the settings window:
+Besides keyboard hotkeys, you can hide windows with a mouse button, by flicking the pointer into a screen corner, or automatically after being away for a while. They are set in different places:
 
-- **Hotkeys** (in the navigation pane): every keyboard hotkey, applying to all workspaces.
-- **Mouse & idle**: mouse buttons, screen corners and auto-hide on idle. How the gestures work is set once in **Global settings › Mouse & idle**; each workspace only decides whether those two channels are on; see [Workspaces](/en/guide/workspaces).
-
-![ZoneDeck Hotkeys page](/static/screenshot-2.png)
-
-::: tip Listening pauses automatically while editing
-While the pointer is over the Hotkeys page or the Mouse & idle settings, or while a hotkey is being recorded, the core **temporarily stops listening** to hotkeys and the mouse, so you do not trigger hiding while recording or adjusting settings. It resumes when you leave the area or the window loses focus. The status bar at the bottom right of the window shows whether it is listening.
-:::
+| Trigger | Where to set it |
+| --- | --- |
+| Hotkeys that work everywhere | Left navigation › **Hotkeys** |
+| The hotkey that switches to a workspace, or shows / hides a window group | The **Overview** page of that workspace or window group |
+| Mouse buttons, screen corners, idle auto-hide | **Global settings › Mouse & idle**, and the **Mouse & idle** page of each workspace and window group |
 
 ## Keyboard hotkeys
 
-All keyboard hotkeys are on the **Hotkeys** page in the navigation pane, in three groups. They are all global, so switching workspaces does not change them:
+![ZoneDeck Hotkeys page with three sections: Hide & show, Workspaces and Application](/static/v4/en/hotkeys.png)
 
-| Group | Function | Default | What it does |
+The **Hotkeys** page has three sections. Switching workspaces doesn't change them:
+
+| Section | Action | Default | Details |
 | --- | --- | --- | --- |
-| Hide & show | **Hide / show current workspace** | `Ctrl + Q` | Restores when hidden, hides otherwise |
-| Hide & show | **Hide current workspace only** | Not set | Hides, never restores |
-| Hide & show | **Show current workspace only** | Not set | Restores, never hides |
-| Hide & show | **Hide foreground window** | Not set | Hides just the currently active window |
-| Workspaces | **Cycle workspaces** | Not set | Switches to the next workspace in turn |
-| Workspaces | **Add open windows** | Not set | Adds the visible windows to the active workspace (skipping whitelisted and already bound ones) |
-| Workspaces | **New workspace from open windows** | Not set | Creates a workspace from the open windows and switches to it |
-| Application | **Close the core** | `Win + Esc` | Quits the core (restoring every window first) |
+| Hide & show | **Hide / show current workspace** | `Ctrl + Q` | Hides when showing, restores when hidden |
+| Hide & show | **Hide current workspace only** | Not set | Only hides, never restores |
+| Hide & show | **Show current workspace only** | Not set | Only restores, never hides |
+| Hide & show | **Hide foreground window** | Not set | Ignores the bindings and hides just the window you are using |
+| Workspaces | **Cycle workspaces** | Not set | Switches to the next workspace in list order |
+| Workspaces | **Add open windows** | Not set | Adds visible windows to the current workspace, skipping whitelisted and already bound ones |
+| Workspaces | **New workspace from open windows** | Not set | Creates a workspace from the visible windows and switches to it |
+| Application | **Stop background service** | `Win + Esc` | Exits ZoneDeck, restoring hidden windows first |
 
-Each workspace also has a direct hotkey that switches straight to it; it is set in the workspace itself — see [Workspaces](/en/guide/workspaces).
+- The first three also include window groups that have [Hide with the hide hotkey and auto-hide](/en/guide/window-groups#following-the-hide-hotkey) turned on.
+- **Hide foreground window** can be pressed repeatedly to hide one more window each time. Windows hidden this way are recorded with the other hidden windows and come back together with them.
+- If the workspace or window group to be restored has an [access password](/en/guide/access-password), you verify it before anything is shown.
 
-Click the edit button (the pencil) beside a hotkey and press the combination you want in the dialog that opens: every key you hold shows up as you press it, the display settles on the captured combination once you let go, and **Save** applies it. ZoneDeck captures the keyboard exclusively while recording, so the keys do not reach other programs; press `Esc` or click **Cancel** to discard the change.
+### Direct hotkeys and toggle hotkeys
 
-To unset a hotkey, click **Clear** in the dialog and then save. Once unset it reads "Not set", the core no longer registers it, and that function cannot be triggered from the keyboard. Each hotkey is independent and can be unset separately.
+Each workspace can have a **Direct hotkey** that switches to it. Each window group can have a **Toggle hotkey** that hides it on one press and shows it on the next. Both are optional and can be set on creation or on the respective **Overview** page. See [Switching workspaces](/en/guide/workspaces#switching-workspaces) and [Window groups](/en/guide/window-groups).
 
-If the captured combination is already used by another ZoneDeck hotkey (direct hotkeys included), the dialog says "Already used by “{name}”" and will not save it.
+### Hotkey list
 
-### One-way hotkeys and hiding the foreground window
+If you have too many hotkeys to remember, click **Hotkey list** in the top-right corner of the **Hotkeys** page. It lists every hotkey you have set and what it does, including the direct hotkeys of workspaces and the toggle hotkeys of window groups. Hotkeys that aren't set are left out.
 
-The last three hotkeys of the Hide & show group are not set by default; record them when you need them:
+### Recording a hotkey
 
-- **Hide current workspace only**: hides according to your rules, and never restores. Useful for splitting hide and restore across two keys so a stray press can't reveal what you just hid.
-- **Show current workspace only**: restores hidden windows, and never hides.
-- **Hide foreground window**: ignores your [window / process rules](/en/guide/binding) and hides just the currently active window. Press it repeatedly to hide one more window each time.
+1. Click the pencil button to the right of a hotkey (**Change shortcut**).
+2. Press the combination you want. It is recorded when you release the keys. If you aren't happy with it, just press another.
+3. Click **Save**.
 
-Hiding is **cumulative**: no matter how a window was hidden, it goes into the same list and comes back with everything else. So windows hidden by these three hotkeys can only be brought back by **Show current workspace only**, **Hide / show current workspace** (which restores in that state), or another restore method such as the tray menu or a mouse gesture.
+Click **Clear** and save to put the hotkey back to "Not set". Press `Esc` or click **Cancel** to discard the change.
 
-::: tip
-**Hide foreground window** targets the visible top-level window that currently has focus, floating widgets and other tool windows included. When focus sits on an owned window (a dialog or a drop-down panel) the press does nothing and says so in the log; the desktop and the taskbar belong to File Explorer, which the preset [whitelist](/en/guide/whitelist) entry keeps out of hiding.
+While recording, ZoneDeck has exclusive use of the keyboard and key presses don't reach other programs. You may see these messages:
+
+| Message | What to do |
+| --- | --- |
+| Already used by “name” | Same as another ZoneDeck hotkey, so it can't be saved. Choose a different combination |
+| Another program has taken this combination | Choose a different combination, or save it and turn on the [low-level keyboard hook](#low-level-keyboard-hook-and-pass-through) for it |
+| The low-level keyboard hook will be turned on for this hotkey automatically | Nothing to worry about. This kind of combination can only be triggered through the hook |
+| That key cannot be used in a shortcut | Use another key |
+| The keyboard could not be captured exclusively | Usually caused by anti-keylogger protection in security software. Adding ZoneDeck to its trusted list fixes it |
+
+::: tip Hotkeys pause while recording
+While you record a hotkey, or while the pointer is over the mouse button picker, ZoneDeck stops responding to hotkeys and gestures to avoid triggering by accident. The [status bar](/en/guide/getting-started#status-bar) shows "Hotkeys paused" during this time, and everything resumes automatically afterwards.
 :::
 
-### The keyboard hook and keeping keys from other apps
+### Low-level keyboard hook and pass-through
 
-Expand any hotkey and you'll find two independent switches, both off by default and unavailable while the hotkey is not set:
+Expand any row on the **Hotkeys** page to see two switches, both off by default:
 
-- **Low-level keyboard hook**: trigger this hotkey through a low-level keyboard hook (`WH_KEYBOARD_LL`) instead of registering it with the system. It is therefore immune to combinations another program has already taken, and it is what makes the richer combinations below possible.
-- **Don't pass through**: neither the press nor the release of the triggering combination reaches the foreground app, so games or chat input boxes won't receive the keys. Only the hook can do this, so the switch above has to be on first.
+- **Low-level keyboard hook**: ZoneDeck listens to the keyboard itself instead of registering the hotkey with Windows. Turn it on to get around a combination being taken by another program.
+- **Don't pass through**: the key press that triggers the hotkey isn't passed to the foreground program, so games and text fields don't receive it by mistake. Requires the low-level keyboard hook.
 
-The switches are independent per hotkey. Older versions had a single "don't pass through" switch that meant both things at once; upgrading turns it into both switches enabled, so behaviour is unchanged.
+Direct hotkeys and toggle hotkeys don't have these two switches. The hook is used automatically when a combination needs it, and key presses are still passed to the foreground program.
 
-::: info About hotkey registration
-By default ZoneDeck registers hotkeys through the system's `RegisterHotKey`. If a combination is already taken by another program, registration fails and the hotkey does not work for that run. The recorder flags a taken combination on the spot; for a hotkey that is already saved, the core raises a notification instead (once per combination, until the clash goes away). Either way the fix is the same: quit the program holding it, pick a different combination, or turn on the low-level keyboard hook for that hotkey to bypass the clash.
+The low-level keyboard hook also allows combinations that can't be registered with Windows. When you record one of them, saving turns the switch on automatically:
 
-If a hand-edited configuration gives two ZoneDeck hotkeys the same combination, the core registers only one of them and shows a notification naming the hotkey it clashes with.
+- **Several main keys**, such as `Q + W`: up to four, triggered only when all are held down. With **Don't pass through** also on, pressing one of the main keys alone is blocked too. Add a modifier key, otherwise you can't type those letters.
+- **Modifier keys only**, such as `Ctrl + Shift`: triggered when all of them are released and no other key was pressed in between, so shortcuts like `Ctrl + Shift + S` are not affected. **Don't pass through** has no effect on these.
 
-If installing the hook fails, combinations that `RegisterHotKey` can express fall back to normal registration: they still work, but the keys can no longer be withheld from other apps. Modifier-only and multi-key combinations have no fallback and do not take effect for that run; the log records it. A few programs that read Raw Input directly bypass keyboard hooks and may still observe the keys.
+::: details When a hotkey doesn't work
+- **Taken by another program**: when a saved hotkey can't be registered, ZoneDeck shows a notification naming it. Each conflict is reported only once.
+- **The keyboard hook can't be installed**: ordinary combinations fall back to registration with Windows and still work, but **Don't pass through** has no effect. Combinations of several main keys or of modifier keys only are unavailable for this run. The log records it.
+- **Don't pass through doesn't stop some programs**: a few programs read raw input directly, bypassing keyboard hooks, and still see the key press.
 :::
-
-### Richer combinations
-
-`RegisterHotKey` only accepts "modifiers plus one main key". With the **low-level keyboard hook** on, you can also record:
-
-- **Several main keys at once**: `Q + W`, for instance — up to four main keys, all of which must be held down to fire. With "don't pass through" on, every main key of the combination is swallowed while the modifiers match, even if the combination is never completed.
-- **Modifiers only**: `Ctrl + Shift`, for instance. So that it doesn't get in the way of ordinary shortcuts like `Ctrl+Shift+S`, it fires only once **every modifier has been released and no other key was pressed in between**. The modifiers have long since reached the foreground app by then, so "don't pass through" does not apply to these combinations and is greyed out.
-
-When you record either kind, saving turns on the **low-level keyboard hook** for that hotkey automatically — it is the only way to carry them.
-
-The numeric keypad, the punctuation keys (semicolon, equals, comma, minus, period, slash, backquote, brackets, backslash, quote) and the volume and playback keys work in both modes, with no need for the hook. What a punctuation key types depends on the keyboard layout, so the config file stores the **key position** (`OEM_1`, `OEM_PLUS` and so on) while the interface shows the character it produces on your keyboard.
 
 ### Telling left and right modifiers apart
 
-Turn on **Tell left and right modifier keys apart** under **General › Keys** and recording notes which side you pressed, shown as "Left Ctrl" or "Right Shift". Only that side triggers the combination, so "Left Ctrl + Q" and "Right Ctrl + Q" can go to two different workspaces. The modifiers of mouse buttons work the same way.
+By default, the left and right `Ctrl`, `Alt`, `Shift` and `Win` keys are treated the same. Turn on **Tell left and right modifier keys apart** under **General › Keys**, and recording notes which side you pressed, shown as "Left Ctrl" or "Right Shift". Only that side then triggers the hotkey. The same applies to modifier keys for mouse buttons.
 
-- Combinations recorded earlier, such as `Ctrl + Q`, still work with either side until you record them again. `Ctrl + Q` and "Left Ctrl + Q" would fire on the same key press, so they count as duplicates.
-- Hotkeys that name a side run through the [low-level keyboard hook](#the-keyboard-hook-and-keeping-keys-from-other-apps), which is turned on when you save. If the hook cannot be installed, they are registered without the distinction.
-- Turn the setting off and the recorded sides stop mattering: "Left Ctrl + Q" acts as `Ctrl + Q`. Turn it back on to restore them.
+- Combinations recorded before you turned it on still work with either side until you record them again. `Ctrl + Q` and "Left Ctrl + Q" would both match the same key press, so they count as duplicates.
+- Hotkeys that tell left from right need the low-level keyboard hook, which is turned on automatically when you save.
+- When you turn it off, "Left Ctrl + Q" is the same as `Ctrl + Q`. Turning it on again restores the distinction.
 
 ::: info Keyboards with AltGr
-On some European layouts, Windows treats the right `Alt` (AltGr) as "Left Ctrl + Right Alt", and recording shows it that way.
+On some European keyboards, Windows treats the right `Alt` key (AltGr) as "Left Ctrl + Right Alt", and recording shows it that way.
 :::
 
 ## Mouse & idle
 
-Mouse buttons, screen corners and auto-hide on idle are on the Mouse & idle page.
+![ZoneDeck Mouse & idle page, where you choose mouse buttons and screen corners](/static/v4/en/mouse-idle.png)
 
-**There is only one gesture definition, set in Global settings › Mouse & idle**: which mouse buttons, how many clicks, which corners — the same for every workspace, so a gesture never stops working after you switch. Each workspace only decides **whether** those two channels are on, which together with auto-hide makes three switches:
+Since 4.0, every workspace and window group can have its own gestures:
 
-- **Hide with mouse buttons**: off means this workspace ignores mouse buttons — handy for a gaming workspace.
-- **Hide by moving to a screen corner**: off means this workspace ignores the corners — handy while presenting, when the pointer often rests in a corner.
-- **Enable auto-hide** (with its idle time).
+| | Can be set separately | Set in Global settings only |
+| --- | --- | --- |
+| **Mouse buttons** | Which buttons, click count, modifier keys | **Restore with the same button**, **Multi-click interval** |
+| **Screen corners** | Which corners | **Only trigger on fast movement**, **Restore from a corner** |
+| **Idle auto-hide** | Whether it is on, idle time | None |
 
-Changing any of the three on a workspace's Mouse & idle page makes it one of that workspace's Custom items: the row shows a "Custom" badge and can be reset to global at any time. The same three items in **Global settings › Mouse & idle** are the defaults for every workspace.
+- **Workspaces** follow the global settings by default; changing something makes it a custom setting of that workspace. See [Global settings and custom settings](/en/guide/workspaces#global-settings-and-custom-settings). The five mouse buttons count as one setting: change one, and all five become custom.
+- **Window groups** never follow the global settings for gestures. All are off by default; turn them on as needed on the group's own **Mouse & idle** page. Gestures set there show or hide only that window group.
+
+A workspace gesture does the same as **Hide / show current workspace**, and only those of the current workspace are active. Window group gestures are always active. If the same gesture is set for the current workspace and for several window groups, they are all triggered together and each toggles its own windows.
 
 ### Hiding with mouse buttons
 
-Besides the keyboard, mouse buttons can trigger hiding. Five buttons are supported: **left, middle, right, side 1 (forward), side 2 (back)**. Pick them in **Global settings › Mouse & idle** by expanding "Hide with mouse buttons".
+Five buttons are supported: **Left button**, **Middle button (wheel)**, **Right button**, **Side button 1 (back)** and **Side button 2 (forward)**. On a fresh installation, **double-clicking the middle button** hides, and double-clicking it again restores.
 
-**Hide on middle button double click** is enabled by default, together with "restore with the same button".
+Click a button in the picture or in the list on the right to turn it on, then set:
 
-Each enabled button is configured independently:
+- **Click count**: single, double or triple click.
+- **Modifier keys**: click **Record**, hold down the `Ctrl` / `Shift` / `Alt` / `Win` keys you want, and release them. From then on, exactly those keys must be held while clicking. "None" means no restriction.
 
-- **Click count**: trigger on a single, double or triple click.
-- **Modifier keys**: optionally require `Ctrl` / `Shift` / `Alt` / `Win` to be held — for example, "double-click the middle button while holding Ctrl". Leave empty to require no modifier. Click **Record**, hold the combination you want and let go to commit it; as with hotkey recording, ZoneDeck captures the keyboard exclusively meanwhile, so recording `Win` does not open the Start menu.
+Global settings has two more options that apply to all workspaces and window groups:
 
-Two options apply to all five buttons:
+- **Restore with the same button** (on by default): click the same button again to restore the windows. When off, mouse buttons only hide.
+- **Multi-click interval** (350 ms by default, 150–1000): clicks count as a multi-click only if the gap between them is no longer than this.
 
-- **Restore with the same button**: press the same button again to restore the hidden windows.
-- **Multi-click interval**: clicks count as a multi-click only when the gap between them is within this interval (milliseconds). Default **350 ms**.
-
-::: warning
-When assigning the **left or right button**, always combine it with a multi-click or a modifier key; otherwise it interferes with normal clicking.
+::: warning Use multi-clicks or modifier keys with the left and right buttons
+ZoneDeck doesn't block clicks, so mouse buttons keep doing what they normally do. If the left or right button is set to a single click, every click triggers hiding.
 :::
+
+If the same button is set for both single and double clicks, a single click triggers only after the multi-click interval has passed without another click, so it is slightly slower.
 
 ### Hiding by moving to a screen corner
 
-![ZoneDeck Mouse & idle page](/static/screenshot-3.png)
+Move the pointer to a corner of the screen to hide. The main switch is on by default, but no corner is selected; click one or more of the four corners in the picture to enable them. With several monitors, the four corners of every monitor work.
 
-Once enabled, moving the pointer **into a corner of the screen** triggers hiding / restoring. Expand "Hide by moving to a screen corner" in **Global settings › Mouse & idle** to enable each of the four corners (top-left, top-right, bottom-left, bottom-right) separately.
+Global settings has two more options that apply to all workspaces and window groups:
 
-Related options:
-
-- **Only trigger on fast movement** (on by default): only a **fast** flick into the corner triggers it, so normal work does not set it off. When off, simply reaching the corner triggers it.
-- **Restore from a corner**: allows moving the pointer to a corner to **restore** hidden windows (by default corners only hide).
-
-::: info
-Corner hiding relies on a low-level mouse hook (`WH_MOUSE_LL`), installed only when you enable mouse buttons or corners. When the active workspace has both channels off, the core does not install the hook either.
-:::
+- **Only trigger on fast movement** (on by default): only flicking the pointer into the corner triggers it; moving there slowly doesn't.
+- **Restore from a corner** (off by default): move to the corner again to restore the windows. When off, restore them with a hotkey, the tray menu or another method.
 
 ### Auto-hide when idle
 
-With **Enable auto-hide** on, ZoneDeck hides the bound windows automatically once the keyboard and mouse have been **idle** for the configured time.
+With **Enable auto-hide** on, windows are hidden after neither keyboard nor mouse has been used for the **Idle time**, which is handy when you step away from your desk. It is off by default. The idle time is 5 minutes by default and can be 1–120 minutes.
 
-- **Idle time**: the period without input (in minutes, 1–120) that triggers it. Default **5 minutes**.
-- **Quick toggle from the tray menu**: right-click the tray icon and click **Auto Hide (workspace name)** to turn auto-hide on or off for the active workspace without opening the settings window. A check mark means it is on, and the change stays in sync with the settings window. The toggle only changes the active workspace: a value that differs from Global settings becomes its Custom item, and one that matches follows Global settings again. The tray icon can also show this state as a badge — see [Tray icon status](/en/guide/notifications#tray-icon-status).
+- Only the keyboard and mouse count. Watching a video or listening in a meeting without touching them is idle time too.
+- A workspace hides the same windows as with the hide hotkey. A window group hides only itself.
+- When you return, restore with a hotkey, the mouse or the tray menu. Moving the mouse or pressing a key doesn't restore anything by itself.
 
-## Summary
+To quickly turn auto-hide on or off for the current workspace, right-click the tray icon and click **Auto Hide (workspace name)**. A check mark means it is on. Changing it this way makes it a custom setting of that workspace.
 
-| Trigger | Best for |
-| --- | --- |
-| Keyboard hotkey | The most general and fastest option |
-| Mouse clicks / side buttons | Handier when your hand is already on the mouse |
-| Screen corners | Nothing to memorise — just flick |
-| Auto-hide on idle | A fallback when you step away and forget to hide |
+## See also
 
-Once the triggers are set up, you may want to adjust what else happens when hiding (muting, pausing, freezing). See [Hiding options](/en/guide/hiding) and [Process freezing](/en/guide/freeze).
+- Muting, pausing playback and more when hiding: [Hiding options](/en/guide/hiding)
+- Stopping hidden programs or saving power: [Process freezing & power saving](/en/guide/freeze)

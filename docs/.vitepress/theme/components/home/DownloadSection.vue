@@ -42,6 +42,7 @@ const icons = [
         <div class="zd-legal">
           <span>Copyright © 2022-present IvanHanloth</span>
           <nav>
+            <a :href="withBase(`${prefix}/boss-key`)">{{ copy.footer.formerly }}</a>
             <a :href="withBase(`${prefix}/privacy`)">{{ copy.footer.privacy }}</a>
             <a :href="withBase(`${prefix}/dev/`)">{{ copy.footer.dev }}</a>
             <a :href="REPO" target="_blank" rel="noreferrer">GitHub</a>

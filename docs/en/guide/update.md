@@ -1,80 +1,53 @@
 ---
 title: Updates & feedback
+description: Check for updates, receive preview releases and read announcements in ZoneDeck. Learn about anonymous usage statistics, and how to report a problem or open a GitHub issue.
 ---
 
 # Updates & feedback
 
-The **About & Feedback** tab of the settings window gathers version information, update checks, announcements and feedback reporting.
+Version information, updates, announcements and feedback are all on the **About & Feedback** page of the settings window. Click **About** in the tray menu to open it directly.
+
+![ZoneDeck About & Feedback page](/static/v4/en/about.png)
 
 ## Checking for updates
 
-Two ways to open it:
+ZoneDeck checks automatically each time you open the settings window, and shows the release notes when there is a new version. You can also click **Check for updates** to check manually, or **Release notes** to see what changed in each version.
 
-1. **Tray menu** → "About".
-2. **Settings window** → About & Feedback tab.
+ZoneDeck never downloads or installs updates by itself. **Download** opens the download page in your browser; for installing, see [Updating](/en/guide/installation#updating).
 
-The update check fetches the latest version information and download URL from the server:
+When support for an old version ends, it may show "You must update before continuing". You then have to download the new version before you can keep using the settings window.
 
-- If a new version exists, its version number and release notes are shown; click through to download.
-- The settings window also runs one update check **automatically** on startup.
+### Receive preview releases
 
-### Including preview releases
-
-Only **stable** releases are checked by default. To try features before their official release, enable "Receive preview releases" so the update check also considers pre-releases (such as `-rc`).
-
-::: warning
-Preview releases may contain features that are not fully tested and are less stable than official releases. Use them with care.
-:::
+By default you are told only about stable releases. Turn on **Receive preview releases** to hear about previews as well. They let you try new features early, but may be unstable.
 
 ## Announcements
 
-ZoneDeck can display **announcements** from the server (important update notices, known issues, and so on). New announcements pop up automatically; ones you have already read are not shown again.
-
-## Language of announcements and release notes
-
-Announcements and release notes are fetched in the **current interface language**, and are fetched again as soon as you switch languages. Anything without a translation for that language falls back to its original text.
+Important notices pop up when you open the settings window, each of them only once. You can find earlier ones under **Announcements**.
 
 ## Anonymous usage statistics
 
-On first launch ZoneDeck asks whether you want to share anonymous usage statistics. **No statistics are collected before you answer.**
+Taking part is up to you. You are asked once after the getting-started guide, and no statistics are sent until you agree. If you take part, they contain only information such as which features are on and how often they are used. They don't contain window titles, program names, the contents of binding rules or access passwords.
 
-What is sent:
+You can opt out at any time under **General › Privacy › Anonymous usage statistics**. Nothing more is sent after that, and the anonymous identifier on your computer is deleted. The [privacy statement](/en/privacy) is the authoritative description of everything that is collected.
 
-- whether each feature switch is on or off;
-- how many rules and whitelist entries there are, how many use a regex, and which hotkeys are commonly set;
-- the app version, the language, and how it is running;
-- a randomly generated anonymous id that carries no device characteristics.
+## Reporting problems
 
-What is never sent:
+There are two ways:
 
-- which windows were hidden, which processes are bound, or when any hide happened;
-- window titles, process names, file paths, the regexes themselves and feedback text;
-- your name, email or anything else that points back to you.
+- **In the program**: click **Feedback** on the About & Feedback page, fill in the form and submit it. Leave your contact details if you would like a reply.
+- **On GitHub**: open an [issue](https://github.com/IvanHanloth/ZoneDeck/issues). You can follow its progress, and others can join the discussion.
 
-You can opt out any time under **General → Privacy**. Once it is off nothing further is ever sent, and the anonymous id on this device is deleted as well.
+When you report a problem, please include:
 
-## Feedback and reporting
+- the steps, what you expected and what actually happened;
+- your ZoneDeck and Windows versions;
+- the log from when you reproduced the problem. For how to get it, see [Log level](/en/guide/options#log-level).
 
-You can send **feedback or a problem report** directly from the "About & Feedback" tab, or open an [issue](https://github.com/IvanHanloth/ZoneDeck/issues) on the **GitHub repository**.
+### Also convert into a GitHub issue
 
-::: tip Include details in your report
-To help diagnose the problem, please include:
-- The ZoneDeck version;
-- Your operating system version;
-- Steps to reproduce;
-- The relevant [log file](/en/guide/options#log-retention).
-:::
+Tick **Also convert into a GitHub issue** in the feedback window, and a bot creates the issue for you after you submit. You don't need to sign in to GitHub. The server decides whether this option is offered; if you don't see it, it isn't available at the moment.
 
-::: warning Please leave a contact
-Without a contact there is no way for us to reply to your feedback directly. So for feature requests and bugs we still recommend converting them into an issue.
-:::
-
-### Also converting feedback into a GitHub issue
-
-Below the feedback box there is an **Also convert into a GitHub issue** option (the server decides whether it is available; it is hidden when it is not). Tick it before submitting and the Verhub bot turns your feedback into a GitHub issue automatically:
-
-- **No special network setup** and **no GitHub sign-in** required;
-- The contact is **required, and should be your GitHub account** (in the form `@IvanHanloth`) — it is how the issue gets followed up with you;
-- If the issue cannot be created, the feedback is not recorded at all; file it manually in that case.
-
-You can also open an [issue](https://github.com/IvanHanloth/ZoneDeck/issues) on GitHub directly. The repository provides **bug report** and **feature request** templates; filling one in helps maintainers understand your problem faster.
+- The contact field becomes required. Enter your GitHub username, such as `@your-name`, so that you receive notifications about the issue.
+- Issues are public, so don't include personal information.
+- It is only meant for bugs and feature suggestions.

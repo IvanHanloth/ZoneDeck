@@ -36,108 +36,78 @@
 </p>
 
 <div align="center">
-    <strong>生活工作无缝切换，专业的桌面工作区管理助手</strong><br>
-
-支持多工作区、多窗口隐藏、多进程隐藏、自定义热键、隐藏前台窗口、静音窗口、暂停视频播放、进程冻结等超多功能。
-
-超高自定义度，满足你的不同隐藏需求。极简内存，后台常驻仅 1M 内存占用。
-
+    <strong>生活工作无缝切换，专业的桌面工作区管理助手</strong>
 </div><br>
+
+ZoneDeck（原名 Boss-Key 老板键）是一款免费开源的 Windows 桌面工作区管理工具。按一下热键，选定的窗口就会隐藏并静音，再按一次恢复；也可以把不同场景的窗口分开放，一键切换。
+
+## 功能
+
+- **一键隐藏**：同时隐藏任意数量的窗口或整个程序，恢复时回到原样。
+- **工作区**：把工作、游戏、会议的窗口各放一组，切换时收起上一组、放出下一组。
+- **窗口组**：独立显示或隐藏的一组窗口，不受工作区切换影响。
+- **多种触发方式**：键盘热键、鼠标按键、屏幕四角、空闲自动隐藏。
+- **附加动作**：隐藏时静音、暂停播放、隐藏程序的托盘图标。
+- **节省资源**：隐藏期间冻结程序、降低功耗或释放内存。
+- **访问密码**：工作区与窗口组可以设密码，验证后才能显示。
+
+界面支持简体中文、English 与繁體中文。
 
 ## 应用截图
 
-![ZoneDeck 窗口绑定页](/docs/public/static/screenshot-1.png)
+![ZoneDeck 工作区页](/docs/public/static/v4/workspaces.png)
 
-![ZoneDeck 热键页](/docs/public/static/screenshot-2.png)
+![ZoneDeck 窗口组页](/docs/public/static/v4/window-groups.png)
 
-![ZoneDeck 鼠标与空闲页](/docs/public/static/screenshot-3.png)
+![ZoneDeck 窗口绑定页](/docs/public/static/v4/binding.png)
 
-![ZoneDeck 通用设置页](/docs/public/static/screenshot-4.png)
+![ZoneDeck 热键页](/docs/public/static/v4/hotkeys.png)
 
-## 使用说明
+## 下载
 
-从v3.0.0版本开始，每个版本都会提供两种类型的程序，可以从[Release页面](https://github.com/IvanHanloth/ZoneDeck/releases)下载
+从 [Release 页面](https://github.com/IvanHanloth/ZoneDeck/releases) 下载，支持 Windows 10 与 Windows 11：
 
-- installer - 安装程序（推荐），完整封装的 ZoneDeck 程序安装程序，提供一键安装、更新、卸载，可以更高效安全的管理 ZoneDeck 程序
-- portable - 便携版，包含 ZoneDeck 的核心程序和配置程序的压缩包，解压后可以运行
+- **安装版（推荐）**：`ZoneDeck-<版本>-Setup.exe`，按向导安装。
+- **便携版**：`ZoneDeck-v<版本>-portable.zip`，解压后运行 `ZoneDeck.exe`。
 
-部分版本会提供win7系统的软件包，带有win7标识的可以在Windows 7系统上运行
+正在使用 v3 或 Boss-Key 的，请先看[从 v3 升级](https://zonedeck.ivan-hanloth.cn/guide/upgrade-v3)。
 
-完整的图文使用说明，请参阅 ZoneDeck [使用文档](https://zonedeck.ivan-hanloth.cn/guide)
+## 快速使用
 
-### 基础使用
+1. 首次启动会打开新手引导，勾选要管理的窗口。
+2. 按 `Ctrl + Q` 隐藏，再按一次恢复。双击鼠标中键也可以。
+3. 双击托盘图标打开配置界面，右键点击打开菜单。按 `Win + Esc` 退出。
 
-安装或更新后首次打开 ZoneDeck，会自动弹出配置界面，可以在其中绑定窗口、修改热键。
+更多用法见[使用文档](https://zonedeck.ivan-hanloth.cn/guide/)：
 
-日常使用时，右键点击托盘图标打开菜单，点「设置」打开配置界面。菜单里还可以隐藏 / 显示窗口、打开窗口恢复工具、开关自动隐藏与开机自启、退出核心；工作区不止一个时，菜单里还会列出全部工作区，点一个即切换。
+- [快速上手](https://zonedeck.ivan-hanloth.cn/guide/getting-started)
+- [工作区还是窗口组](https://zonedeck.ivan-hanloth.cn/guide/workspaces-and-groups)
+- [热键、鼠标与空闲](https://zonedeck.ivan-hanloth.cn/guide/hotkeys)
+- [常见问题](https://zonedeck.ivan-hanloth.cn/guide/faq)
 
-预置两个热键：`Ctrl + Q` 隐藏 / 显示绑定的窗口，`Win + Esc` 关闭核心。配置改动自动保存并即时生效。
+## 数据存放与清理
 
-### 工作区
+便携版的设置与日志在程序文件夹里，复制整个文件夹就带走了全部设置；文件夹不可写时改存到 `%APPDATA%\ZoneDeck`。安装版一律存到 `%APPDATA%\ZoneDeck`。
 
-工作区是一组「一键隐藏」的目标：它有自己的窗口绑定、一个可选的直达热键，以及可以单独设置的隐藏、能效与触发方式。把工作、游戏、会议各放进一个工作区，切换时 ZoneDeck 会收起原来那组窗口、放出另一组。初始只有一个「默认工作区」。
-
-在「工作区」页右上角新建：空白工作区，或从当前窗口新建。切换工作区可以点工作区卡片上的「启用」，也可以用它的直达热键、「循环切换工作区」热键或托盘菜单。
-
-「隐藏设置」「能效控制」里的每一项，以及「鼠标与空闲」的通道开关与空闲时长，都有全局值：「全局配置」是所有工作区的默认值；在某个工作区里改动一项，它就成为该工作区的「单独设置」，不再随全局变化，随时可以改回全局。键盘热键、鼠标与四角的手势、白名单、通用设置对所有工作区一致。
-
-更多用法见[工作区](https://zonedeck.ivan-hanloth.cn/guide/workspaces)。
-
-### 绑定窗口
-
-绑定多个窗口，可以同时隐藏它们，切换场景时不留遗漏。
-
-「窗口绑定」页左侧是还没绑定的「已打开的窗口」，右侧是这个工作区「已绑定」的内容。在左侧勾选窗口或整个程序，点列表底部的「添加」；只加一项时，点那一行行尾的「＋」即可。也可以用「捕获」直接在屏幕上点一个窗口。在右侧勾选后点「删除」即可解除绑定。
-
-新打开的窗口没出现在左侧时，刷新窗口列表。规则也可以写成标题、进程名或路径的正则。
-
-### 修改热键
-
-键盘热键都在「热键」页，分「隐藏与显示」「工作区」「程序」三组，对所有工作区生效。
-
-点热键旁的编辑按钮打开录制对话框，按下的组合会被记录，点「保存」写入，点「清除」把它改回「未设置」。与其他 ZoneDeck 热键重复时会提示，并且不能保存；组合被别的程序占用时，可以为它开启「低级键盘钩子」绕开占用。
-
-### 鼠标与空闲
-
-鼠标左键、中键、右键、侧键 1、侧键 2 都可以触发隐藏，可搭配连击次数与修饰键；也可以把鼠标快速移到屏幕四角触发。默认开启鼠标中键双击隐藏。
-
-手势本身在「全局配置 › 鼠标与空闲」里设置，对所有工作区一致；每个工作区只决定开不开鼠标按键、屏幕四角这两个通道，以及空闲多久自动隐藏。
-
-### 界面语言
-
-配置界面与核心的托盘菜单、通知支持**简体中文、English、繁體中文**。默认跟随系统显示语言，也可在「通用设置 › 语言」中手动指定。
-
-### 更多功能
-
-完整功能介绍及使用指南，请参阅 ZoneDeck [使用文档](https://zonedeck.ivan-hanloth.cn/guide)
-
-## 数据存放位置与清理
-
-**便携版**把配置、日志、恢复文件与缓存放在**程序文件夹里**，拷走整个文件夹就带走了全部设置。若该文件夹不可写（放在了 `C:\Program Files` 之类的地方，或只读介质上），程序会改存到 `%APPDATA%\ZoneDeck` 并在界面上说明原因。
-
-**安装版**一律存到 `%APPDATA%\ZoneDeck`：安装目录可能在 `C:\Program Files`，普通权限写不进去。程序凭安装包放的 `installed.marker` 分辨自己是哪一种。
-
-无论哪种，配置界面用到的浏览器组件另有一份数据在 `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`，删程序文件夹清不掉它。随包附有 `cleanup.ps1`，在程序目录里打开 PowerShell 执行即可：
+删除便携版之前，先退出 ZoneDeck，再在程序文件夹里打开 PowerShell，清理用户目录、开机自启等处的残留：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File cleanup.ps1
 ```
 
-它会列出将要删除的内容并等你确认，随后清理 `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`、可能存在的 `%APPDATA%\ZoneDeck`，以及开机自启留下的计划任务 `ZoneDeckAutostart` 和注册表项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ZoneDeck Application`。程序文件夹本身不会被删，跑完后自行删除即可。
+脚本会先列出要删除的内容，等你确认后才执行，最后自行删除程序文件夹即可。安装版直接卸载，不需要运行它。
 
-安装版无需这一步：卸载程序已经做了同样的事，并会询问是否保留配置文件。
+## 参与开发
 
-## 开发及贡献指南
-
-有关开发和贡献的详细信息，请参阅 ZoneDeck [开发文档](https://zonedeck.ivan-hanloth.cn/dev)
+构建方法与贡献指南见[开发文档](https://zonedeck.ivan-hanloth.cn/dev/)，问题与建议请提交 [Issue](https://github.com/IvanHanloth/ZoneDeck/issues)。各版本的改动见[更新日志](https://zonedeck.ivan-hanloth.cn/changelog/)。
 
 ## 鸣谢
 
-感谢雪藏HsFreezer提供的进程冻结实现思路
+感谢雪藏 HsFreezer 提供的进程冻结实现思路。
 
-## 更新日志
+## 许可
 
-完整的更新日志请参阅 ZoneDeck [更新日志](https://zonedeck.ivan-hanloth.cn/changelog)
+基于 [MIT 许可](/LICENSE)发布。
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">

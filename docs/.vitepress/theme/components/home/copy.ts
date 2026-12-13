@@ -25,7 +25,7 @@ export interface HomeCopy {
   custom: { title: string; text: string; cols: string[]; rows: string[]; reset: string }
   features: { title: string; prev: string; next: string; items: [string, string][] }
   download: { title: string; installer: string; portable: string; note: string }
-  footer: { facts: { name: string; text: string }[]; privacy: string; dev: string }
+  footer: { facts: { name: string; text: string }[]; privacy: string; dev: string; formerly: string }
 }
 
 const zhCN: HomeCopy = {
@@ -128,6 +128,7 @@ const zhCN: HomeCopy = {
     ],
     privacy: '隐私声明',
     dev: '开发文档',
+    formerly: '原名 Boss-Key 老板键',
   },
 }
 
@@ -231,6 +232,7 @@ const zhTW: HomeCopy = {
     ],
     privacy: '隱私權聲明',
     dev: '開發文件',
+    formerly: '原名 Boss-Key 老闆鍵',
   },
 }
 
@@ -334,6 +336,7 @@ const en: HomeCopy = {
     ],
     privacy: 'Privacy Statement',
     dev: 'Development docs',
+    formerly: 'Formerly Boss-Key',
   },
 }
 

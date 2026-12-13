@@ -1,69 +1,96 @@
 ---
 title: Architecture
+description: ZoneDeck's two-process architecture, its crates and modules, and how workspace switching, window groups, temporary windows, access passwords, input hooks and crash recovery are implemented.
 ---
 
 # Architecture
 
-ZoneDeck v3 uses a **two-process architecture** that separates the **core from the settings program**, connected by a **named pipe**. This chapter covers the overall design and the project layout.
+ZoneDeck uses a **two-process architecture** that **separates the core from the settings app**. The two communicate over a **named pipe**. This chapter covers the overall design and the project layout.
+
+::: info Terminology
+In the development docs, "the core" is the resident process `ZoneDeck.exe`, built from the `zonedeck-agent` crate. The settings window and the user guide call it the "background service".
+:::
 
 ## Two-process overview
 
 ```
-┌────────────────────────────────────────────────────────────────┐
-│ Interactive user session (Session 1+)                            │
-│                                                                  │
-│  ┌──────────────────────────┐        ┌────────────────────────┐ │
-│  │ ZoneDeck.exe (resident)   │        │ config.exe             │ │
-│  │ Pure native Rust, ~350KB  │◀─IPC──▶│ Tauri (Rust + WebView) │ │
-│  │ Hidden message window     │ named  │ Opened on demand,      │ │
-│  │ + wndproc                 │ pipe   │ exits when closed      │ │
-│  │ • RegisterHotKey hotkeys  │        │ • Binding / recording  │ │
-│  │ • WH_MOUSE_LL mouse       │        │ • Options / about      │ │
-│  │ • GetLastInputInfo idle   │        │ • Elevation / recovery │ │
-│  │ • Enumerate/hide/show     │        └────────────┬───────────┘ │
-│  │ • Core Audio muting       │                     │ read/write   │
-│  │ • NtSuspend freezing      │        ┌────────────▼───────────┐ │
-│  │ • Tray icon / balloons    │        │ config.json (data folder) │
-│  │ • Startup (task/registry) │        │ hot-reloaded on reload │ │
-│  └──────────────────────────┘        └────────────────────────┘ │
-│         ▲ starts at logon                                        │
-└─────────┼────────────────────────────────────────────────────────┘
-          │ Scheduled task (logon trigger, highest privileges) / registry Run fallback
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Interactive user session (Session 1+)                                       │
+│                                                                             │
+│  ┌──────────────────────────────┐        ┌───────────────────────────────┐  │
+│  │ ZoneDeck.exe (resident)      │        │ config.exe                    │  │
+│  │ Pure native Rust, about 2 MB │◀─IPC──▶│ Tauri (Rust + WebView)        │  │
+│  │ Hidden message window        │ named  │ Opens on demand,              │  │
+│  │ + wndproc                    │ pipe   │ exits when closed             │  │
+│  │                              │        │                               │  │
+│  │ • Hotkeys, mouse, corners,   │        │ • Workspaces / window groups /│  │
+│  │   idle time                  │        │   settings                    │  │
+│  │ • Hiding / restoring windows │        │ • Hotkey recording /          │  │
+│  │ • Workspaces, window groups  │        │   window picking              │  │
+│  │ • Muting, pausing playback   │        │ • Updates, announcements,     │  │
+│  │ • Freezing, efficiency mode  │        │   feedback                    │  │
+│  │ • Access password entry      │        │ • Anonymous statistics upload │  │
+│  │   and verification           │        └───────────────┬───────────────┘  │
+│  │ • Tray icon / notifications  │                        │ read / write     │
+│  │                              │        ┌───────────────▼───────────────┐  │
+│  │ • Never goes online          │◀─r/w──▶│ config.json (data folder)     │  │
+│  └──────────────────────────────┘        └───────────────────────────────┘  │
+│         ▲ starts at sign-in                                                 │
+└─────────┼───────────────────────────────────────────────────────────────────┘
+          │ Scheduled task (sign-in trigger) / registry Run fallback
 ```
+
+`cargo` builds the core as `core.exe`, which is renamed to `ZoneDeck.exe` during packaging; the settings app is renamed from `zonedeck-config.exe` to `config.exe`.
 
 ## Key design decisions
 
 ### The core must run in the interactive user session
 
-The core **cannot** be a Session 0 Windows service, or it could not enumerate and hide user windows or install hooks. It therefore runs as an ordinary program in the user session, started at logon.
+The core **cannot** be a Session 0 Windows service: it would be unable to enumerate or hide user windows, or to install hooks. It therefore runs in the user session as an ordinary program that starts at sign-in.
 
 ### Inter-process communication (IPC)
 
-- Uses the named pipe `\\.\pipe\zonedeck`, with **one JSON object per line** (`Command` / `Response`).
-- After the settings are saved, the settings window sends `reload_config`; the core **hot-reloads** and re-registers hotkeys, hooks and timers, **without restarting**.
-- For protocol details see [IPC protocol](/en/dev/ipc-protocol).
+- The named pipe is `\\.\pipe\zonedeck`, carrying **one JSON object per line** (`Command` / `Response`).
+- After the configuration is saved, the settings window sends `reload_config`. The core **hot-reloads** and re-registers its hotkeys, hooks and timers, **without restarting**.
+- Only one instance of the core may run. When `ZoneDeck.exe` is started again, the new process sends `open_settings` to the running core and exits; the core then opens the settings window.
+- For the details, see [IPC protocol](/en/dev/ipc-protocol).
 
 ### All monitoring is user-mode; no kernel driver
 
 | Capability | API used | Notes |
 | --- | --- | --- |
-| System-wide hotkeys | `RegisterHotKey` | The most standard and complete trigger mechanism |
-| Hooked hotkeys | `WH_KEYBOARD_LL` | Installed only when a hotkey enables the low-level keyboard hook, or uses a modifier-only / multi-key combination |
-| Mouse / corners | `WH_MOUSE_LL` | Installed only when mouse or corner triggers are enabled |
-| Idle detection | `GetLastInputInfo` | No need to monitor the keyboard continuously |
+| System hotkeys | `RegisterHotKey` | The most standard and complete trigger mechanism |
+| Hooked hotkeys | `WH_KEYBOARD_LL` | Installed only when a hotkey turns on "Low-level keyboard hook", when a modifier-only or multi-key combination is used, or while listening for an access password's key sequence |
+| Mouse / corners | `WH_MOUSE_LL` | Installed only when any mouse button or corner is bound |
+| Idle detection | `GetLastInputInfo` | No need to monitor the keyboard all the time |
 
-No kernel driver is involved, which reduces false positives and security risk.
+No kernel driver is involved, which reduces antivirus false positives and security risk.
 
 ### Privilege model
 
-The core defaults to `asInvoker` and **does not force UAC**. Only these two need administrator, obtained on demand through "Restart core as administrator" in the settings window:
+The core's manifest is `asInvoker`, so it **runs with standard privileges by default**. These features need administrator rights:
 
 - Enhanced freezing (`pssuspend64.exe`);
-- Highest-privilege scheduled-task startup.
+- Hiding windows of programs that run as administrator;
+- Registering a startup task with highest privileges.
+
+There are two ways to elevate: restart the core as administrator from the settings window, which takes a UAC confirmation every time, or turn on [Always run as administrator](/en/guide/options#always-run-as-administrator), which takes only one.
+
+#### Always run as administrator
+
+1. When it is turned on, the settings app runs `ZoneDeck.exe admin-task register` through UAC. This registers a scheduled task, `ZoneDeckElevated`, that has no trigger and runs with highest privileges, and records the program path in `ElevatedTaskExe` under `HKCU\Software\ZoneDeck`. Turning it off runs `admin-task unregister`.
+2. If a core started with standard privileges finds that `setting.always_admin` is true and the task is usable, it triggers the task and exits. The administrator instance started by the task waits up to 4 seconds for the previous instance to release the single-instance mutex.
+3. When the settings window starts or restarts the core, it goes through the task if the task is usable, and falls back to UAC otherwise.
+
+If the program is moved or the task is deleted, the approval is no longer valid: the core keeps running with standard privileges and logs a warning, and the settings page shows "Approve again".
+
+### Only the settings app goes online
+
+The core makes no network requests at all. All networking code lives in `apps/config`: update checks, announcements, feedback and log submission, and anonymous statistics. The core only writes usage counts to a local file, and only after the user has agreed to anonymous statistics; the settings app uploads them. See [Recording and uploading anonymous usage](#recording-and-uploading-anonymous-usage).
 
 ## Project layout (Cargo workspace)
 
-Five layers, with dependencies pointing one way only: **upper layers may use lower ones, never the reverse.**
+There are five layers, and dependencies point one way only, downward: **upper layers may use lower ones; lower layers know nothing about upper ones**.
 
 ```
 zonedeck-common ← zonedeck-domain ← zonedeck-platform ← zonedeck-picker
@@ -72,110 +99,123 @@ zonedeck-agent   → common, domain, platform            tray runtime (core.exe)
 apps/config      → common, domain, platform, picker    settings app (zonedeck-config.exe)
 ```
 
-The settings app does **not** link agent — the tray runtime's message loop, hooks and state
-machine never end up inside it. Nor does agent link picker: window picking is something you
-do in the settings UI, and the resident core has no use for it.
+The settings app **does not link agent**, so the tray runtime's message loop, hooks and state machine never end up in it.
+Nor does agent link picker: picking a window on screen is something you do in the settings window, and the resident core has no use for it.
 
 ```
 ZoneDeck/
 ├── Cargo.toml                      workspace (incl. tuned release profile)
 ├── crates/
-│   ├── common/                     Data and protocol (no platform deps, builds anywhere)
+│   ├── common/                     Data and protocol (no platform dependencies; builds on any platform)
 │   │   └── src/
-│   │       model.rs      WindowInfo / WindowRule / ProcessRule (serde-compatible with old config.json)
-│   │       config/       In-memory config and its file I/O, split by topic:
+│   │       model.rs      WindowInfo / WindowRule / ProcessRule / WhitelistRule
+│   │       config/       In-memory configuration and its file I/O, split by topic:
 │   │                     hotkey (hotkey combinations and mouse triggers) / tray (tray look and clicks)
-│   │                     setting (general settings) / deck (per-workspace fields and overrides)
-│   │                     store (atomic writes, schema migration, corruption quarantine)
+│   │                     setting (general settings) / deck (workspaces, window groups, customizable fields)
+│   │                     guard (access password storage) / onboarding (pending getting-started guide)
+│   │                     store (atomic writes, schema migration, quarantine of corrupt files)
 │   │       matching.rs   Window / process rule and whitelist matching
-│   │       paths.rs      Data-folder resolution (%APPDATA% when installed, in place when portable)
-│   │       ipc.rs        Command/Response protocol + PipeClient
+│   │       paths.rs      Data folder resolution (%APPDATA% when installed, in place when portable; see below)
+│   │       ipc.rs        Command / Response protocol + PipeClient
 │   │       i18n/         Language tags and resolution + message catalog (catalog.rs)
-│   │       logging.rs    Levelled file log (daily rotation, level filter, redaction, panic hook)
+│   │       logging.rs    Leveled file log (daily rotation, level filter, redaction, panic hook)
 │   │
-│   ├── domain/                     Pure logic and ports (no platform deps; testable without a window session)
+│   ├── domain/                     Pure logic and ports (no platform dependencies; testable without a window session)
 │   │   └── src/
-│   │       ports/        What the logic asks of the outside world; implemented by the platform layer:
-│   │                     WindowManager (enumerate/hide/show), Effects (mute/freeze/pause media)
-│   │       hide/         Target selection + HideController (two-phase plan/commit, with dead-handle
-│   │                     pruning and window/process identity checks before restoring);
-│   │                     its cases live in hide/tests.rs
-│   │       recovery.rs   Crash-recovery snapshot (intent persisted first, atomic write, stamped with
-│   │                     boot time and process creation time)
-│   │       stats.rs      Power-efficiency tallies and throttled persistence
-│   │       hotkey.rs     Parsing, formatting and virtual-key mapping for hotkey combinations
-│   │       idle.rs       The auto-hide rule (reading actual idle time lives in the platform layer)
-│   │       gesture.rs    Mouse button and corner binding table: what a streak fires, whether to wait for a longer one
+│   │       ports/        What the logic needs from the outside world, implemented by the platform layer:
+│   │                     WindowManager (enumerate / hide / show), Effects (mute / freeze / pause playback)
+│   │       hide/         Target selection + HideController (two-phase plan / commit orchestration, with
+│   │                     dead-handle pruning and window / process identity checks before restoring);
+│   │                     test cases in hide/tests.rs
+│   │       recovery.rs   Crash recovery snapshot (written before acting, atomically; stamped with the
+│   │                     boot time and process creation times)
+│   │       stats.rs      Power stats accumulation and throttled writes
+│   │       usage.rs      Daily anonymous usage counts and writing them to disk
+│   │       hotkey.rs     Parsing and formatting hotkey combinations, and virtual-key conversion
+│   │       idle.rs       The auto-hide rule (reading the idle time is up to the platform layer)
+│   │       gesture.rs    Binding table for mouse buttons and corners: what a multi-click fires, and
+│   │                     whether to wait for a longer one
 │   │
 │   ├── platform/                   Win32 adapters: implementations of the domain ports + system facilities
 │   │   └── src/
-│   │       window.rs     Win32 WindowManager (enumerate/hide/show/placement)
-│   │       effects.rs    Win32 Effects (WinEffects)
+│   │       window.rs     Win32 implementation of WindowManager (enumerate / hide / show / placement)
+│   │       effects.rs    Win32 implementation of Effects (WinEffects)
 │   │       effects_worker.rs  Dedicated side-effect thread (FIFO queue; the message loop only does SW_HIDE)
-│   │       process/      freeze (NtSuspend + pssuspend64 enhanced freeze) / efficiency (EcoQoS)
-│   │                     / elevation (admin detection + UAC relaunch)
-│   │       media/        audio (Core Audio session mute) / session (precise SMTC pause) / keys (media keys)
-│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture / release (key-ups posted before hiding) / breaks (unlock, resume and similar notices)
-│   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
-│   │       hotkey.rs     RegisterHotKey registration and occupancy probing (parsing lives in domain)
-│   │       autostart.rs  Startup entry (scheduled-task XML with auto-restart + registry fallback)
-│   │       win_event.rs  SetWinEventHook window tracking (destroy/show/title change)
+│   │       process/      freeze (NtSuspend + enhanced freezing via pssuspend64) / efficiency (EcoQoS)
+│   │                     / elevation (administrator detection + relaunch through UAC)
+│   │       media/        audio (Core Audio session muting) / session (precise SMTC pause) / keys (media keys)
+│   │       input/        hooks (dedicated hook thread) / keyboard / mouse / modifiers / capture (key recording)
+│   │                     listen (listening for a key sequence) / release (key-ups posted before hiding)
+│   │                     breaks (notices of interruptions such as unlocking and waking up)
+│   │       ui/           tray / tray_badge / app_icons (other apps' tray icons) / toast (notifications)
+│   │                     osd (on-screen hint when switching) / guard_prompt (access password prompt)
+│   │                     float_window / monitor / icon
+│   │       hotkey.rs     RegisterHotKey registration and conflict probing (parsing lives in domain)
+│   │       autostart.rs  Startup and elevation tasks (task XML with restart on failure + registry fallback)
+│   │       win_event.rs  SetWinEventHook window tracking (destroy / show / title change)
+│   │       secret.rs     Salted access password hashes (CNG PBKDF2) and random numbers
+│   │       com.rs / shell.rs / wide.rs      COM apartments, opening external targets, wide strings and error codes
 │   │       clock.rs / locale.rs / idle.rs   System time, UI language, idle time
-│   │       logging.rs / i18n.rs             Wire the system clock and language into common
-│   │       single_instance.rs  Named-mutex single instance
+│   │       logging.rs / i18n.rs             Wire the system clock and system language into common
+│   │       single_instance.rs  Single instance through a named mutex
 │   │
 │   ├── picker/                     Overlay window picker
 │   │   └── src/{lib,snapshot}.rs   One implementation shared by the settings app's
-│   │                               "Bind window" (Bind) and "Inspect window" (Inspect)
+│   │                               "Capture" (Bind) and "Window inspector" (Inspect)
 │   │
 │   └── agent/                      Resident core (bin: core.exe)
 │       └── src/
-│           main.rs       Single instance, logging init, elevation handover
-│           ipc.rs        Named-pipe server (backs off and retries on failure, never exits)
-│           runtime/      The agent window: AgentState orchestration + message loop, with its
-│                         methods grouped by concern:
-│                         hotkeys (registration and conflict memory) / decks (workspace switching)
-│                         hide_flow (hide/restore orchestration) / capture (adding open windows)
-│                         tray_ui (icon, badge, notifications) / persist (writing to disk)
-│                         commands (IPC commands) / menu / click / log_fmt
+│           main.rs       Single instance, logging setup, elevation handover
+│           ipc.rs        Named pipe server (backs off and retries if creation fails; never exits)
+│           runtime/      Agent window: AgentState orchestration + message loop, methods split by concern:
+│                         hotkeys (registration and conflict memory) / gestures (mouse, corners and idle)
+│                         decks (workspace switching and stashing) / sets (window groups) / adopt (temporary windows)
+│                         guard (access password) / hide_flow (hide and restore orchestration)
+│                         capture (adding open windows) / app_icons (other apps' tray icons)
+│                         tray_ui (icon badge and notifications) / menu / click / persist (writing to disk)
+│                         commands (IPC commands) / usage (usage counts) / log_fmt
 └── apps/config/                    Settings app (Tauri 2 + Svelte 5)
     ├── src-tauri/  Rust backend + tauri.conf.json + capabilities
     │   └── src/
-    │       lib.rs        Wiring only: register commands, init logging, start Tauri
-    │       paths.rs      This app's own folders and files
-    │       core_proc.rs  Dealings with the core process (start/restart/quit/status)
+    │       lib.rs        Wiring only: registers commands, sets up logging, starts Tauri
+    │       paths.rs      This app's own folders and file locations
+    │       core_proc.rs  Dealing with the core process (start / restart / quit / query status)
     │       commands/     Commands the UI can call, grouped by topic:
-    │                     config / windows / power / hotkeys / system / verhub / analytics
-    │       verhub.rs     Verhub client (versions/announcements/feedback/logs/links, via verhub-sdk)
-    │       analytics.rs  Anonymous usage stats (event names and properties are allow-listed;
+    │                     config / guard / windows / power / hotkeys / system / verhub / analytics
+    │       verhub.rs     Verhub client (versions / announcements / feedback / logs / project links, via verhub-sdk)
+    │       analytics.rs  Anonymous usage statistics (event names and properties are allow-listed;
     │                     nothing is collected or written before consent)
-    ├── ui/         Frontend source (Vite + Svelte 5)
-    │   └── src/
-    │       components/  pages (routed pages) / sections (settings blocks reused across pages)
-    │                    widgets (lists, pickers, cards) / modals / shell (app chrome)
-    │                    fluent (design-system controls)
-    │       lib/         ipc (Tauri bridge + a dev-build-only mock)
-    │                    stores (app state by topic: app/core/windows/save/
-    │                            updates/telemetry/session/toast/decks…)
-    │                    domain (pure logic + vitest cases) / ui (theme, nav, text handling)
-    │                    services (verhub, analytics)
-    │       locales/     Three-language catalogs, with zh-CN.js as the baseline
-    └── dist/       Frontend build output (gitignored; produced from ui/ by vite build)
+    │       report.rs     Uploads the usage recorded by the core (when the settings window starts, or
+    │                     without a window when run with the report argument)
+    ├── ui/         Frontend source (Vite + Svelte 5); structure in "Frontend & settings UI"
+    └── dist/       Frontend build output (gitignored; generated from ui/ by vite build)
 ```
 
 ::: tip Why common / domain / platform are separate
-Neither `common` nor `domain` touches the Windows API: the first is data and protocol, the
-second is decision logic. Anything needing the outside world goes through a trait in
-`domain::ports`, implemented by `platform`.
+Neither `common` nor `domain` depends on the Windows API: the former is data and protocol, the latter decision logic.
+Anything that needs the outside world goes through a trait in `domain::ports`, with the Win32 implementation provided by `platform`.
 
-Two things follow. Hiding, restoring and workspace stashing can be tested end to end against
-fake implementations, with no real window session. And the settings app no longer has to link
-the entire tray runtime just to reach a handful of helpers.
+This has two benefits. Hiding, restoring and workspace stashing can be fully tested against fake implementations, without a real window session.
+And the settings app does not have to link the whole tray runtime just for a few helper functions.
 :::
 
 ## Data folder
 
-The configuration (`config.json`), logs (`logs/`), the recovery snapshot (`recovery.json`), the hidden tray icon record (`tray_icons.json`), the power stats (`stats.json`) and the cache (`verhub_cache.json`) all live in a single **data folder**, resolved by `crates/common/src/paths.rs`. Installed and portable copies are treated differently:
+All data lives together in one **data folder**, resolved by `crates/common/src/paths.rs`:
+
+| File | Contents | Written by |
+| --- | --- | --- |
+| `config.json` | Configuration; see [Configuration fields](/en/dev/config-reference) | Both |
+| `logs/` | Logs | Both |
+| `recovery.json` | Crash recovery snapshot | Core |
+| `tray_icons.json` | Other apps' tray icons that are currently hidden | Core |
+| `stats.json` | Power stats | Core |
+| `usage.json` | Anonymous usage counts; exists only after the user agrees to anonymous statistics | Core |
+| `usage_sent.json` | Progress of usage uploads | Settings app |
+| `verhub_cache.json` | Cached project links | Settings app |
+| `verhub_analytics.json` | Identifier and send queue for anonymous statistics | Settings app |
+
+Installed and portable copies are treated differently:
 
 | Case | Data folder | `DataDirKind` |
 | --- | --- | --- |
@@ -183,168 +223,249 @@ The configuration (`config.json`), logs (`logs/`), the recovery snapshot (`recov
 | Portable copy, program folder writable | The program folder | `Portable` |
 | Portable copy, program folder not writable | `%APPDATA%\ZoneDeck` | `PortableFallback` |
 
-A portable copy keeps its data in the program folder, so copying that folder takes the whole setup along. An installed copy cannot do the same: the installer may land in `Program Files`, which normal privileges cannot write to, so every save from the settings program would fail with `os error 5`.
+A portable copy keeps its data in the program folder, so copying that folder takes all the settings along. An installed copy cannot do this: the installer may place it in `Program Files`, which a process with standard privileges cannot write to, and every save from the settings app would fail with `os error 5`.
 
 ### Telling the two apart
 
-By looking for traces of an installation in the program folder (`paths::is_installed`):
+The check looks for traces of an installation in the program folder (`paths::is_installed`):
 
-1. `installed.marker`, dropped by the installer (shipped via `[Files]`, removed on uninstall);
-2. the uninstaller `unins*.exe` — a fallback, so that a deleted marker does not send the data back into `Program Files`. The number increases with repeated installs, hence the prefix match.
+1. The marker file `installed.marker` placed by the installer (listed under `[Files]`, and removed on uninstall);
+2. The uninstaller `unins*.exe`. This is a fallback: if the marker is deleted by mistake, the copy is still recognized as installed and data is not written back to `Program Files`. The number goes up with repeated installations, hence the prefix match.
 
-::: warning The test must be a file, never a privilege check
-The core may run as administrator while the settings program does not: the core can write inside `Program Files`, the settings program cannot. If each side picked a folder based on what it could write to, the two would read different configs and the user's changes would appear to have no effect. Looking at files makes both sides agree by construction — which is also why an installed copy never probes for writability at all; the answer is the user folder either way.
+::: warning The test must be a file, never process privileges
+The core may run as administrator while the settings app does not: the core can write inside `Program Files`, the settings app cannot. If each side chose a folder by whether it could write there, each would read its own configuration, and changes made by the user would have no effect. Checking for files guarantees that both sides agree. It is also why an installed copy never probes for writability: the answer would be the user folder either way.
 :::
 
 ### Fallback and migration
 
-When a portable copy finds the program folder unwritable it falls back to the user folder and records `PortableFallback`. The core writes that to the log; the settings program reads it through the `data_location` command and shows a notice explaining that this is a permissions problem and how to change it (see `DataNoticeModal.svelte`). Nothing else is affected.
+When a portable copy finds that the program folder is not writable, it falls back to the user folder and records `kind` as `PortableFallback`. The core writes this to the log. The settings app reads it through the `data_location` command and shows a notice explaining that this is a permissions problem and how to fix it (see `modals/DataNotice.svelte`). Nothing else is affected.
 
-Whenever the user folder is used, a `config.json` in the program folder is moved across: copied first, then the original is deleted on a best-effort basis. An existing config at the destination is left untouched — that is the one currently in use — and the old file is left alone as well. If the original cannot be deleted (no write permission, or the file is in use) it simply stays; it is never read again.
+Whenever the user folder is used, a `config.json` in the program folder is moved there: it is copied first, then the original is deleted if possible. If the destination already has a configuration, it is left alone, because it is the one in use: the old file must not overwrite it, and is not deleted either. If the original cannot be deleted (no write permission, or the file is in use), it stays where it is and is never read again.
 
-Data left behind by the brand rename (Boss Key → ZoneDeck) migrates automatically as well: whenever the data folder is located, an existing `%APPDATA%\BossKey` is renamed wholesale to `%APPDATA%\ZoneDeck` if the latter does not exist yet; if the rename is blocked because the old folder is in use, only `config.json` and `recovery.json` are copied, and the leftovers are handled by the uninstaller or `cleanup.ps1`. The old log prefix `BossKey-` is still recognised by retention cleanup and session lookback (on the same date the new prefix sorts first). Autostart entries registered under the old names (the `BossKeyAutostart` scheduled task and the `Boss Key Application` registry value) are migrated at core startup: the new name is registered first, with the original privilege preference, and only then are the old entries cleaned up. During an installer upgrade the installer has to delete the old watchdog task before it can replace files, so it writes a migration marker (`HKCU\Software\ZoneDeck\MigrateAutostart`) beforehand for the core to pick up on first launch. Before starting, the core also probes the old mutex `BossKey_SingleInstance_Mutex`: if the old core is still running it shows a warning and exits, avoiding two cores running at once and avoiding moving the data folder out from under the running old core.
+Data left over from the rename (Boss Key → ZoneDeck) is migrated automatically as well. Each time the data folder is resolved, if `%APPDATA%\BossKey` still exists and `%APPDATA%\ZoneDeck` does not, the whole folder is renamed. If the rename fails because the old folder is in use, only `config.json` and `recovery.json` are copied, and the rest is left to the uninstaller or `cleanup.ps1`. The old log prefix `BossKey-` is still recognized by retention cleanup and when looking back for a session (for the same date, the new prefix sorts first).
+
+Startup entries registered under the old names (the `BossKeyAutostart` scheduled task and the `Boss Key Application` registry value) are migrated when the core starts: it first registers under the new name with the original privilege preference, and only then removes the old entries. When an installed copy is upgraded, the installer has to delete the old watchdog task before it can replace files; before deleting it, the installer writes a migration marker (`HKCU\Software\ZoneDeck\MigrateAutostart`) for the core to pick up on its first start. Before starting, the core also probes the old mutex `BossKey_SingleInstance_Mutex`: if the old core is still running, it shows a message and exits, so that two instances never run together and the data folder is never moved out from under a running old core.
 
 ::: tip The settings window's browser data lives elsewhere
-Following the identifier in `tauri.conf.json`, Tauri puts the WebView2 user data in `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`. It is not part of the data folder and is not managed by `paths.rs`. Both the installer's uninstaller and the `scripts/cleanup.ps1` shipped with the portable edition remove it.
+Tauri places the WebView2 user data in `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`, based on the identifier in `tauri.conf.json`. It is not in the data folder and is not managed by `paths.rs`. Both the uninstaller and the `scripts/cleanup.ps1` shipped with the portable edition remove it.
 :::
 
-The data folder actually in use, and how it was chosen, are written to the log's `[START]` marker on every start; check that first when diagnosing read/write failures (the user folder in the path is redacted to `%USERPROFILE%`).
+On every start, the data folder in use and how it was chosen are written to the `[START]` marker in the log. Check it first when investigating read or write failures (the user folder in the path is redacted to `%USERPROFILE%`).
 
 ## Workspaces and configuration layers
 
-Each workspace is a set of window / process rules, a direct hotkey, and its Custom items over Global settings. The fields a workspace can customize (`DeckScope`, 15 of them; see [Configuration fields](/en/dev/config-reference#per-workspace-fields)) are stored in three layers:
+Each workspace is a set of window / process rules, a direct hotkey, and its custom settings on top of Global settings. Window groups share the same structure and are stored separately in `sets`. The fields that can be customized (`DeckScope`, 23 in total; listed in [Configuration fields](/en/dev/config-reference#per-workspace-fields)) are stored in three layers:
 
 | Layer | Location | Description |
 | --- | --- | --- |
 | Global settings | `global_scope` | The defaults for every workspace |
-| Custom | `decks[].overrides` | Sparse: only Custom items are stored; anything else follows Global settings, including later changes to them |
-| Effective copy | These 15 fields in the top-level `setting`, plus the top-level `window_rules` / `process_rules` | Global settings with the active workspace's Custom items applied (`DeckOverrides::resolve`), plus the active workspace's rules |
+| Custom settings | `decks[].overrides` | Sparse: only customized items are stored. Anything else follows Global settings, including later changes to them |
+| Effective copy | These 23 fields in the top-level `setting`, plus the top-level `window_rules` / `process_rules` | Global settings with the current workspace's custom settings applied (`DeckOverrides::resolve`); the rules come from the current workspace |
 
-At run time the core reads only the effective copy. `Config::normalize` recomputes it on every load, which is why editing these top-level fields by hand has no effect. Hotkeys and the remaining settings are not part of `DeckScope`: they are read and written at the top level and apply to every workspace. The settings window's workspace pages spread "global + overrides" out for the controls to bind to, and write back only the items that changed (`pages/DeckScope.svelte`, `lib/domain/scope.js`).
+At run time the core reads only the effective copy. `Config::normalize` recomputes it on every load, so editing these top-level fields by hand has no effect. Hotkeys and the remaining settings are not part of `DeckScope`; they are read and written directly at the top level and apply to every workspace. The workspace pages in the settings window merge "global + overrides" into one object for the controls to bind to, and write only the changed items back to `overrides` (`pages/DeckScope.svelte`, `lib/domain/scope.js`).
 
 ### Switching workspaces
 
-The tray menu, direct hotkeys and "Cycle workspaces" all go through `switch_deck` (`crates/agent/src/runtime/decks.rs`). The active workspace's hidden-window records are held by `HideController`; every other workspace's are stashed in `deck_stash`. A switch is a handover:
+The tray menu, direct hotkeys, the "Cycle workspaces" hotkey and the IPC commands all go through `switch_deck` (`crates/agent/src/runtime/decks.rs`). If the target workspace has an [access password](#access-password), it is verified before anything else happens.
 
-1. **Put the active workspace away**: if its bound windows are not hidden yet, hide them once using its own settings (`Trigger::DeckSwitch`). This pass takes only windows matched by rules (`TargetMode::RulesOnly`): the foreground window is not included, and a settings window matched by a rule is dropped. The whole hidden-window record is then stashed under that workspace.
-2. **Swap the configuration**: load the target workspace's rules and effective values into the top level, normalised the same way as on load.
-3. **Bring the target back**: take the records it stashed last time and restore those windows.
-4. **Finish**: persist the configuration and `recovery.json`, re-register hotkeys and hooks for the new configuration, and bring the tray icon in line; show the switch notification when `notifications.deck_switch()` is true.
+The current workspace's hidden-window records are held by `HideController`; those of the other workspaces are stashed in `deck_stash`. A switch is a handover:
 
-When **Activate** is clicked in the settings window, the UI saves the new `active_deck` and sends `reload_config`; while reloading, the core sees that the active workspace changed and performs the same handover (put the old one away, then restore the target), just without the notification. Windows still stashed under a workspace that has since been deleted are released by `release_orphan_decks` during the reload.
+1. **Put the current workspace away**: if its windows are not hidden yet, hide them once using its own settings (`Trigger::DeckSwitch`). This takes only windows matched by rules (`TargetMode::RulesOnly`) and the [temporary windows](#temporary-and-pinned-windows) that belong to it: the foreground window is not included, and the settings window is not hidden. Windows also bound to the target workspace, and pinned windows, stay on the desktop. The complete hidden-window record is then stashed under this workspace.
+2. **Swap the configuration**: load the target workspace's rules and effective values into the top level and normalize them, just as on load.
+3. **Restore the target workspace**: take the hidden-window record stashed for it last time and restore those windows. Windows that also belong to a hidden window group stay hidden.
+4. **Finish up**: write the configuration and `recovery.json` to disk, re-register hotkeys and hooks, and bring the tray icon in line; show the on-screen hint or a notification according to `notifications.deck_switch_osd` and `on_deck_switch`.
 
-Whenever the core writes the configuration itself (switching workspaces, toggling auto-hide from the tray menu, Add open windows, New workspace from open windows), `Status.config_rev` goes up by one and the settings window reloads its copy, so an older copy never overwrites what the core wrote; see [IPC protocol](/en/dev/ipc-protocol).
+When "Switch to this workspace" is clicked in the settings window, the window saves the new `active_deck` and sends `reload_config`. On reload, the core sees that the current workspace has changed and performs the handover in the same order, only without the hint or notification. If the target has an access password, the settings window sends `switch_deck` instead. Windows still stashed under a deleted workspace or window group are released on reload by `release_orphan_decks` and `release_orphan_sets`.
+
+When the core writes the configuration itself, `Status.config_rev` goes up by 1 and the settings window reloads the configuration, so that its older copy does not overwrite what the core wrote. See [`config_rev` and configuration sync](/en/dev/ipc-protocol#config-rev-and-configuration-sync).
+
+### Window groups
+
+Window groups (`crates/agent/src/runtime/sets.rs`) are hidden and shown independently of workspaces. Each group's hidden-window record is kept in `set_stash`; a group with a record is hidden.
+
+A window can belong to a workspace and several window groups at the same time. One rule decides whether it shows:
+
+> A window shows if it belongs to the current workspace or to no workspace, and is not in any hidden window group.
+
+- Hiding a window group also claims windows already hidden elsewhere. Where they were claimed from is recorded in `taken_from`, which access passwords rely on so that they cannot be bypassed.
+- When a window group is shown, windows that belong only to other workspaces do not appear on the desktop; they are handed back to that workspace's hidden-window record.
+- Window groups with `follow_main_hide` set to true are hidden and shown together with the hide hotkey and auto-hide; `main_followers` provides the list.
+- Showing a window group does not bring its windows to the foreground.
+
+Mouse buttons, screen corners and idle auto-hide work for each window group separately; see [Window group gestures](/en/dev/config-reference#window-group-gestures).
+
+### Temporary and pinned windows
+
+Temporary windows (`crates/agent/src/runtime/adopt.rs`) are windows opened after the core started that no rule claims. They are added to the workspace that is current at the time, and affect only workspace switching: they are put away when you switch away and restored when you switch back. The hide hotkey does not hide them on that account.
+
+A new top-level window is added only if all of these hold:
+
+1. The current workspace has `adopt_new_windows` set to true.
+2. It is an ordinary program window: it has a title (the core waits up to 5 seconds for one) and no owner, and is not a tool window, a system shell window or an invisible suspended window.
+3. It is not one of ZoneDeck's own windows, is not matched by a rule of any workspace or window group, is not a pinned window, and is not set to skip hiding in the whitelist.
+
+This membership is kept in memory only and ends when the window closes or the core exits. Windows that were already open before the core started are not added to any workspace.
+
+Pinned windows are stored in `pinned_windows`. They show in every workspace, are not put away when switching, and never become temporary windows. The hide hotkey and window groups can still hide them.
+
+### Access password
+
+The implementation is in `crates/agent/src/runtime/guard.rs`. Every action that would bring windows back is expressed as a `GuardedAction` (switch workspace, show window group, show, release windows, quit) and passed to `AgentState::request`:
+
+1. `groups_to_unlock` works out which password-protected workspaces and window groups the action would expose. If there are none, the action runs right away.
+2. Otherwise the action is put on hold and the user is asked for each password in turn; over IPC, `AuthRequired` is returned. If one entry unlocks several of them, it is asked for only once.
+3. Once everything has been verified, the decision is made again against the state at that moment, and then the action runs.
+
+The two methods take input in different ways:
+
+| Method | Input | Description |
+| --- | --- | --- |
+| Password | `ui/guard_prompt.rs` | Shows a topmost prompt on the screen with the mouse pointer. It says only whether a workspace or a window group is involved, not its name |
+| Key sequence | `input/listen.rs` | Shows no window at all; the keyboard hook listens silently. The keys entered do not reach the foreground app; modifier keys, combinations with Ctrl / Alt / Win, ZoneDeck's hotkeys and NumLock still pass through |
+
+A key sequence has a 5-second limit until the first correct key; a wrong key or Esc cancels it. Hiding, quitting or starting another action cancels the pending request. Hiding never needs a password. When cycling, workspaces that are already waiting for verification or cannot be asked for are skipped.
+
+The configuration file stores only hashes (`platform/src/secret.rs`; for the fields, see [`decks[].guard`](/en/dev/config-reference#decks-guard)). Changing or turning off a password, or deleting a protected workspace or window group, is verified by the settings app's backend, which keeps the record of what has been verified only in process memory. Keys pressed and passwords are never logged and are not included in the statistics.
 
 ## Inside the core: the agent message loop
 
-`crates/agent/src/runtime/` is the hub: it creates a **hidden message window**, runs the Windows message loop, and aggregates these event sources:
+`crates/agent/src/runtime/` is the hub of the core. `AgentState` creates a **hidden message window**, runs the Windows message loop and brings together these event sources:
 
 - Hotkeys (`WM_HOTKEY`);
-- The mouse hook (middle / side buttons, corners);
-- The named-pipe server (commands from the settings window);
-- Timers (idle detection, state maintenance, and so on);
-- Window events (`SetWinEventHook`: top-level window destroy / show / title change);
+- The mouse hook (buttons / corners);
+- The named pipe server (commands from the settings window);
+- Timers (idle detection, state maintenance and so on);
+- Window events (`SetWinEventHook`: top-level windows being destroyed, shown or retitled);
+- The access password prompt and key listener;
 - Tray icon interaction.
 
-Message-loop state lives in a `RefCell`: the modal loops of the tray / floating-window menus (`TrackPopupMenu`) re-enter `wndproc`, and events arriving during re-entry fail the borrow and are safely dropped, so no aliased mutable references can exist. The IPC thread retries pipe creation with backoff (1s → 5s → 30s) instead of exiting.
+The message loop's state is held in a `RefCell`. The modal loop of the tray / floating window menus (`TrackPopupMenu`) re-enters `wndproc`; events that arrive meanwhile fail to borrow the state and are safely dropped, so there are never two aliased mutable references. If the IPC thread fails to create the named pipe, it retries with backoff (1s → 5s → 30s) instead of exiting.
 
 ### Low-level input hooks do not share the message loop's thread
 
-`WH_MOUSE_LL` / `WH_KEYBOARD_LL` callbacks are dispatched by the **installing thread's message pump**, and the system's input thread waits for the hook chain to return before delivering the event onward. Sharing a thread with the agent means enumerating windows, writing the recovery file, or handling system-wide window events would directly slow down global mouse and keyboard input; a single callback exceeding `LowLevelHooksTimeout` (300ms by default) also makes the system drop that event.
+`WH_MOUSE_LL` / `WH_KEYBOARD_LL` callbacks are dispatched by the **message pump of the installing thread**, and the system's input thread does not deliver further events until the hook chain returns. On the agent's thread, work such as enumerating windows, writing the recovery file or handling window events from the whole system would directly slow down mouse and keyboard input everywhere, and if a single callback exceeds `LowLevelHooksTimeout` (300 ms by default) the system drops that event.
 
-`input_hooks.rs` therefore runs a dedicated thread that does nothing but pump messages for these two hooks, at above-normal priority. The callbacks only perform in-memory checks and `PostMessageW` (the hottest path, mouse movement, takes no lock — samples live in atomics). The agent thread issues install/uninstall requests synchronously through a message-only window and uses the return value to decide whether to fall back (when the keyboard hook cannot be installed, hooked hotkeys degrade to `RegisterHotKey`, and combinations `RegisterHotKey` cannot express do not take effect for that run).
+`input/hooks.rs` therefore runs both hooks on a separate thread that does nothing but pump messages, at above-normal priority. The callbacks only perform in-memory checks and `PostMessageW` (the hottest path, mouse movement, takes no lock; samples are kept in atomics). The agent thread sends it install and remove requests synchronously through a message-only window, and uses the return value to decide whether to fall back (if the keyboard hook cannot be installed, hooked hotkeys use `RegisterHotKey` instead, and combinations that `RegisterHotKey` cannot express do not work for that run).
 
-After an unlock, a resume from sleep, or a return from the secure desktop (UAC, Ctrl+Alt+Del), this thread reinstalls whichever hooks are in place and resets modifiers and held keys to the current system state: key-ups are missed in the meantime, and Windows may have removed the hooks without notice. `input/breaks.rs` subscribes to these notifications on the hook thread itself, so they are serialized with the key callbacks.
+The keyboard hook has two users: hooked hotkeys, and listening for an access password's key sequence. It is removed only when neither needs it.
 
-The mouse hook only counts clicks and detects corners: which click of a streak (within the multi-click interval) a button has reached, or which corner the cursor entered, is posted to the agent as `WM_MOUSE_TRIGGER`. The agent decides what fires by looking up the binding table (`zonedeck_domain::gesture::GestureTable`, one set of bindings for the active workspace and one per window group): a gesture bound to several targets fires them all, and when the same button also has a longer streak bound, the shorter one waits one multi-click interval and is dropped if another click arrives. The hook is installed only while any button or corner is bound.
+#### Reinstalling hooks after unlocking or waking up
 
-The agent thread's own priority is **not** raised: it does the heavy work — enumeration, freezing, persistence — and raising it would only steal CPU from foreground programs.
+After an unlock, a wake-up from sleep, or a return from the secure desktop (UAC, Ctrl+Alt+Del), this thread reinstalls whichever hooks are in place and resets modifiers and held keys to the system's current state: key-ups in the meantime were not received, and the system may have removed the hooks without saying so. `input/breaks.rs` subscribes to these notices directly on the hook thread, so they are serialized with the key callbacks.
 
-Window events keep the hidden records maintained in real time: when a hidden window is destroyed or shown externally, its record is removed and persisted immediately; title changes are synced into hidden records and exact window rules (in memory only, written out with the next regular persist), so reacquisition and refinding by "title + process path" always work on fresh data. On restore, records with dead handles are additionally refound among currently invisible windows by "process path + title".
+#### Mouse triggers
 
-When hiding or showing is triggered, `HideController` orchestrates it with a two-phase, intent-first flow: `plan_hide` computes the execution plan (pruning stale records and backfilling PIDs) → the planned snapshot is written to `recovery.json` (persist first, act second — a crash mid-hide loses no records) → `commit_hide` hides the windows synchronously (`SW_HIDE`) and hands muting / freezing / pausing media to the dedicated side-effect thread (`effects_worker.rs`), executed asynchronously in FIFO order — the message loop is never blocked by slow operations (audio enumeration, waiting on pssuspend), so hotkeys and the UI stay responsive.
+The mouse hook only counts clicks and detects corners: how many clicks of a button have accumulated within the multi-click interval, or which corner the pointer has entered, is reported to the agent through `WM_MOUSE_TRIGGER`. The agent looks up the binding table (`zonedeck_domain::gesture::GestureTable`, one set for the current workspace and one for each window group) to decide what to trigger. If a gesture is bound to several targets, all of them are triggered. If a longer multi-click is also bound to the same button, the shorter one is held back for one multi-click interval and dropped if another click arrives.
 
-The order within the queue matters: pause media → mute → settle → freeze. Freezing stops a process from responding to messages at all, so freezing before the hide has finished painting leaves a ghost of the window on screen; the pause command likewise needs time to be handled by the target program. Hence a single settle before the batch of freezes (`FREEZE_SETTLE_DELAY`, once per batch, skipped when there is nothing to freeze). Muting is deliberately not placed behind that wait — it goes through the audio session and does not care whether the target process is running.
+The agent thread's own priority is **not** raised: it does heavy work such as enumeration, freezing and disk writes, and raising it would only take CPU time from foreground programs.
 
-Pausing media takes two routes. First, SMTC (`media.rs`) issues an explicit pause to individual sessions, touching only those that belong to a hidden process and are actually playing. Targets it cannot match (no registered SMTC session, or an AUMID that does not line up with the image path) fall back to the global media key — and only once those targets are confirmed to be making sound, because that key is a play/pause **toggle**: sent while nothing is playing, it starts playback instead. Waiting on SMTC blocks indefinitely, so the whole call is handed to a temporary thread with a deadline; on timeout it is treated as "nothing was paused", which keeps it from holding up the resumes queued behind it.
+Window events keep the hidden-window records up to date. When a hidden window is destroyed or shown by something else, its record is removed immediately and the change is written to disk. Title changes are synced to hidden-window records and exact window rules (in memory only, written out with the next regular save), so that tracing and finding windows by "title + process path" always works from the latest information. When restoring, if a handle is no longer valid, the core also tries to find the window again among the currently invisible windows by "process path + title".
 
-When restoring (showing), every record is validated first: the handle must still exist and still belong to the original process (`IsWindow` + PID comparison), and frozen / efficiency-mode records must match the process creation time — both handles and PIDs are recycled by the system, and records that fail validation are skipped and reported truthfully in the log.
+When hiding or showing is triggered, `HideController` orchestrates it in two phases, intent first: `plan_hide` computes the plan (dropping stale records and filling in PIDs) → the planned snapshot is written to `recovery.json` (written before acting, so a crash in the middle of hiding loses no records) → `commit_hide` hides the windows synchronously (`SW_HIDE`) and hands muting / freezing / pausing media to the dedicated side-effect thread (`effects_worker.rs`), which runs them asynchronously in FIFO order. The message loop is never blocked by slow operations (enumerating audio sessions, waiting for pssuspend), so hotkeys and the UI stay responsive.
 
-Muting is the exception: it is **not** gated on the process still being alive. Muting reaches every session of the same image, so sessions belonging to other processes of that executable still need unmuting even after the target itself has exited — they are found again through the image path stored in the record. Mistakes are held off by the per-session bookkeeping in `audio.rs`: only sessions this program actually flipped from unmuted to muted are ever unmuted, so a mute the user set in the volume mixer stays put. Efficiency mode records its prior state the same way: a process that already had EcoQoS explicitly set keeps it when the mode is lifted. Nothing is paused or resumed on restore — deciding whether playback should continue is left to the user.
+#### Key-ups posted before hiding
+
+A hotkey fires on key down, so the modifiers are usually still held when windows are hidden. Once the foreground window is hidden, the real key-ups go to the next window, and programs such as remote desktop clients would leave Ctrl / Alt held down on the other computer. When the windows `commit_hide` is about to hide include the foreground window, it first calls `WindowManager::release_held_keys` (`input/release.rs`) to post `WM_KEYUP` to it for the held keys, then waits 20 ms before hiding.
+
+`SendInput` is not used here because it changes the key state of the whole system. Programs that read only Raw Input or use a keyboard hook do not receive the posted key-ups, and a core with standard privileges cannot post to windows running as administrator.
+
+#### Order of side effects
+
+The side-effect queue has a fixed order: pause media → mute → efficiency mode → settle → freeze. Freezing stops a process from responding to messages altogether, so a window frozen before its hiding has been drawn would leave a ghost on screen; the target program also needs time to handle the pause command. The queue therefore settles once before freezing (`FREEZE_SETTLE_DELAY`, once for the whole batch, skipped if there is nothing to freeze). Muting does not wait behind this delay: it goes through audio sessions and does not depend on whether the target process is running.
+
+Media is paused in two ways. First, SMTC (`media/session.rs`) sends an explicit pause command to each session, touching only sessions that belong to the processes being hidden and are actually playing. Only targets that cannot be matched (no SMTC session registered, or an AUMID that does not correspond to the image path) fall back to the global media key, and only after confirming that those targets are producing sound: that key is a play / pause **toggle**, and sending it while the target is not playing would start playback instead. Waiting on SMTC blocks indefinitely, so the whole call runs on a temporary thread with a time limit (1.5 seconds). On timeout it is treated as "nothing was paused", so that it does not hold up the unfreezing queued behind it.
+
+When restoring (showing), each record is checked first: the handle must still exist and still belong to the original process (`IsWindow` + PID comparison), and freeze / efficiency mode records must match the process creation time. The system recycles both handles and PIDs, so records that fail the check are skipped and reported as such in the log.
+
+Muting is the exception: there is **no check that the process is still alive**. Muting applies to every session of the same image on all playback devices, so even if the target process has exited, the other sessions of the same exe still have to be unmuted; they are found through the image path in the record. Per-session bookkeeping in `media/audio.rs` guards against mistakes: only sessions this program actually changed from unmuted to muted are unmuted, and mutes the user set in the volume mixer stay as they are. Efficiency mode records the original state in the same way: a process that already had EcoQoS set explicitly keeps it when efficiency mode is lifted.
+
+No playback command is sent on restore by default. With `resume_media_after_show` on, only sessions that this program paused and that are still paused are resumed; whether to resume is decided at the moment of hiding.
 
 ::: info Designed for testability
-`Effects` is a trait, so tests can inject a mock and verify the hiding orchestration without actually muting or freezing the system. `WindowManager` is a trait for the same reason.
+`Effects` is abstracted as a trait, so tests can inject a mock and verify the hiding logic without actually muting or freezing anything. `WindowManager` is a trait for the same reason.
 :::
 
 ## Stability (three layers of crash self-healing)
 
-1. **Crash logs**: key events and panics are written to `logs/ZoneDeck-YYYY-MM-DD.log` in the [data folder](#data-folder) (rotated daily, retained per `log_retention_days`; 0 disables logging; filtered by `log_level`, which defaults to WARN and above — see [Log levels and redaction](#log-levels-and-redaction)).
-2. **Crash recovery**: before any hide action executes, what is *about to be* hidden / frozen / muted is written to `recovery.json` (tmp + rename atomic replace). After an abnormal exit the next start goes through `adopt_from`: every record is checked against the live handle, PID, image name and visibility; matching windows **stay hidden** (the core was killed, the user's intent did not change), records that no longer match are merely dropped and reported per `notifications.on_recovery_mismatch`; processes are only resumed / unmuted / un-throttled when not a single window could be taken over. Snapshots carry the boot time and process creation times, so stale snapshots from a previous boot are discarded instead of acting on unrelated windows / processes.
-3. **Watchdog**: the scheduled task's `RestartOnFailure` (restart within a minute of a crash, up to 3 times). Release builds use `panic = "abort"`, and the panic hook exits with a non-zero code once the log is written — exactly what triggers the scheduled-task restart.
+1. **Crash logs**: key events and panics are written to `logs/ZoneDeck-YYYY-MM-DD.log` in the [data folder](#data-folder) (one file per day, kept for `log_retention_days`, where 0 turns logging off; filtered by `log_level`, which keeps only WARN and above by default; see [Log levels and redaction](#log-levels-and-redaction)).
+2. **Crash recovery**: before hiding anything, "what is about to be hidden / frozen / muted" is written to `recovery.json` (atomic replacement by tmp + rename). A restart after an abnormal exit goes through `adopt_from`, which checks the handle, PID, image name and visibility of each record. Windows that match **stay hidden** (it was the core that was killed; the user's intent to hide has not changed). For those that do not match, only the record is dropped, and the user is notified according to `notifications.on_recovery_mismatch`. Processes are unfrozen, unmuted and taken out of efficiency mode only if not a single window could be taken over. The snapshot carries the boot time and process creation times, so an outdated snapshot from before a reboot is discarded.
+3. **Watchdog**: the scheduled task's `RestartOnFailure` (restarts within 1 minute of a crash, up to 3 times). Release builds use `panic = "abort"`: after writing the log, the panic hook exits with a nonzero code, which is exactly what triggers the scheduled task's restart.
 
-For the user-facing explanation see [Window recovery & crash self-healing](/en/guide/recovery).
+`recovery.json` merges all hidden-window records of the current workspace, the other workspaces and the window groups. On the next start after an abnormal exit, the windows taken over are all placed under the current workspace. A normal exit (`quit`) restores all of these windows; if any are protected by an access password, it is verified before quitting.
+
+For the user's view, see [Window recovery & crash protection](/en/guide/recovery).
 
 ### Hiding other apps' tray icons
 
-Windows offers no way to enumerate tray icons, so `ui/app_icons/` locates them in two ways and merges the results:
+Windows has no interface for enumerating tray icons, so `ui/app_icons/` locates them in two ways, then merges and deduplicates the results:
 
 | System | How icons are located |
 | --- | --- |
-| Win11 22H2 and later | The registry key `HKCU\Control Panel\NotifyIconSettings` lists the icon identifiers each app has used; they are paired with the app's current windows and checked with `Shell_NotifyIconGetRect` |
-| Win10 and early Win11 | The tray is still a standard toolbar control; its buttons are read one by one with `TB_GETBUTTON`, and their attached data holds the icon's window and ID |
+| Win11 22H2 and later | The registry key `HKCU\Control Panel\NotifyIconSettings` records the icon identifiers each app has used; these are paired with the app's current windows, and `Shell_NotifyIconGetRect` confirms that the icon exists |
+| Win10 and early Win11 | The tray is still a standard toolbar control; `TB_GETBUTTON` reads the buttons one by one, and their attached data contains the icon's window and ID |
 
-Hiding sets `NIS_HIDDEN` through `Shell_NotifyIconW(NIM_MODIFY)`. The icon is not deleted, and the app can keep updating it.
+Hiding sets `NIS_HIDDEN` through `Shell_NotifyIconW(NIM_MODIFY)`. The icon is not deleted, and its app can keep updating it as usual.
 
-The core does not track who hid an icon: whenever the hidden records or the configuration change, it recomputes the list of apps from the active workspace, every workspace drawer and every window group, and a dedicated thread brings the tray in line. The same happens after the taskbar is recreated. Hidden icons are written to `tray_icons.json` before anything is hidden, so the next start can take over after an abnormal exit; the record carries the boot time and is discarded after a reboot.
+The core does not track who hid an icon. Whenever the hidden-window records or the configuration change, it works out afresh which apps' icons should be hidden from the records of the current workspace, the other workspaces' stashes and the window groups, and hands the list to a dedicated thread to apply. It is applied again after the taskbar is recreated. Which icons are hidden is written to `tray_icons.json` before anything is done, so that the next start can take over after an abnormal exit; the record carries the boot time and is void after a reboot.
+
+## Recording and uploading anonymous usage
+
+The core never goes online, so recording and uploading usage is split between the two processes:
+
+1. **Recording**: when `verhub.analytics` is `true`, the core accumulates counts per day (UTC) and writes them to `usage.json`, keeping at most 60 days (`domain/src/usage.rs`, `runtime/usage.rs`). The names of all counters are hard-coded, for example the number of hides, the trigger, the number of workspace switches, and access password results. Window titles, program names, workspace names and keys pressed are not included.
+2. **Uploading**: for each day that has ended, the settings app sends one `usage_daily` event with the date, version and counts, and records its progress in `usage_sent.json` (`src-tauri/src/report.rs`). This happens at two points: when the settings window starts, and at sign-in, when the registry Run entry `ZoneDeck Usage Report` starts the app with the `report` argument and no window. The Run entry is added after the user agrees, and removed when consent is withdrawn.
+3. **Withdrawing**: turning off anonymous usage statistics stops the counting and deletes `usage.json`.
+
+Events from the settings window itself are sent by `analytics.rs`; event names and properties must be registered in the `EVENTS` allow-list. For what is collected, see the [Privacy Statement](/en/privacy).
 
 ## Log levels and redaction
 
-`crates/common/src/logging.rs` provides four levels — `debug` / `info` / `warn` / `error` — plus two session markers, and redacts every entry before it is written. The `log_level` the user picks in the settings program is the **recording threshold**: anything below it is dropped, and the default `warn` keeps only warnings and errors. The level is applied on `reload_config`, so it takes effect without restarting the core.
+`crates/common/src/logging.rs` provides four levels, `debug` / `info` / `warn` / `error`, plus two session markers, and redacts every entry before writing it. The `log_level` chosen by the user in the settings window is the **recording threshold**: entries below it are dropped, and the default `warn` keeps only warnings and errors. The level takes effect as soon as `reload_config` is handled, without restarting the core.
 
 Classify new log entries as follows:
 
 | Level | What belongs here | Examples |
 | --- | --- | --- |
-| `error` | A feature is unavailable or data may be lost, and the user needs to know | Agent window creation failed, config parsing fell back to defaults, the recovery file could not be written |
-| `warn` | Degraded but still usable, or an anomaly the user will notice | Hotkey registration failed, a hook could not be installed, a rule matched no window, an unclean shutdown was detected |
-| `info` | Milestones that occur at most once or twice per run | First launch after an update, which also opens the settings program |
-| `debug` | Per-action activity and self-healing steps, needed only while troubleshooting | Details of each hide/restore, successful hotkey registration, tray icon re-attachment |
+| `error` | A feature is unavailable or data may be lost, and the user needs to know | The agent window could not be created, the configuration failed to parse and defaults were used, the recovery file could not be written |
+| `warn` | Degraded but still usable, or a problem the user would notice | A hotkey could not be registered, a hook could not be installed, a rule matched no window, an abnormal exit was detected |
+| `info` | Infrequent state changes | First start after an update, which opens the settings app; switching workspaces; hiding / showing window groups |
+| `debug` | A trace of individual actions and self-healing, needed only for troubleshooting | Details of each hide / restore, a hotkey registered successfully, the tray icon added back |
 
-The two **session markers** bypass the level filter, one of each per run: `[START]` records the version, config schema, effective level and data folder; `[EXIT]` records a clean exit and what caused it (close hotkey, tray menu, a quit command from the settings program, the smoke-test timer). A log that ends without `[EXIT]` means the previous run crashed or was killed, and `[START]` is the only thing that tells you which build an uploaded log excerpt came from.
+The two **session markers** are not subject to the level filter and appear once each per run: `[START]` records the version, configuration schema, effective level and data folder, and `[EXIT]` records a normal exit and its cause (quit hotkey / tray menu / request from the settings app / smoke test timer). A log that does not end with `[EXIT]` means the last run crashed or was killed; only `[START]` can tell which version an uploaded piece of log came from.
 
-Hide and restore entries name their **trigger** (`Trigger`: hotkey, mouse button, screen corner, idle timer, tray, floating window, settings program). When a user reports that "windows disappeared out of nowhere", telling these apart is the first step.
+Hide and restore entries carry their **trigger** (`Trigger`: hotkey, mouse button, corner, idle, tray, floating window, settings app, workspace switch, exit and so on). When a user reports that "a window was hidden for no reason", the first step is to find out what triggered it.
 
 ### Uploads cover the current run only
 
-`logging::latest_session` takes everything from the most recent `[START]` up to now, looking back one more log file when the run spans midnight; the settings program's `current_session_log` command returns exactly that. A fixed number of trailing lines is not used because it both mixes in earlier runs and drops the version and data folder recorded at the start of this one. When the excerpt exceeds the upload budget ([`verhub::LOG_EXCERPT_MAX`]), the first line and the tail are kept and the number of omitted lines is stated — the first line carries the version, the tail carries the failure, and neither can be lost.
+`logging::latest_session` takes everything from the most recent `[START]` up to now, looking back one log file if the run spans midnight; the settings app's `current_session_log` command returns exactly this. It does not simply take a fixed number of trailing lines, because that would mix in earlier runs and also miss the version and data folder recorded at the beginning of the current one. If the result exceeds the upload budget (`verhub::LOG_EXCERPT_MAX`), the first line and the tail are kept, with a note in between saying how many lines were omitted: the first line holds the version, the tail shows what went wrong, and neither can be left out.
 
 ::: warning Logs may be uploaded by users
-The feedback feature in the settings program sends log lines to Verhub, so logs must **never contain window titles** (which may be file names, contacts, or page titles). Windows are referred to by process name, handle and PID; window rules by index and process name. The user folder is replaced with `%USERPROFILE%` centrally in `logging.rs`, so call sites do not need to handle it.
+The feedback feature in the settings window sends logs to Verhub, so **window titles must never appear** in the logs (they may be file names, chat contacts or web page titles). Always refer to a window by "process name + handle + PID", and to a window rule by "index + process name". `logging.rs` replaces the user folder with `%USERPROFILE%` centrally, so individual call sites do not need to.
 :::
 
-### What an error entry carries
+### What an error entry contains
 
-- **Subject**: the path, PID, hotkey or pipe name involved; paths go in via `display()` (redaction is the logging layer's job).
-- **Cause**: `util::win_err` for Windows APIs (message plus hex code), `{e}` for IO and child-process errors.
-- **Consequence**: which feature is now unavailable, or whether data may be lost — not merely that something "failed".
+- **Subject**: the path, PID, hotkey, pipe name and so on that had the problem. Pass paths with plain `display()` (redaction is up to the logging layer).
+- **Cause**: `wide::win_err` for system APIs (message + hexadecimal error code); `{e}` directly for IO and child process errors.
+- **Consequence**: which feature is unavailable as a result and whether data may be lost, rather than just "failed".
 - **Location**: use the `log_error!` / `log_warn!` macros, which append `file:line` automatically.
 
-For example: `重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <path> — <cause> (runtime/commands.rs:123)`.
+For example (logs are always in Simplified Chinese; this one says that reloading the configuration failed, the change did not take effect and the core is still using the last configuration it loaded): `重新加载配置失败，本次改动未生效，核心仍在用上一次加载的配置: <path> — <cause> (runtime/commands.rs:123)`.
 
 ## Display language
 
-The core and the settings program share `Lang` (`zh-CN` / `en` / `zh-TW`) and preference resolution from `crates/common`, but maintain their strings separately:
+The core and the settings app share `Lang` (`zh-CN` / `en` / `zh-TW`) and the resolution of the language preference from `crates/common`, but each maintains its own strings:
 
-| Location | String storage | Notes |
+| Location | Form | Description |
 | --- | --- | --- |
-| `crates/common/src/i18n/catalog.rs` | A `Msg` enum + a `match` per language | Tray menu, balloons, IPC errors; `tf()` substitutes `{name}` placeholders |
-| `apps/config/ui/src/locales/*.js` | Flat key–value tables | Every string in the settings window; `t(key, params)` looks up and substitutes |
+| `crates/common/src/i18n/catalog.rs` | A `Msg` enum + a `match` for each of the three languages | Tray menu, notifications, access password prompt, IPC errors; `tf()` replaces `{name}` placeholders |
+| `apps/config/ui/src/locales/*.js` | Flat key-value tables | All strings in the settings window; `t(key, params)` looks them up and replaces placeholders |
 
-- The effective language comes from `setting.language`: with `auto` it is inferred from the system display language (the core uses `GetUserDefaultLocaleName`, the frontend uses `navigator.language`), falling back to Simplified Chinese when it cannot be inferred.
-- The settings window sends `reload_config` after saving, so the core picks up the language too — switching language restarts neither process.
-- **Logs are excluded from i18n** and are always Simplified Chinese, so problems can be diagnosed across languages.
-- `NO_TITLE` (`"无标题窗口"`) is a cross-process sentinel written into `config.json`; it **does not change with the language** and is only translated for display.
+- The effective language is determined by `setting.language`: `auto` infers it from the system display language (the core uses `GetUserDefaultLocaleName`, the frontend `navigator.language`), falling back to Simplified Chinese if it cannot be inferred.
+- After saving the configuration, the settings window sends `reload_config` and the core updates its language accordingly, so changing the language restarts neither process.
+- **Logs are not part of i18n** and are always in Simplified Chinese, so that problems can be investigated regardless of the user's language.
+- `NO_TITLE` (`"无标题窗口"`) is a sentinel value shared between the processes and written to `config.json`. It **does not change with the language** and is translated only for display.
 
 ## Frontend architecture
 
-The settings frontend uses Svelte 5 + Vite, with a frameless self-drawn window, light/dark themes and automatic saving. See [Frontend & settings UI](/en/dev/frontend).
+The settings window's frontend uses Svelte 5 + Vite, with a borderless custom-drawn window, light and dark themes, and automatic saving. See [Frontend & settings UI](/en/dev/frontend).

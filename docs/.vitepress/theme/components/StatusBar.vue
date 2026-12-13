@@ -7,7 +7,7 @@ import { useData } from 'vitepress'
 import { Shield, Play, RotateCw, Power, ScrollText, Check } from 'lucide-vue-next'
 
 const props = defineProps({
-  // offline：核心未运行 / user：普通用户运行 / admin：管理员运行
+  // offline：后台服务未运行 / user：普通用户运行 / admin：管理员运行
   variant: { type: String, default: 'user' },
 })
 
@@ -15,25 +15,46 @@ const { lang } = useData()
 
 const TEXT = {
   'zh-CN': {
-    coreRunning: '核心运行中', coreStopped: '核心未运行', startCore: '启动核心',
-    startAdmin: '管理员启动', restartAdmin: '管理员身份重启', restartCore: '重启核心',
-    quitCore: '退出核心', openLogDir: '打开日志目录',
-    monitorOnTitle: '核心正在监听热键与鼠标触发', monitorOn: '热键生效', saved: '已保存',
+    coreRunning: '后台服务运行中',
+    coreStopped: '后台服务未运行',
+    startCore: '启动后台服务',
+    startAdmin: '以管理员身份启动',
+    restartAdmin: '以管理员身份重启',
+    restartCore: '重启后台服务',
+    quitCore: '退出后台服务',
+    openLogDir: '打开日志目录',
+    monitorOnTitle: '后台服务正在监听热键与鼠标触发。',
+    monitorOn: '热键生效',
+    saved: '已保存',
     example: '状态栏示例',
   },
-  en: {
-    coreRunning: 'Core running', coreStopped: 'Core stopped', startCore: 'Start core',
-    startAdmin: 'Start as administrator', restartAdmin: 'Restart as administrator',
-    restartCore: 'Restart core', quitCore: 'Stop core', openLogDir: 'Open log folder',
-    monitorOnTitle: 'The core is listening for hotkey and mouse triggers',
-    monitorOn: 'Hotkeys active', saved: 'Saved', example: 'Status bar example',
+  'en': {
+    coreRunning: 'Background service running',
+    coreStopped: 'Background service stopped',
+    startCore: 'Start background service',
+    startAdmin: 'Start as administrator',
+    restartAdmin: 'Restart as administrator',
+    restartCore: 'Restart background service',
+    quitCore: 'Stop background service',
+    openLogDir: 'Open log folder',
+    monitorOnTitle: 'The background service is listening for hotkey and mouse triggers.',
+    monitorOn: 'Hotkeys active',
+    saved: 'Saved',
+    example: 'Status bar example',
   },
   'zh-TW': {
-    coreRunning: '核心執行中', coreStopped: '核心未執行', startCore: '啟動核心',
-    startAdmin: '以系統管理員啟動', restartAdmin: '以系統管理員身分重新啟動',
-    restartCore: '重新啟動核心', quitCore: '結束核心', openLogDir: '開啟記錄檔資料夾',
-    monitorOnTitle: '核心正在監聽快速鍵與滑鼠觸發',
-    monitorOn: '快速鍵生效', saved: '已儲存', example: '狀態列範例',
+    coreRunning: '背景服務執行中',
+    coreStopped: '背景服務未執行',
+    startCore: '啟動背景服務',
+    startAdmin: '以系統管理員身分啟動',
+    restartAdmin: '以系統管理員身分重新啟動',
+    restartCore: '重新啟動背景服務',
+    quitCore: '結束背景服務',
+    openLogDir: '開啟記錄檔資料夾',
+    monitorOnTitle: '背景服務正在監聽快速鍵與滑鼠觸發。',
+    monitorOn: '快速鍵生效',
+    saved: '已儲存',
+    example: '狀態列範例',
   },
 }
 

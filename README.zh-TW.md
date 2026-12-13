@@ -36,108 +36,78 @@
 </p>
 
 <div align="center">
-    <strong>生活工作無縫切換，專業的桌面工作區管理助手</strong><br>
-
-支援多工作區、多視窗隱藏、多處理程序隱藏、自訂快速鍵、隱藏前景視窗、靜音視窗、暫停影片播放、處理程序凍結等超多功能。
-
-超高自訂程度，滿足您的不同隱藏需求。極簡記憶體，背景常駐僅 1M 記憶體佔用。
-
+    <strong>生活工作無縫切換，專業的桌面工作區管理助手</strong>
 </div><br>
+
+ZoneDeck（原名 Boss-Key 老闆鍵）是一款免費開源的 Windows 桌面工作區管理工具。按一下快速鍵，選定的視窗就會隱藏並靜音，再按一次復原；也可以把不同情境的視窗分開放，一鍵切換。
+
+## 功能
+
+- **一鍵隱藏**：同時隱藏任意數量的視窗或整個程式，復原時回到原樣。
+- **工作區**：把工作、遊戲、會議的視窗各放一組，切換時收起上一組、放出下一組。
+- **視窗組**：獨立顯示或隱藏的一組視窗，不受工作區切換影響。
+- **多種觸發方式**：鍵盤快速鍵、滑鼠按鍵、螢幕四角、閒置自動隱藏。
+- **附加動作**：隱藏時靜音、暫停播放、隱藏程式的通知區域圖示。
+- **節省資源**：隱藏期間凍結程式、降低功耗或釋放記憶體。
+- **存取密碼**：工作區與視窗組可以設密碼，驗證後才能顯示。
+
+介面支援简体中文、English 與繁體中文。
 
 ## 應用程式截圖
 
-![ZoneDeck 視窗綁定頁](/docs/public/static/screenshot-1.png)
+![ZoneDeck 工作區頁](/docs/public/static/v4/zh-tw/workspaces.png)
 
-![ZoneDeck 快速鍵頁](/docs/public/static/screenshot-2.png)
+![ZoneDeck 視窗組頁](/docs/public/static/v4/zh-tw/window-groups.png)
 
-![ZoneDeck 滑鼠與閒置頁](/docs/public/static/screenshot-3.png)
+![ZoneDeck 視窗綁定頁](/docs/public/static/v4/zh-tw/binding.png)
 
-![ZoneDeck 通用設定頁](/docs/public/static/screenshot-4.png)
+![ZoneDeck 快速鍵頁](/docs/public/static/v4/zh-tw/hotkeys.png)
 
-## 使用說明
+## 下載
 
-從 v3.0.0 版本開始，每個版本都會提供兩種類型的程式，可以從 [Release 頁面](https://github.com/IvanHanloth/ZoneDeck/releases) 下載：
+從 [Release 頁面](https://github.com/IvanHanloth/ZoneDeck/releases) 下載，支援 Windows 10 與 Windows 11：
 
-- installer - 安裝程式（建議），完整封裝的 ZoneDeck 程式安裝程式，提供一鍵安裝、更新、解除安裝，可以更有效率且安全地管理 ZoneDeck 程式
-- portable - 可攜版，包含 ZoneDeck 的核心程式和設定程式的壓縮檔，解壓縮後可以執行
+- **安裝版（建議）**：`ZoneDeck-<版本>-Setup.exe`，依精靈安裝。
+- **可攜版**：`ZoneDeck-v<版本>-portable.zip`，解壓縮後執行 `ZoneDeck.exe`。
 
-部分版本會提供 Windows 7 系統的軟體包，帶有 win7 標示的可以在 Windows 7 系統上執行。
+正在使用 v3 或 Boss-Key 的，請先看[從 v3 升級](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/upgrade-v3)。
 
-完整的圖文使用說明，請參閱 ZoneDeck [使用說明](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/)。
+## 快速使用
 
-### 基礎使用
+1. 首次啟動會開啟新手引導，勾選要管理的視窗。
+2. 按 `Ctrl + Q` 隱藏，再按一次復原。按兩下滑鼠中鍵也可以。
+3. 以滑鼠左鍵按兩下通知區域圖示開啟設定介面，按右鍵開啟選單。按 `Win + Esc` 結束。
 
-安裝或更新後首次開啟 ZoneDeck，會自動開啟設定介面，可以在其中綁定視窗、修改快速鍵。
+更多用法見[使用說明](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/)：
 
-日常使用時，以滑鼠右鍵按一下通知區域圖示開啟選單，按「設定」即可開啟設定介面。選單裡還可以隱藏／顯示視窗、開啟視窗復原工具、開關自動隱藏與開機自動啟動、結束核心；工作區不止一個時，選單裡還會列出全部工作區，按一個即切換。
+- [快速上手](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/getting-started)
+- [工作區還是視窗組](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/workspaces-and-groups)
+- [快速鍵、滑鼠與閒置](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/hotkeys)
+- [常見問題](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/faq)
 
-預設兩個快速鍵：`Ctrl + Q` 隱藏／顯示綁定的視窗，`Win + Esc` 關閉核心。設定變更會自動儲存並即時生效。
+## 資料存放與清理
 
-### 工作區
+可攜版的設定與記錄檔在程式資料夾裡，複製整個資料夾就帶走了全部設定；資料夾不可寫入時改存到 `%APPDATA%\ZoneDeck`。安裝版一律存到 `%APPDATA%\ZoneDeck`。
 
-工作區是一組「一鍵隱藏」的目標：它有自己的視窗綁定、一個可選的直達快速鍵，以及可以單獨設定的隱藏、能效與觸發方式。把工作、遊戲、會議各放進一個工作區，切換時 ZoneDeck 會收起原本那組視窗、放出另一組。一開始只有一個「預設工作區」。
-
-在「工作區」頁右上角新增：空白工作區，或從目前視窗新增。切換工作區可以按工作區卡片上的「啟用」，也可以用它的直達快速鍵、「循環切換工作區」快速鍵或通知區域選單。
-
-「隱藏設定」「能效控制」裡的每一項，以及「滑鼠與閒置」的通道開關與閒置時長，都有全域值：「全域設定」是所有工作區的預設值；在某個工作區裡變更一項，它就成為該工作區的「單獨設定」，不再隨全域變化，隨時可以改回全域。鍵盤快速鍵、滑鼠與四角的手勢、白名單、通用設定對所有工作區一致。
-
-更多用法見[工作區](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/workspaces)。
-
-### 綁定視窗
-
-綁定多個視窗，可以同時隱藏它們，切換情境時不留遺漏。
-
-「視窗綁定」頁左側是還沒綁定的「已開啟的視窗」，右側是這個工作區「已綁定」的內容。在左側勾選視窗或整個程式，按清單底部的「新增」；只加一項時，按那一行行尾的「＋」即可。也可以用「擷取」直接在螢幕上點一個視窗。在右側勾選後按「刪除」即可解除綁定。
-
-新開啟的視窗沒出現在左側時，重新整理視窗清單。規則也可以寫成標題、處理程序名稱或路徑的正規表示式。
-
-### 修改快速鍵
-
-鍵盤快速鍵都在「快速鍵」頁，分「隱藏與顯示」「工作區」「程式」三組，對所有工作區生效。
-
-按快速鍵旁的編輯按鈕開啟錄製對話方塊，按下的組合會被記錄，按「儲存」寫入，按「清除」把它改回「未設定」。與其他 ZoneDeck 快速鍵重複時會提示，並且無法儲存；組合被其他程式佔用時，可以為它開啟「低階鍵盤掛鉤」繞開佔用。
-
-### 滑鼠與閒置
-
-滑鼠左鍵、中鍵、右鍵、側鍵 1、側鍵 2 都可以觸發隱藏，並可搭配連按次數與輔助按鍵；也可以把滑鼠快速移到螢幕四角觸發。預設開啟滑鼠中鍵雙擊隱藏。
-
-手勢本身在「全域設定 › 滑鼠與閒置」裡設定，對所有工作區一致；每個工作區只決定開不開滑鼠按鍵、螢幕四角這兩個通道，以及閒置多久自動隱藏。
-
-### 介面語言
-
-設定介面與核心的通知區域選單、通知支援**簡體中文、English、繁體中文**。預設跟隨系統顯示語言，也可在「通用設定 › 語言」中手動指定。
-
-### 更多功能
-
-完整功能介紹及使用指南，請參閱 ZoneDeck [使用說明](https://zonedeck.ivan-hanloth.cn/zh-tw/guide/)。
-
-## 資料存放位置與清理
-
-**可攜版**把設定、記錄檔、復原檔與快取放在**程式資料夾裡**，複製走整個資料夾就帶走了全部設定。若該資料夾不可寫入（放在了 `C:\Program Files` 之類的地方，或唯讀媒體上），程式會改存到 `%APPDATA%\ZoneDeck` 並在介面上說明原因。
-
-**安裝版**一律存到 `%APPDATA%\ZoneDeck`：安裝資料夾可能在 `C:\Program Files`，一般權限寫不進去。程式憑安裝程式放的 `installed.marker` 分辨自己是哪一種。
-
-無論哪種，設定介面用到的瀏覽器元件另有一份資料在 `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`，刪程式資料夾清不掉它。隨附有 `cleanup.ps1`，在程式資料夾裡開啟 PowerShell 執行即可：
+刪除可攜版之前，先結束 ZoneDeck，再在程式資料夾裡開啟 PowerShell，清理使用者資料夾、開機自動啟動等處的殘留：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File cleanup.ps1
 ```
 
-它會列出將要刪除的內容並等你確認，隨後清理 `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`、可能存在的 `%APPDATA%\ZoneDeck`，以及開機自動啟動留下的排程工作 `ZoneDeckAutostart` 與登錄項目 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ZoneDeck Application`。程式資料夾本身不會被刪，跑完後自行刪除即可。
+指令碼會先列出要刪除的內容，等你確認後才執行，最後自行刪除程式資料夾即可。安裝版直接解除安裝，不需要執行它。
 
-安裝版不需要這一步：解除安裝程式已經做了同樣的事，並會詢問是否保留設定檔。
+## 參與開發
 
-## 開發及貢獻指南
+建置方法與貢獻指南見[開發文件](https://zonedeck.ivan-hanloth.cn/zh-tw/dev/)，問題與建議請提交 [Issue](https://github.com/IvanHanloth/ZoneDeck/issues)。各版本的變更見[更新日誌](https://zonedeck.ivan-hanloth.cn/zh-tw/changelog/)。
 
-有關開發和貢獻的詳細資訊，請參閱 ZoneDeck [開發文件](https://zonedeck.ivan-hanloth.cn/zh-tw/dev/)。
-
-## 鳴謝
+## 致謝
 
 感謝雪藏 HsFreezer 提供的處理程序凍結實作思路。
 
-## 更新日誌
+## 授權
 
-完整的更新日誌請參閱 ZoneDeck [更新日誌](https://zonedeck.ivan-hanloth.cn/zh-tw/changelog/)。
+以 [MIT 授權條款](/LICENSE)發布。
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">

@@ -1,128 +1,161 @@
 ---
 title: General settings
+description: All of ZoneDeck's general settings explained, including starting with Windows, administrator rights, display language, theme and Mica, logs, privacy and the window inspector.
 ---
 
 # General settings
 
-The **General** page at the bottom of the settings window's navigation pane gathers startup privileges, the display language, keys, appearance, tray & notifications, When hiding, logs and tools; these settings apply to every workspace. For tray & notifications see [Alerts](/en/guide/notifications); for the rest of what happens when hiding see [Hiding options](/en/guide/hiding); for the window recovery tool see [Window recovery & crash self-healing](/en/guide/recovery).
+**General** is at the bottom of the left navigation in the settings window. Its settings apply to all workspaces and window groups. The **Tray & notifications** section is covered in [Tray & notifications](/en/guide/notifications).
 
-![ZoneDeck general settings page](/static/screenshot-4.png)
+![ZoneDeck General page](/static/v4/en/options.png)
 
 ## Startup & permissions
 
 ### Start with Windows
 
-Toggles whether the core starts automatically when you sign in. For the mechanism, see [Start with Windows](/en/guide/autostart).
+Starts the background service automatically when you sign in to Windows. You can turn it on or off here or in the [tray menu](/en/guide/getting-started#tray-menu).
 
-### Core privileges
+ZoneDeck prefers to register a **scheduled task** and falls back to a **registry** startup entry if that isn't possible. Once it is on, the method in use is shown next to the switch:
 
-Shows the core's current state (stopped / standard user / administrator) and offers buttons to **start or restart the core as administrator**.
+| | Scheduled task | Registry |
+| --- | --- | --- |
+| Start as administrator | Supported | Not supported |
+| Restart automatically after an abnormal exit | Supported, see [crash protection](/en/guide/recovery#automatic-restart-after-a-crash) | Not supported |
 
-The following features require the core to run as administrator:
+Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again.
 
-- [Enhanced freezing](/en/guide/freeze#use-enhanced-freezing);
-- [Highest-privilege scheduled-task startup](/en/guide/autostart).
+::: warning Before you move or delete a portable copy
+Turn off **Start with Windows** first. The startup entry records where the program is, and stops working once the program has moved.
+:::
+
+### Background service privileges
+
+Shows the current privileges of the background service: **Standard user** or **Administrator**. Click **Restart as administrator** to raise them temporarily, for the current run only.
+
+Administrator rights are needed to:
+
+- hide programs running as administrator. Windows doesn't let programs with standard privileges operate their windows.
+- use [enhanced freezing](/en/guide/freeze#use-enhanced-freezing).
 
 ### Always run as administrator
 
-Approve once, and the core starts as administrator every time without another User Account Control (UAC) prompt. Programs that themselves run as administrator can only be hidden when the core runs as administrator too.
+Available since 4.0, off by default. You approve it once, and from then on the background service runs as administrator however it is started, without further UAC prompts. We recommend turning it on if some programs often can't be hidden.
 
-- Turning the switch on shows **one** UAC prompt, which registers a highest-privilege scheduled task. From then on, startup with Windows, manual starts and the **Restart as administrator** button all elevate through that task without a prompt.
-- **Works for administrator accounts only.** Under a standard user account, a "highest privileges" task still runs with standard privileges.
-- Moving the program invalidates the approval. An **Approve again** button appears next to the switch; click it and confirm once more.
-- Turning the switch off deletes the scheduled task and may show one more UAC prompt.
+- Turning it on shows one UAC prompt, after which the background service restarts as administrator.
+- It works only for administrator accounts. With a standard account, the background service still runs with standard privileges.
+- The approval becomes invalid if the program is moved. Click **Approve again** next to the switch.
+- Turning it off may show another UAC prompt.
 
-::: warning Portable build: mind who can write to the program folder
-Once approved, anyone who can replace the program files gets administrator rights without a prompt. The installed build lives in a system-protected folder and is not affected; keep the portable build somewhere other programs cannot write to.
+With this on, the background service also runs as administrator when it starts with Windows.
+
+::: warning Mind who can write to the program folder
+Once approved, anyone who can replace the program files can gain administrator rights without a prompt. With "Install for all users", the program is in `Program Files`, which Windows protects. The program folders of the portable edition and of "Install for me only" can be written to by programs with standard privileges, so make sure there is no software of unknown origin on your computer.
 :::
 
 ## Language
 
 ### Display language
 
-Sets the language used by the settings window and by the core's tray menu and notifications.
+Choose **Follow system**, **简体中文** (Simplified Chinese), **English** or **繁體中文** (Traditional Chinese). The default is to follow the system. The settings window, tray menu and notifications all change immediately. If the system language is neither Chinese nor English, Simplified Chinese is used.
 
-Options: **Follow system / 简体中文 / English / 繁體中文**. Default **Follow system**.
-
-- With "Follow system", the Windows display language decides: Chinese (Taiwan / Hong Kong / Macau) shows Traditional Chinese, other Chinese variants show Simplified Chinese, English shows English, and any other language falls back to Simplified Chinese.
-- Changes take effect immediately in both the settings window and the core; no restart is needed.
-- Runtime logs are unaffected by this setting and are always written in Simplified Chinese.
+Logs are always written in Simplified Chinese.
 
 ## Keys
 
 ### Tell left and right modifier keys apart
 
-**Off** by default: the left and right `Ctrl`, `Alt`, `Shift` and `Win` are interchangeable. When on, they count as different keys, both for hotkeys and for the modifiers of mouse buttons. See [Telling left and right modifiers apart](/en/guide/hotkeys#telling-left-and-right-modifiers-apart).
+Off by default. When on, the left and right `Ctrl`, `Alt`, `Shift` and `Win` count as different keys. See [Telling left and right modifiers apart](/en/guide/hotkeys#telling-left-and-right-modifiers-apart).
 
 ## Appearance
 
 ### Theme
 
-Sets the colors of the settings window. Options: **Follow system / Light / Dark**. Default **Follow system**.
+Choose **Follow system**, **Light** or **Dark**. The default is to follow the system.
 
-- With "Follow system", the window switches along with the Windows light / dark mode.
-- Changes take effect immediately. The preference is stored on this computer only and is not written to the config file.
+### Mica effect
 
-## When hiding
+Lets the colors of your desktop wallpaper show through the background of the settings window. On by default. Windows 11 only; the setting isn't available on Windows 10.
 
-Takes care of ZoneDeck itself when windows are hidden. Both options apply to every workspace.
-
-### Also hide the tray icon
-
-When on, hiding the windows **hides ZoneDeck's own tray icon as well** for extra discretion; triggering restore brings back both the windows and the icon.
-
-- **Off** by default. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon); otherwise it is greyed out.
-- It only affects ZoneDeck's own tray icon. Icons of the apps whose windows are hidden are controlled by [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
-- To keep the icon hidden **all the time**, turn off [Show the tray icon](/en/guide/notifications#show-the-tray-icon) instead; this option only applies while windows are hidden.
-
-::: warning
-Once the tray icon is hidden you cannot click it to restore or open the settings. Be sure to remember your **hide / show hotkey** or mouse gesture, and use that to restore.
-:::
-
-### Also hide the settings window
-
-When hiding is triggered, the ZoneDeck settings window is **hidden along with everything else** if it happens to be open, and comes back with the rest on restore; if it is not open, it is left alone.
-
-- **Off** by default on a new install; an existing configuration keeps its value after upgrading.
-- [Open the settings window](/en/guide/notifications#tray-icon-click-actions) on the tray releases it first, so the settings window is always one click away while the icon is there.
-- With [process freezing](/en/guide/freeze) enabled, the settings window is frozen once hidden.
-- Switching workspaces never puts the settings window away.
-
-### Hide other apps' tray icons
-
-To hide an app's icon together with its windows, turn on [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
-
-To keep an icon hidden **all the time**, use Windows itself: open the taskbar settings (the **Windows taskbar settings** link at the bottom of the When hiding group, or [taskbar settings](ms-settings:taskbar) here — the link works only on Windows, and the browser asks for confirmation first) and choose which icons appear in the taskbar corner. For detailed steps see Microsoft's guide [Customize the taskbar in Windows](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray).
+The theme and the Mica effect are stored on this computer only and don't move with a copy of `config.json`.
 
 ## Logs
 
+Logs are kept per day in the `logs` folder of the [data folder](/en/guide/installation#where-data-is-stored). Click **Open log folder** in the status bar to open it. Logs contain no window titles, and your user folder is replaced with `%USERPROFILE%`.
+
 ### Log retention
 
-Core runtime logs are stored per day in the **`logs` folder inside the data folder**, and older logs are cleaned up automatically when the core starts.
-
-Options: **Off / 3 days / 7 days / 14 days / 30 days**. Default **7 days**. Choosing "Off" disables logging entirely.
+Choose **Don't log**, **3 days**, **7 days**, **14 days** or **30 days**. The default is 7 days. Older logs are removed when the background service starts.
 
 ### Log level
 
-Only entries at the selected level **or above** are recorded. Options: **Debug / Info / Warning / Error**. Default **Warning**.
+Records only entries of the selected level or more severe. The default is **Warning**.
 
-| Level | What gets recorded |
+| Level | What is recorded |
 | --- | --- |
-| Debug | Everything, including every hide/restore and hotkey registration result |
-| Info | Milestones beyond that routine activity, such as the first launch after an update |
-| Warning (default) | Warnings and errors only: hotkey registration failures, rules that matched no window, an unclean shutdown detected on the previous run |
-| Error | Errors only: the core failing to start, an unreadable config, crash reports |
+| Debug | Every detail, including each time windows are hidden or restored |
+| Info | Important events, such as the first start after an update |
+| Warning | Hotkeys that couldn't be registered, windows that couldn't be hidden, an abnormal previous exit and so on |
+| Error | Failure to start, a damaged configuration file, crashes and so on |
 
-At the default "Warning", everyday hide and restore activity is **not written to the log**, leaving only entries that deserve attention. Before reporting an issue you can lower it to "Debug", reproduce the problem once, then set it back. The option is unavailable while log retention is set to "Off".
+Before reporting a problem, set the level to **Debug**, reproduce the problem once and attach the log. Then set it back to **Warning**.
 
-Whatever the level, each run writes one session marker on startup and one on a clean exit, carrying the version and the data folder.
+## Privacy
 
-::: tip Check the logs first when troubleshooting
-When something goes wrong, the logs in the `logs` folder are the primary source for diagnosing it. Attaching the relevant log to a report greatly speeds up investigation. See also [Window recovery & crash self-healing](/en/guide/recovery).
-:::
+- **Anonymous usage statistics**: whether you take part in anonymous statistics. You can change it at any time, see [Anonymous usage statistics](/en/guide/update#anonymous-usage-statistics).
+- **Privacy statement**: opens the [privacy statement](/en/privacy) on the website.
+
+## Getting started
+
+### Reopen the getting-started guide
+
+Goes through the [getting-started guide](/en/guide/getting-started#getting-started-guide) again from the beginning. What you do in the guide changes your existing configuration directly; for example, windows you tick are added to the current workspace. Existing bindings and settings aren't cleared, and you can skip the guide at any point.
 
 ## Tools
 
 ### Window recovery tool
 
-For **recovering windows that were hidden by mistake and cannot be restored with a hotkey**. Click "Open" to list every window, then tick the ones to restore. See [Window recovery & crash self-healing](/en/guide/recovery#the-window-recovery-tool).
+Brings back windows that can't be restored with a hotkey. See [Window recovery tool](/en/guide/recovery#window-recovery-tool).
+
+### Window inspector
+
+Shows the handle, class name, process and other properties of any window, for writing matching rules or reporting problems.
+
+1. Click **Open**. The settings window is minimized for the time being.
+2. Move the pointer over the window you want. Its properties are shown next to it.
+3. Left-click to lock, and press `C` to copy all the information. Click again to unlock.
+4. Press `Esc` to exit and return to the settings window.
+
+The copied text contains the window title and program path, so check it before sending it to anyone.
+
+## ZoneDeck itself
+
+The first two settings below decide what happens to ZoneDeck itself when windows are hidden. They are in the **ZoneDeck itself** section of **Global settings › Hiding**, and can also be [customized](/en/guide/workspaces#global-settings-and-custom-settings) for a workspace. Window groups don't have them: hiding a window group on its own doesn't touch ZoneDeck's icon or window.
+
+### Also hide the tray icon
+
+Off by default. When on, ZoneDeck's tray icon disappears along with the windows and returns when they are restored. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon).
+
+::: warning Remember the hotkey that restores your windows
+Once the icon is gone, you can't click it to restore your windows. If you forget the hotkey, run ZoneDeck again to open the settings window and look it up on the Hotkeys page.
+:::
+
+To keep the icon from ever appearing, turn off [Show the tray icon](/en/guide/notifications#show-the-tray-icon). To hide the icons of the programs being hidden, see [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
+
+### Also hide the settings window
+
+If the ZoneDeck settings window is open when windows are hidden, hides it too and shows it again when they are restored. Off by default on a fresh installation; keeps its value when you upgrade from v3.
+
+- While it is hidden, click **Settings** in the tray menu or run ZoneDeck again to bring it back.
+- It isn't hidden when you switch workspaces.
+
+### Hide other apps' tray icons
+
+ZoneDeck handles a program's icon only while its windows are hidden. See [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
+
+To keep a program's icon off the taskbar **all the time**, use the settings built into Windows:
+
+1. Open the Windows taskbar settings. **Windows taskbar settings** at the bottom of the **ZoneDeck itself** section takes you there, or use [this link](ms-settings:taskbar) (works on Windows only).
+2. On Windows 11, expand "Other system tray icons". On Windows 10, click "Select which icons appear on the taskbar".
+3. Turn off the programs you don't want to see.
+
+Their icons move into the `^` on the right of the taskbar. For detailed steps, see [Customize the taskbar in Windows](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows#system-tray) from Microsoft.

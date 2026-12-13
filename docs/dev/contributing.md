@@ -1,10 +1,11 @@
 ---
 title: 贡献指南
+description: 参与 ZoneDeck 开发的流程与要求：分支命名、提交前检查清单、代码风格、三语文案、i18n 一致性检查与 Issue 提交方式。
 ---
 
 # 贡献指南
 
-感谢你愿意为 ZoneDeck 贡献代码！为了高效、安全地协作，请在提交前阅读本页的要求。
+感谢你为 ZoneDeck 贡献代码。提交前请先阅读本页的要求。
 
 ## 贡献流程
 
@@ -29,12 +30,12 @@ title: 贡献指南
 | `chore/` | 杂项 / 构建 | `chore/ci` |
 
 ::: tip 文档相关分支
-所有**文档相关**的改动请使用 `doc` 开头的分支（如 `doc/guide-freeze`）。文档站的部署工作流会在推送到此类分支时自动构建预览 / 部署，详见 [文档站维护](/dev/docs-site)。
+文档相关的改动请使用 `doc/` 开头的分支（如 `doc/guide-freeze`）。文档站只在改动合并进 `main` 后部署，合并前请在本地预览，详见[文档站维护](/dev/docs-site)。
 :::
 
 ## 提交前检查清单
 
-提交 PR 前，请确保本地通过以下检查（与 CI 一致）：
+提交 PR 前，请确保本地通过以下检查：
 
 ```bash
 # 1. 格式
@@ -50,9 +51,11 @@ pnpm --dir apps/config/ui run build
 # 4. Rust 测试
 cargo test --workspace
 
-# 5. 生产编译能通过
-cargo build --release
+# 5. 三语文档、文案与术语
+pwsh -File scripts/i18n-check.ps1 -SkipVitest
 ```
+
+CI 运行同样的检查，另外校验版本号。改动涉及打包、构建脚本或 `Cargo.toml` 的 release profile 时，再用 `powershell -File scripts/package.ps1` 确认生产构建能通过。
 
 ::: warning 版本号一致性
 版本号只写在 `Cargo.toml` 的 `[workspace.package] version`，`Cargo.lock` 跟着它走；其余地方构建时自动取用，无需手改。CI 会用 `scripts/version.ps1 check` 校验。日常功能开发一般**不要**手动改版本号——版本号由发布流程统一管理，详见 [打包与发布](/dev/release)。
@@ -61,7 +64,7 @@ cargo build --release
 ## 代码风格
 
 - **Rust**：遵循 `rustfmt` 默认风格；`clippy` 零警告。
-- **前端**：Svelte 5 + 现代 JS；纯逻辑放入 `ui/src/lib/` 并配套 `vitest` 测试，UI 放入 `ui/src/components/`。
+- **前端**：Svelte 5 + 现代 JS；纯逻辑放入 `apps/config/ui/src/lib/` 并配套 `vitest` 测试，界面放入 `apps/config/ui/src/components/`。
 - **提交信息**：推荐使用类似 `feat: …`、`fix: …`、`doc: …`、`refactor: …` 的前缀，与分支类型呼应。
 
 ## 测试要求
@@ -75,7 +78,7 @@ cargo build --release
 新增任何用户可见文案都必须补齐三种语言，否则测试不通过：
 
 - **配置界面**：先在 `apps/config/ui/src/locales/zh-CN.js`（文案基准）加键，再同步 `en.js` 与 `zh-TW.js`。
-- **核心**（托盘菜单 / 通知 / IPC 错误）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 枚举加变体，补齐三种语言，并登记到测试模块的 `ALL_MSGS`。
+- **核心**（托盘菜单 / 通知 / IPC 错误）：在 `crates/common/src/i18n/catalog.rs` 的 `Msg` 枚举加变体，补齐三种语言，并登记到 `i18n/mod.rs` 测试模块的 `ALL_MSGS`。
 - 繁体中文使用台湾用语（如「视窗」「程式」「档案」「滑鼠」「快速键」），不要只做简繁字形转换。
 - **日志不翻译**，一律使用简体中文。
 
@@ -104,7 +107,12 @@ pwsh -File scripts/i18n-check.ps1 -SelfTest
 pnpm docs:build && pnpm docs:linkcheck
 ```
 
-仓库带了 `pre-commit` 钩子跑这套检查（只检查与本次暂存内容相关的部分）。**每个克隆需启用一次**：
+仓库带了 `pre-commit` 钩子，只检查与本次暂存内容相关的部分：
+
+1. 暂存了 `.rs` 文件时运行 `cargo fmt --all`，并把格式化后的文件重新暂存。已暂存的 `.rs` 文件若还有未暂存的改动，提交会中止。
+2. 运行 i18n 一致性检查。
+
+**每个克隆需启用一次**：
 
 ```bash
 git config core.hooksPath .githooks
@@ -118,6 +126,8 @@ git config core.hooksPath .githooks
 
 - **Bug 报告**：请附版本号、系统版本、复现步骤与日志。
 - **功能建议**：请描述使用场景与期望行为。
+
+标题请写明具体问题。标题仍保留模板占位文字的 Issue 会被自动关闭。
 
 尽量将 **Issue–Pull Request–Project** 三者关联，方便统一管理（见 [项目管理策略](/dev/project-management)）。
 

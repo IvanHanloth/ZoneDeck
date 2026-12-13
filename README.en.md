@@ -36,111 +36,78 @@
 </p>
 
 <div align="center">
-    <strong>Switch between work and life, seamlessly — The Ultimate Workspace Manager</strong><br>
-
-Switch between workspaces, hide multiple windows and processes, customise hotkeys, hide the foreground window, mute windows, pause video playback, freeze processes, and more.
-
-Highly configurable to fit how you work, and very light: about 1 MB of memory while resident in the background.
-
+    <strong>Switch between work and life, seamlessly — The Ultimate Workspace Manager</strong>
 </div><br>
+
+ZoneDeck (formerly Boss-Key) is a free and open-source desktop workspace manager for Windows. Press a hotkey to hide and mute the windows you have chosen, and press it again to bring them back. You can also keep the windows for different situations apart and switch between them with one key.
+
+## Features
+
+- **Hide with one key**: hide any number of windows or whole programs at once, and restore them just as they were.
+- **Workspaces**: keep the windows for work, games and meetings in sets of their own. Switching puts one set away and shows the next.
+- **Window groups**: sets of windows that are shown or hidden on their own, unaffected by workspace switches.
+- **Several triggers**: keyboard hotkeys, mouse buttons, screen corners and idle auto-hide.
+- **Extra actions**: mute, pause playback and hide the programs' tray icons when hiding.
+- **Save resources**: freeze programs, lower their power use or release memory while they are hidden.
+- **Access password**: protect workspaces and window groups with a password that must be verified before they are shown.
+
+The interface is available in Simplified Chinese, English and Traditional Chinese.
 
 ## Screenshots
 
-![ZoneDeck Bindings page](/docs/public/static/screenshot-1.png)
+![ZoneDeck Workspaces page](/docs/public/static/v4/en/workspaces.png)
 
-![ZoneDeck Hotkeys page](/docs/public/static/screenshot-2.png)
+![ZoneDeck Window groups page](/docs/public/static/v4/en/window-groups.png)
 
-![ZoneDeck Mouse & idle page](/docs/public/static/screenshot-3.png)
+![ZoneDeck Bindings page](/docs/public/static/v4/en/binding.png)
 
-![ZoneDeck General page](/docs/public/static/screenshot-4.png)
+![ZoneDeck Hotkeys page](/docs/public/static/v4/en/hotkeys.png)
 
-## Getting started
+## Download
 
-Since v3.0.0 every release ships two kinds of package, both available from the [Releases page](https://github.com/IvanHanloth/ZoneDeck/releases):
+Download ZoneDeck from the [Releases page](https://github.com/IvanHanloth/ZoneDeck/releases). Windows 10 and Windows 11 are supported:
 
-- **installer** (recommended) — a fully packaged installer providing one-click install, update and uninstall, for managing ZoneDeck more efficiently and safely.
-- **portable** — an archive containing the ZoneDeck core and settings programs; extract it and run.
+- **Installer (recommended)**: `ZoneDeck-<version>-Setup.exe`. Follow the wizard.
+- **Portable**: `ZoneDeck-v<version>-portable.zip`. Extract it and run `ZoneDeck.exe`.
 
-Some releases provide a package for Windows 7; those marked `win7` run on Windows 7.
+If you are using v3 or Boss-Key, read [Upgrading from v3](https://zonedeck.ivan-hanloth.cn/en/guide/upgrade-v3) first.
 
-For the complete illustrated documentation, see the ZoneDeck [guide](https://zonedeck.ivan-hanloth.cn/en/guide/).
+## Quick start
 
-### Basics
+1. The first start opens the getting-started guide. Tick the windows you want to manage.
+2. Press `Ctrl + Q` to hide them and press it again to restore. Double-clicking the middle mouse button works too.
+3. Double-click the tray icon to open the settings window, or right-click it for the menu. Press `Win + Esc` to exit.
 
-The first time you open ZoneDeck after installing or updating, the settings window appears automatically, where you can bind windows and change hotkeys.
+For more, see the [guide](https://zonedeck.ivan-hanloth.cn/en/guide/):
 
-Day to day, right-click the tray icon to open the menu, and choose "Settings" to open the settings window. The menu also hides / shows windows, opens the Window Recovery Tool, toggles auto-hide and startup with Windows, and exits the core; with more than one workspace it lists them all, and clicking one switches to it.
+- [Quick start](https://zonedeck.ivan-hanloth.cn/en/guide/getting-started)
+- [Workspace or window group?](https://zonedeck.ivan-hanloth.cn/en/guide/workspaces-and-groups)
+- [Hotkeys, mouse & idle](https://zonedeck.ivan-hanloth.cn/en/guide/hotkeys)
+- [FAQ](https://zonedeck.ivan-hanloth.cn/en/guide/faq)
 
-Two hotkeys come preset: `Ctrl + Q` hides / shows the bound windows, `Win + Esc` closes the core. Changes are saved and take effect as you make them.
+## Where data is stored, and cleaning up
 
-### Workspaces
+The portable edition keeps its settings and logs in the program folder, so copying the whole folder takes all your settings with it. If the folder isn't writable, they are stored in `%APPDATA%\ZoneDeck` instead. The installer edition always uses `%APPDATA%\ZoneDeck`.
 
-A workspace is a set of one-key hiding targets: its own window bindings, an optional direct hotkey, and hiding, power and trigger behaviour it can customise. Put work, games and meetings into workspaces of their own; when you switch, ZoneDeck puts the previous set of windows away and brings the other set back. There is a single "Default workspace" to begin with.
-
-Create one from the top right of the Workspaces page: a blank workspace, or a new workspace from open windows. To switch, click **Activate** on a workspace card, or use its direct hotkey, the "Cycle workspaces" hotkey, or the tray menu.
-
-Every item under Hiding and Power & Memory, plus the channel switches and idle timeout under Mouse & idle, has a global value: **Global settings** holds the default for all workspaces, and changing an item inside a workspace makes it **Custom** there — it stops following the global value, and can be reset to global at any time. Keyboard hotkeys, the mouse and corner gestures, the whitelist and General are the same for every workspace.
-
-For more, see [Workspaces](https://zonedeck.ivan-hanloth.cn/en/guide/workspaces).
-
-### Binding windows
-
-Binding several windows lets you hide them all at once, leaving nothing behind when you switch context.
-
-The Bindings page lists open windows that are not bound yet on the left, and what this workspace has bound on the right.
-Tick windows or whole programs on the left and click "Add" at the bottom of the list, or click the "+" at the end of a
-row to add just that one. "Capture" lets you point at a window on screen instead. Tick items on the right and click
-"Delete" to unbind them.
-
-If a newly opened window is missing on the left, refresh the window list. Rules can also be written as regular expressions over the title, process name or path.
-
-### Changing hotkeys
-
-Every keyboard hotkey lives on the Hotkeys page, grouped into "Hide & show", "Workspaces" and "Application", and applies to every workspace.
-
-Click the edit button next to a hotkey to open the recorder, press the combination you want, then click "Save"; "Clear" puts it back to "Not set". A combination already used by another ZoneDeck hotkey is flagged and cannot be saved; if another program holds it, turn on the low-level keyboard hook for that hotkey to work around it.
-
-### Mouse & idle
-
-The left, middle and right mouse buttons and side buttons 1 and 2 can all trigger hiding, optionally with a click count and modifier keys; moving the pointer quickly into a screen corner works too. Double-clicking the middle button is on by default.
-
-The gestures themselves are set under Global settings › Mouse & idle and are the same for every workspace; each workspace only decides whether the mouse-button and corner channels are on, and how long it must stay idle before hiding automatically.
-
-### Display language
-
-The settings window and the core's tray menu and notifications are available in **Simplified Chinese, English and Traditional Chinese**. The language follows the system display language by default, and can be set explicitly under General › Language.
-
-### More
-
-For the full feature list and usage guide, see the ZoneDeck [guide](https://zonedeck.ivan-hanloth.cn/en/guide/).
-
-## Where the data lives, and how to remove it
-
-The **portable edition** keeps its settings, logs, recovery file and cache **inside the program folder**, so copying the folder takes your whole setup with it. If that folder is not writable (it sits somewhere like `C:\Program Files`, or on read-only media), the program stores them in `%APPDATA%\ZoneDeck` instead and says so in the settings window.
-
-The **installer edition** always uses `%APPDATA%\ZoneDeck`: the installation folder may be `C:\Program Files`, which normal privileges cannot write to. The program tells the two apart by the `installed.marker` file the installer drops.
-
-Either way, the browser component used by the settings window keeps its own data in `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`, which deleting the program folder does not remove. The package ships a `cleanup.ps1`; open PowerShell in the program folder and run:
+Before deleting the portable edition, exit ZoneDeck, then open PowerShell in the program folder to clean up what is left in your user folder, startup entries and elsewhere:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File cleanup.ps1
 ```
 
-It lists what it is about to delete and waits for your confirmation, then removes `%LOCALAPPDATA%\cn.hanloth.zonedeck.config`, any `%APPDATA%\ZoneDeck`, and what autostart leaves behind: the scheduled task `ZoneDeckAutostart` and the registry entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ZoneDeck Application`. The program folder itself is left alone — delete it yourself once the script is done.
+The script lists what it is about to delete and runs only after you confirm. Then delete the program folder yourself. The installer edition doesn't need the script; just uninstall it.
 
-The installer edition does not need this: the uninstaller already does the same, and asks whether to keep your settings file.
+## Contributing
 
-## Development and contributing
-
-For details on development and contributing, see the ZoneDeck [development docs](https://zonedeck.ivan-hanloth.cn/en/dev/).
+For build instructions and the contribution guide, see the [development docs](https://zonedeck.ivan-hanloth.cn/en/dev/). Please report problems and suggestions as an [issue](https://github.com/IvanHanloth/ZoneDeck/issues). For the changes in each version, see the [changelog](https://zonedeck.ivan-hanloth.cn/en/changelog/).
 
 ## Credits
 
 Thanks to HsFreezer for the approach to process freezing.
 
-## Changelog
+## License
 
-For the full changelog, see the ZoneDeck [changelog](https://zonedeck.ivan-hanloth.cn/en/changelog/).
+Released under the [MIT license](/LICENSE).
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">

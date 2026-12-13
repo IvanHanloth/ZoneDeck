@@ -1,60 +1,65 @@
 ---
 title: Window recovery & crash protection
+description: Bring back windows that a hotkey can't restore with the ZoneDeck window recovery tool, and learn how ZoneDeck takes over windows still hidden after an abnormal exit.
 ---
 
 # Window recovery & crash protection
 
-Hiding a window essentially makes it invisible. If something goes wrong — you forget the hotkey, or the core exits unexpectedly — could a window be lost "forever"? ZoneDeck prevents that with both a **manual tool** and **automatic safeguards**.
+Hiding only makes a window invisible. The program keeps running and nothing in it is lost. If a window doesn't come back, try these in order:
 
-## The window recovery tool
+1. Press the hide hotkey again, or click **Show Windows** in the tray menu.
+2. Check whether it belongs to another workspace or is in a hidden window group. Switch to that workspace, or show that window group.
+3. Use the window recovery tool described below.
+4. Click **Exit** in the tray menu. A normal exit restores every window ZoneDeck has hidden.
 
-The **window recovery tool** finds windows that were hidden by mistake and cannot be restored with a hotkey.
+## Window recovery tool
 
-![Window recovery tool](/static/recovery-tool.png)
+Click **Window Recovery Tool** in the tray menu, or go to **General › Tools › Window recovery tool**.
 
-To open it: **Settings window → General → Tools → Window recovery tool**, or **tray menu → Window Recovery Tool**.
+1. Select the windows to bring back. Hidden windows are listed too, and you can use the search box to find them.
+2. Click **Show windows**.
 
-The tool lists every window on the system (including currently invisible ones). Tick the windows you want back and click "Show windows" to make them visible again.
+This also resumes frozen programs and unmutes them. If a window belongs to a workspace or window group with an [access password](/en/guide/access-password), you have to verify it first.
 
-The tool can also **freeze / resume** windows' processes. A frozen window stops rendering, which lowers resource usage. Frozen windows can still be recovered with the tool.
-
-While the core is running, the tool's show / hide operations are carried out by the core: manually hidden windows are covered by crash recovery too, and restoring a window also unfreezes and unmutes its process. When the core is not running, the tool operates on windows directly.
-
-## Three layers of defence
-
-The ZoneDeck core has **three layers of crash self-healing**, so windows stay safe even if the program crashes.
-
-### Layer 1: crash logs
-
-The core writes key events and panic information to log files in the `logs` folder of the data folder, rotated daily as `ZoneDeck-YYYY-MM-DD.log`, and cleaned up automatically according to the [log retention setting](/en/guide/options#log-retention) (set it to off to disable logging). How much gets recorded depends on the [log level](/en/guide/options#log-level), which by default keeps warnings and errors only. **When troubleshooting, read the current day's log first.**
-
-### Layer 2: crash recovery
-
-Each time windows are hidden, the core records which windows were hidden and which processes were frozen or muted into `recovery.json`, and deletes the file on a normal restore or exit.
-
-If that file still exists when the core restarts, the previous run **exited abnormally**. The core then checks the recorded windows one by one:
-
-- **Everything matches**: your intent has not changed, so the windows **stay hidden**. The core takes the records over and your hotkey restores them as usual.
-- **Some records no longer match** (the window is gone, the handle was recycled to a different window, or something already showed it): those records are dropped, the core will not touch whatever that handle now points at, and it writes a warning to the log and shows you a notification.
-- **Not a single window could be taken over**: that round of hiding is no longer in effect, so the core **resumes, unmutes and un-throttles** whatever processes are still alive instead of leaving them stuck.
-
-### Layer 3: the scheduled task
-
-When [startup](/en/guide/autostart) is registered as a scheduled task, it carries a restart-on-failure policy (automatic restart within about a minute of a crash, up to 3 times). Core crashes → the scheduled task restarts it → layer 2 then takes the hidden-window records over, closing the loop.
-
-## Related files
-
-| File | Location | Purpose |
-| --- | --- | --- |
-| `config.json` | Data folder | All your settings and bindings |
-| `logs/ZoneDeck-YYYY-MM-DD.log` | Data folder | Crash / event logs (rotated daily, cleaned up per the retention setting) |
-| `recovery.json` | Data folder | Snapshot of the hidden state, used for crash recovery (deleted on a normal exit) |
-| `tray_icons.json` | Data folder | Other apps' tray icons that are currently hidden, used to bring them back after a crash (deleted once all are restored) |
-
-::: info Where the data folder is
-Inside the program folder for a portable copy, in `%APPDATA%\ZoneDeck` for an installed one (see [Where the data lives](/en/guide/installation#where-the-data-lives)). A portable copy also switches to `%APPDATA%\ZoneDeck` when its folder is not writable. The **Open log folder** button in the settings window's status bar always opens the folder actually in use, and the log records it on every start.
+::: warning Only restore windows you recognize
+The list also includes background windows that programs have hidden themselves. Forcing them to show may give you blank windows.
 :::
 
-::: warning Do not delete recovery.json while it is in use
-Deleting `recovery.json` by hand while windows are hidden loses that snapshot, and with it the crash recovery for this run.
-:::
+The tool can also act on the selected windows directly:
+
+| Button | What it does |
+| --- | --- |
+| **Hide windows** | Only hides them, without muting or freezing |
+| **Freeze processes** | Pauses the programs they belong to. Scope and method come from the current workspace's [Power & Memory](/en/guide/freeze) settings |
+| **Resume processes** | Lets frozen programs continue |
+
+## Crash protection
+
+### Taking over hidden windows
+
+Every time the background service hides windows, it records which ones in `recovery.json`, and deletes the file on a normal exit. If it is interrupted, it checks the records one by one the next time it starts:
+
+- **Windows that match** stay hidden. Press the hide hotkey to restore them.
+- **Records that don't match**, because the window has been closed or is already showing, are dropped, and you get the notification "Some hidden-window records went stale".
+- **If nothing matches**, programs that are still running are resumed and unmuted, and everything is back to normal.
+
+Old records are no longer valid after you restart the computer and are simply dropped.
+
+### Automatic restart after a crash
+
+If the method of [Start with Windows](/en/guide/options#start-with-windows) is "Scheduled task" and the background service it started exits abnormally, Windows tries to restart it every minute, up to 3 times. A background service you started by hand doesn't have this protection; just run ZoneDeck again.
+
+If you use **Always run as administrator**, also turn on **Start as administrator** to keep this protection working.
+
+## Data files
+
+These files are in the [data folder](/en/guide/installation#where-data-is-stored):
+
+| File | Contents |
+| --- | --- |
+| `config.json` | All settings and bindings. This is the one to back up |
+| `config.json.bad` | The original configuration file, kept when it is damaged and can't be read. ZoneDeck then goes back to its initial settings |
+| `recovery.json` | Records of hidden windows. Don't delete it while windows are hidden |
+| `tray_icons.json` | Records of other programs' tray icons that have been hidden |
+| `stats.json` | [Power stats](/en/guide/freeze#power-stats) |
+| `logs\ZoneDeck-year-month-day.log` | Logs. For how long they are kept, see [Log retention](/en/guide/options#log-retention) |

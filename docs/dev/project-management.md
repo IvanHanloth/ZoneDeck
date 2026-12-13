@@ -1,10 +1,11 @@
 ---
 title: 项目管理策略
+description: ZoneDeck 的分支模型、合并流向、Pull Request 与 Project 规范、版本管理方式，以及 Issue 模板的位置与要求。
 ---
 
 # 项目管理策略
 
-为了高效、安全地推进开发，ZoneDeck 对分支、合并与项目规划有一套约定。
+本页说明 ZoneDeck 的分支、合并与项目规划约定。
 
 ## 分支模型
 
@@ -34,7 +35,7 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR（发版时）──▶ 
 ## Pull Request 规范
 
 - 一个 PR 聚焦一件事，便于审查。
-- PR 应通过 CI 的全部检查（格式、Clippy、前端测试与构建、Rust 测试、release 编译）。
+- PR 应通过 CI 的全部检查（版本号一致性、i18n 一致性、前端测试与构建、格式、Clippy、Rust 测试）。
 - 关联相关 Issue（如 `Closes #123`）与 Project。
 - 至少经过一次**代码审查**再合并。
 
@@ -52,7 +53,7 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR（发版时）──▶ 
 ## 版本与发布管理
 
 - 版本号的**唯一真源**是 `Cargo.toml` 的 `[workspace.package] version`，其余地方在构建时取自它。
-- 发布通过 GitHub Actions 手动触发的工作流完成：写入版本号 → 打 tag → 构建并发布 Release。
+- 发布通过 GitHub Actions 手动触发的工作流完成：写入版本号 → 打 tag → 构建并签名 → 创建草稿 Release，人工检查后发布。
 - 详见 [打包与发布](/dev/release)。
 
 ## Issue 模板
@@ -63,4 +64,4 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR（发版时）──▶ 
 - `feature-request.yml` —— 功能建议；
 - `config.yml` —— Issue 入口配置。
 
-使用模板能保证反馈包含足够的排查信息。
+使用模板能保证反馈包含足够的排查信息。标题仍保留模板占位文字的 Issue 会由 `issue-title-check.yml` 自动关闭。

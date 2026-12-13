@@ -1,5 +1,6 @@
 ---
 title: 本地运行
+description: 搭建 ZoneDeck 开发环境：所需依赖与版本，运行核心与配置界面的命令，以及测试、静态检查与打包的常用命令。
 ---
 
 # 本地运行
@@ -10,10 +11,11 @@ title: 本地运行
 
 | 依赖 | 版本 / 说明 | 获取方式 |
 | --- | --- | --- |
-| **Rust** | stable，建议 1.85+（项目使用 edition 2024） | <https://rustup.rs> |
-| **Node.js** | 18+，建议 24（用于前端构建） | <https://nodejs.org> |
+| **Rust** | stable，1.88 或更新（edition 2024，并使用 let chains） | <https://rustup.rs> |
+| **Node.js** | 20.19+ 或 22.12+，建议 24（与 CI 一致） | <https://nodejs.org> |
+| **pnpm** | 版本由 `package.json` 的 `packageManager` 指定 | `npm install -g pnpm` 或 `corepack enable` |
 | **WebView2** | 配置界面运行时（Win10/11 通常已内置） | 系统自带 / [微软官网](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2) |
-| **Inno Setup 6** | *可选*，本机生成安装包时需要 | `winget install JRSoftware.InnoSetup` |
+| **Inno Setup 7** | *可选*，本机生成安装包时需要 | `package.ps1 -Installer` 在未安装时自动安装 |
 | **pssuspend64.exe** | *可选*，测试增强冻结时需要 | [Microsoft PSTools](https://download.sysinternals.com/files/PSTools.zip) |
 
 ::: tip 配置界面不依赖 dev server
@@ -44,7 +46,7 @@ cargo run -p zonedeck-agent -- smoke 3000
 ### 前端（apps/config/ui）
 
 ```bash
-# 首次：安装前端依赖
+# 首次或依赖变动后：安装前端依赖
 pnpm --dir apps/config/ui install
 
 # 前端构建（产物输出到 apps/config/dist，供 Tauri 内嵌）
@@ -81,9 +83,6 @@ cargo fmt --all -- --check
 ### 生产编译与打包
 
 ```bash
-# 生产编译（体积最小化）
-cargo build --release
-
 # 一键生产打包（前端 + Rust + 便携文件夹 dist/ZoneDeck）
 powershell -File scripts/package.ps1
 
@@ -91,7 +90,7 @@ powershell -File scripts/package.ps1
 powershell -File scripts/package.ps1 -Installer
 ```
 
-更多打包细节见 [打包与发布](/dev/release)。
+发布构建一律通过 `scripts/package.ps1` 进行：它先构建前端，再编译并组装产物，避免把过期的前端内嵌进配置程序。更多细节见[打包与发布](/dev/release)。
 
 ## 命令速查表
 
@@ -104,11 +103,10 @@ powershell -File scripts/package.ps1 -Installer
 | 前端测试 | `pnpm --dir apps/config/ui test` |
 | 前端浏览器预览 | `pnpm --dir apps/config/ui run dev` |
 | 运行配置界面 | `pnpm --dir apps/config/ui run build && cargo run -p zonedeck-config` |
-| 生产编译 | `cargo build --release` |
 | 全部 Rust 测试 | `cargo test --workspace` |
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
 | 格式检查 | `cargo fmt --all -- --check` |
-| 一键打包 | `powershell -File scripts/package.ps1` |
+| 生产编译与打包 | `powershell -File scripts/package.ps1` |
 | 打包 + 安装包 | `powershell -File scripts/package.ps1 -Installer` |
 
 ## 常见开发问题
@@ -117,6 +115,6 @@ powershell -File scripts/package.ps1 -Installer
 若表现为 `os error 5 拒绝访问`，通常是杀软锁住了刚编译出的 exe。请将项目的 `target` 目录加入杀软信任区。
 :::
 
-::: tip 核心测试需单线程运行
-部分核心测试涉及 COM 初始化，多线程并行可能导致崩溃。若遇到此类问题，使用 `cargo test -p zonedeck-platform -- --test-threads=1` 单线程运行。详见 [测试策略](/dev/testing)。
+::: tip 平台层测试需单线程运行
+`zonedeck-platform` 的部分测试涉及 COM 初始化，多线程并行可能导致崩溃。若遇到此类问题，使用 `cargo test -p zonedeck-platform -- --test-threads=1` 单线程运行。详见[测试策略](/dev/testing)。
 :::

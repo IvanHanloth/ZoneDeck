@@ -1,151 +1,124 @@
 ---
-title: Process freezing
+title: Process freezing & power saving
+description: Freeze processes, apply efficiency mode or reduce memory usage while windows are hidden. How they differ, what they cover, how to set up enhanced freezing, and how savings are estimated.
 ---
 
-# Process freezing
+# Process freezing & power saving
 
-**Process freezing** enhances window hiding: the matching process is suspended along with the window, so it stops consuming CPU (pausing background video decoding, game rendering, and so on). It is resumed automatically when the windows are restored.
+Programs keep running in the background after their windows are hidden. **Power & Memory** can stop them, slow them down or have them give up memory, and puts everything back when the windows are shown again. All of it is off by default.
 
-The related settings live in two places in the settings window: **Global settings › Power & Memory** holds the defaults for every workspace, and each workspace can customize any of them on its own Power & Memory page (see [Workspaces](/en/guide/workspaces)). The same page also holds [efficiency mode](#efficiency-mode) — a way to save power without stopping the process.
+![ZoneDeck Power & Memory page with efficiency mode, scope, process freezing and memory usage](/static/v4/en/power.png)
 
-::: warning Freezing is an advanced feature
-Freezing stops the target process entirely, so its background work (downloads, incoming messages) is paused too. Enable it only once you understand the impact.
+| | Process freezing | Efficiency mode |
+| --- | --- | --- |
+| The program | Is completely paused and uses no CPU | Keeps running, but slower |
+| Background tasks such as downloads and incoming messages | Paused too | Continue as usual |
+| Best for | Programs that can stop completely, such as single-player games and videos | Programs that can't, such as chat and downloads |
 
-Suspending merely stops the process's threads from being scheduled; it does not lower memory usage on its own. To bring memory down as well, see [Reduce memory usage](#reduce-memory-usage) below.
+They are independent: turn on either one, or both.
+
+They are set in two places. **Global settings › Power & Memory** holds the defaults for workspaces and window groups, and the **Power & Memory** page of each workspace and window group can be customized. See [Global settings and custom settings](/en/guide/workspaces#global-settings-and-custom-settings).
+
+::: info When they don't apply
+If the process a hidden window belongs to still has other windows on the desktop, it is neither frozen nor put into efficiency mode. Only that one process is checked: when the [scope](#scope) is **Target process and all its children** or **All instances of the same program**, the other processes in the scope are included even if they still have windows open.
+
+Programs with **Freeze** ticked under **Skip** in the [whitelist](/en/guide/whitelist) skip both.
 :::
-
-## Freeze processes when hiding
-
-This is the **master switch** for freezing. When on, ZoneDeck suspends the matching process each time it hides its windows, and resumes it when they are restored. It uses normal freezing by default, which works on the current user's processes **without administrator rights**.
-
-Suspending and resuming take time, so turning this on may add some delay when hiding and restoring.
-
-## Use enhanced freezing
-
-Normal freezing may not be thorough enough for complex programs (multi-process architectures, renderer subprocesses). **Enhanced freezing** suspends processes with Microsoft's official `pssuspend64.exe` tool instead, which is more effective.
-
-Enhanced freezing requires **all** of the following, otherwise the option is greyed out:
-
-1. The "Freeze processes when hiding" master switch is on;
-2. The **core is running as administrator** (see below and [General settings](/en/guide/options#core-privileges));
-3. The file **`pssuspend64.exe`** exists in the program folder.
-
-### Getting pssuspend64.exe
-
-1. Open Microsoft Sysinternals' [PSTools download page](https://download.sysinternals.com/files/PSTools.zip).
-2. Extract the downloaded `PSTools.zip`.
-3. Find **`pssuspend64.exe`** inside and copy it into ZoneDeck's **installation root folder**.
-4. Return to the settings window and click **Check again** in the "Process freezing" section so ZoneDeck picks the file up.
-
-Enhanced freezing invokes an external program, so it likewise adds some delay when hiding and restoring.
 
 ## Efficiency mode
 
-**Efficiency mode** is the other route besides freezing: instead of stopping the process, ZoneDeck drops it into Windows' efficiency mode — it keeps running, but on efficiency cores at a lower clock and a lower scheduling priority, cutting power draw and heat. This is exactly what the "Efficiency mode" marker in Task Manager does.
+With **Enable efficiency mode when hiding** on, hidden programs run on efficiency cores at lower clock speeds, using less power and producing less heat. It is the same as "Efficiency mode" in Task Manager.
 
-It is **independent of freezing**, with its own switch and its own scope. Enable either one, or both.
+- It has its full effect on Windows 11. On Windows 10 only execution speed is limited, so the effect is weaker.
+- Programs that were already in efficiency mode, or had a different priority set, are returned to that state when restored.
 
-| | Freezing | Efficiency mode |
-| --- | --- | --- |
-| Process state | Fully suspended, no longer executing | Keeps running, just slower |
-| Background work (downloads, messages) | Paused too | Carries on |
-| Suits | Programs that can stop entirely | Background programs that must not be stopped |
-| Needs administrator | ❌ | ❌ |
-| Extra files | Enhanced freezing needs pssuspend64.exe | None |
+## Freeze processes when hiding
 
-- **Off** by default. Once on, it is applied on every hide and lifted automatically when the windows are restored.
-- Works on the current user's processes without administrator rights, and depends on no external tool.
-- Only processes at **normal priority** get their priority lowered. If a process set its own high or low priority, ZoneDeck applies the efficiency scheduling but leaves that priority alone.
-- **Works best on Windows 11.** Windows 10 accepts it too, but only throttles execution speed — there is no full EcoQoS scheduling.
+When on, the processes of hidden windows are suspended, and resumed automatically when the windows are shown. Regular freezing needs no additional files.
+
+::: warning Freezing pauses everything a program does
+Downloads, incoming messages and online play all stop, and network connections may time out. Hiding and restoring also become slightly slower.
+:::
+
+To keep a particular program from being frozen, add it to the [whitelist](/en/guide/whitelist) and tick **Freeze** under **Skip**. There is no need to turn off the main switch.
+
+## Use enhanced freezing
+
+If regular freezing isn't thorough enough for some programs, ZoneDeck can freeze them with Microsoft's `pssuspend64.exe` instead. All of these are required:
+
+- **Freeze processes when hiding** is on;
+- the background service [runs as administrator](/en/guide/options#always-run-as-administrator);
+- `pssuspend64.exe` is in the program folder.
+
+To set it up:
+
+1. Expand **Freeze processes when hiding** and click **Download PSTools** to get `PSTools.zip`. You can also download it from the [official Microsoft page](https://learn.microsoft.com/en-us/sysinternals/downloads/pstools).
+2. Extract it and find `pssuspend64.exe`.
+3. Click **Open program folder** and copy the file into it.
+4. Click **Check again**. Once it says "In place", turn on **Use enhanced freezing**.
+
+If enhanced freezing fails for a process, ZoneDeck falls back to regular freezing.
 
 ## Scope
 
-**Scope** decides how many processes power control reaches; by default it covers only the process the matched window belongs to. Freezing and efficiency mode each have **their own independent scope setting**:
+The **Scope** decides which processes freezing and efficiency mode cover. Each has its own setting, independent of the other:
 
-- **Freezing & memory scope** — shared by process freezing and [reducing memory usage](#reduce-memory-usage);
-- **Efficiency mode scope** — used by efficiency mode alone, independent of freezing.
+- **Freezing & memory scope**: used for freezing and for [reducing memory usage](#reduce-memory-usage).
+- **Efficiency mode scope**: used for efficiency mode only.
 
-Both offer the same values:
-
-| Value | Covers | Suits |
+| Value | Covers | Best for |
 | --- | --- | --- |
-| **Target process only** | The process the matched window belongs to | The default. Single-process programs, or when you only want the main process touched |
-| **Target process and all its children** | The above ∪ all its descendants | Browsers, Electron apps — anything with renderer or helper child processes |
-| **All instances of the same program** | Every process in the system with the **same image name** | A program you run several copies of |
+| **Target process only** (default) | The process the hidden window belongs to | Most programs |
+| **Target process and all its children** | The above, plus all processes it started | Programs with several child processes, such as browsers and Electron apps |
+| **All instances of the same program** | All processes with the same name (such as every `chrome.exe`) | Programs running in several instances |
 
-::: tip "All instances of the same program" matches by file name
-It goes by image name (`chrome.exe`, say), ignoring any parent-child relationship and not distinguishing install directories — two identically named programs in different locations are both included. It does **not** include differently named child processes; that is what "Target process and all its children" is for.
+A wider scope is more thorough, but more likely to affect other background tasks. **All instances of the same program** looks only at the file name, not the installation folder, and doesn't include child processes with a different name.
+
+::: danger Don't freeze File Explorer
+`explorer.exe` is the desktop and taskbar. Freezing it makes the Windows interface hang, and with **Target process and all its children** it also affects every program started from the desktop. The whitelist [comes with an entry to prevent this](/en/guide/whitelist#default-entry-for-file-explorer); please keep it. The ZoneDeck background service itself is [never frozen](/en/guide/whitelist#built-in-entry).
 :::
-
-::: warning
-A wider scope is more thorough, more likely to disturb background work you did not mean to touch, and adds more delay when hiding and restoring. "Target process and all its children" is still in testing.
-:::
-
-::: danger Do not freeze File Explorer
-`explorer.exe` *is* the desktop and the taskbar; freezing it locks up the entire Windows shell. Worse, ZoneDeck is usually launched by File Explorer and is therefore its child process — freezing File Explorer with "Target process and all its children" selected suspends ZoneDeck along with it.
-
-That is why ZoneDeck's core is **built into** the [whitelist](/en/guide/whitelist#built-in-entries-zonedeck-itself) as a permanently non-freezable entry that cannot be turned off, and why `explorer.exe` ships as a removable whitelist entry. The settings app is not covered — it can be frozen once hidden.
-:::
-
-## Excluding specific programs
-
-To keep a program running, add it to the [whitelist](/en/guide/whitelist) and tick "Skip freezing" — no need to turn off the master switch. That same tick also makes it **skip efficiency mode**: both share this one whitelist.
 
 ## Reduce memory usage
 
-Freezing on its own saves no memory. With **Reduce memory usage** on, ZoneDeck **empties the process's working set** right after freezing it, pushing the data it holds in physical memory out to the page file. The "Memory" column in Task Manager drops immediately.
+Freezing alone doesn't reduce memory usage. With **Reduce memory usage (Beta)** on, ZoneDeck moves a process's data out of physical memory after freezing it, and the memory figure in Task Manager drops accordingly.
 
-::: warning
-This option is still in beta. It **may lengthen the time restoring takes in exchange for saving some memory** — the data has to be read back from the page file on restore, and the bigger the process (or the slower the disk), the more noticeable the stall. Enable it only once you understand the impact.
-:::
+- Requires **Freeze processes when hiding**, and applies only to frozen processes.
+- The data has to be read back when you restore, which may take longer. The larger the program and the slower the disk, the more noticeable it is.
+- Windows reclaims memory by itself when it runs low, so there is little to gain on a computer with plenty of memory.
 
-- **Off** by default, and requires "Freeze processes when hiding" to be on — otherwise the option is greyed out.
-- Applies only to processes that were **actually frozen**, sharing the "Freezing & memory scope" with freezing (see [Scope](#scope)). A running process pulls its pages straight back in, so emptying its working set achieves nothing.
-- Part of the memory saved is not reclaimed outright: the evicted pages go to the system's standby list first, and Windows would have reclaimed them anyway once memory got tight.
+## Administrator rights
 
-## Efficiency report
+Apart from enhanced freezing, none of these features need administrator rights for ordinary programs. If the target program itself runs as administrator, the background service must [run as administrator](/en/guide/options#always-run-as-administrator) too.
 
-The **Power stats** page in the navigation pane carries an **efficiency report** covering ZoneDeck's power control across all workspaces: how many processes it has frozen, how often efficiency mode was applied, how much memory was paged out, and the electricity and CO₂ estimated from all of that.
+## Power stats
+
+**Power stats** in the left navigation adds up the results of all workspaces and window groups.
+
+![ZoneDeck Power stats page showing CO₂ avoided, processes frozen, energy saved and more](/static/v4/en/stats.png)
 
 | Figure | Source |
 | --- | --- |
-| Processes frozen / efficiency mode applied | **Measured**. Counted per action; freezing the same process again counts again |
-| Time spent frozen | **Measured**. Every process's frozen time added up — three processes frozen for an hour each counts as three hours; settled on resume |
-| Memory released | **Measured**. The working set is read before and after trimming, and the difference accumulated |
-| Energy saved | **Estimated**. The wattages below, multiplied by how long each process stayed frozen or throttled |
-| CO₂ avoided, equivalent trees | **Estimated**. Derived from the energy figure |
+| **Processes frozen**, **Efficiency mode applied** | Counted. Each time the same process is frozen counts separately |
+| **Time spent frozen** | Measured. The sum over all processes, added when they are resumed |
+| **Memory released** | Measured. The sum of the differences before and after moving data out of memory. Requires **Reduce memory usage** |
+| **Energy saved** | Estimated. Time spent frozen and in efficiency mode, multiplied by the power figures below |
+| **CO₂ avoided** | Estimated. Converted from the energy saved |
 
-The coefficients behind the estimates:
-
-| Coefficient | Value | Rationale |
+::: details Factors used for the estimates
+| Factor | Value | Notes |
 | --- | --- | --- |
-| Saved per frozen process | 0.9 W | Roughly 0.5 W on the CPU side, adjusted for power-supply conversion loss and then scaled up for the GPU, memory and I/O work that stops along with it |
-| Saved per process in efficiency mode | 0.35 W | Four tenths of freezing: the process keeps running, just on efficiency cores at a lower clock |
-| Grid emission factor | 0.55 kg CO₂/kWh | An approximation of the national average for electricity (the official 2023 figure is 0.5306) |
-| Absorbed by one tree per year | 20 kg CO₂ | Commonly quoted as 20–25; this takes the low end |
+| Power saved per frozen process | 0.9 W | About 0.5 W of CPU power, plus power supply losses and the related reduction in graphics, memory and disk activity |
+| Power saved per process in efficiency mode | 0.35 W | About 40% of freezing |
+| Grid emission factor | 0.55 kg CO₂/kWh | Based on China's 2023 national average of 0.5306 |
+| CO₂ absorbed by one tree in a year | 20 kg CO₂ | The lower end of the commonly used 20–25 range |
+:::
 
-**Reset** at the bottom right of the report clears the tally, and that cannot be undone.
+Click **Reset** to clear the figures. They can't be restored afterwards.
 
-## Prerequisites at a glance
+## After an abnormal exit
 
-| Feature | Needs administrator | Needs pssuspend64.exe |
-| --- | :---: | :---: |
-| Freeze processes when hiding | ❌ | ❌ |
-| Enable efficiency mode | ❌ | ❌ |
-| Use enhanced freezing | ✅ | ✅ |
-| Scope | Depends on the freezing method used | Depends on the freezing method used |
-| Reduce memory usage | ❌ | ❌ |
-
-## Crash safety
-
-ZoneDeck records which processes are currently frozen, and which ones have efficiency mode applied, in `recovery.json`. Even if the core exits abnormally, the next start takes those records over; if they cannot be taken over properly, the previously suspended processes are **resumed right away** and efficiency mode is lifted along with them.
-
-See [Window recovery & crash self-healing](/en/guide/recovery) for how to resume frozen processes manually.
+ZoneDeck keeps a record of the processes it has frozen. If the background service exits abnormally, it takes over these records the next time it starts, and the frozen programs can still be restored as usual. See [Window recovery & crash protection](/en/guide/recovery).
 
 ## Credits
 
-The approach to process freezing is inspired by and credited to **HsFreezer**.
-
-## See also
-
-[PSTools – Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/downloads/pstools)
+The approach to process freezing was inspired by **HsFreezer**. Thank you.

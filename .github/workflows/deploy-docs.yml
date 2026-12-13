@@ -13,6 +13,7 @@ on:
       - "docs/**"
       - "scripts/i18n-check.ps1"
       - "scripts/linkcheck.mjs"
+      - "scripts/docs-archive/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/deploy-docs.yml"
@@ -38,7 +39,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # VitePress lastUpdated 依赖完整的 git 历史
+          fetch-depth: 0 # lastUpdated 依赖完整历史，旧版归档依赖标签
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
