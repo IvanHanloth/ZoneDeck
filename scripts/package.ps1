@@ -7,7 +7,7 @@
 #   powershell -File scripts/package.ps1 -Installer    # 便携文件夹 + 安装包
 #   powershell -File scripts/package.ps1 -SkipFrontend # 复用已有 dist（前端没改时提速）
 #   powershell -File scripts/package.ps1 -InstallerOnly # 只用现有 dist\ZoneDeck 打安装包
-#   powershell -File scripts/package.ps1 -PrepareUninstaller             # 生成待签名的卸载程序 dist\uninstaller\uninst-*.e32
+#   powershell -File scripts/package.ps1 -PrepareUninstaller             # 生成待签名的卸载程序 dist\uninstaller\uninst-*.e64
 #   powershell -File scripts/package.ps1 -InstallerOnly -SignedUninstaller # 用签好名的卸载程序打安装包
 #
 # 版本号默认取自 Cargo.toml（唯一真源，见 scripts/version.ps1），无需手动传 -Version。
@@ -120,20 +120,20 @@ if ($Installer -or $InstallerOnly -or $PrepareUninstaller)
     if ($PrepareUninstaller -or $SignedUninstaller) { $isccArgs += "/DSignedUninstallerDir=$uninstallerDir" }
     $isccArgs += ".github\inno-script\ZoneDeck.iss"
 
-    # Inno 外部签名卸载程序：首次编译生成未签名的 uninst-*.e32 即中止，签好名后带 -SignedUninstaller 再编译
+    # Inno 外部签名卸载程序：首次编译生成未签名的 uninst-*.e64 即中止，签好名后带 -SignedUninstaller 再编译
     if ($PrepareUninstaller)
     {
         if (Test-Path $uninstallerDir) { Remove-Item $uninstallerDir -Recurse -Force }
         $ErrorActionPreference = "Continue"
         $log = & $iscc @isccArgs 2>&1
         $ErrorActionPreference = "Stop"
-        $e32 = @(Get-ChildItem $uninstallerDir -Filter "uninst-*.e32" -ErrorAction SilentlyContinue)
-        if ($e32.Count -ne 1)
+        $e64 = @(Get-ChildItem $uninstallerDir -Filter "uninst-*.e64" -ErrorAction SilentlyContinue)
+        if ($e64.Count -ne 1)
         {
             $log | ForEach-Object { Write-Host $_ }
             throw "生成待签名的卸载程序失败"
         }
-        Write-Host "==> 待签名的卸载程序：$($e32[0].FullName)" -ForegroundColor Green
+        Write-Host "==> 待签名的卸载程序：$($e64[0].FullName)" -ForegroundColor Green
         # ISCC 以非零码中止，须显式归零，否则调用方按 $LASTEXITCODE 判为失败
         exit 0
     }

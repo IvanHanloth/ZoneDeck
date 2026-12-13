@@ -28,9 +28,10 @@
 #define InstalledMarker "installed.marker"
 ; 须与 crates/platform/src/ui/toast.rs 的 AUMID 一致，见 [Icons]
 #define AppUserModelID "IvanHanloth.ZoneDeck"
+#define AppGuid "{BA8E9784-B92D-48EE-B447-99709232260B}"
 
 [Setup]
-AppId={{BA8E9784-B92D-48EE-B447-99709232260B}
+AppId={{#AppGuid}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion4}
@@ -38,7 +39,12 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={autopf}\{#MyAppName}
+; 程序只有 64 位版本，安装程序也用 64 位：x64 同时把 ArchitecturesAllowed 与
+; ArchitecturesInstallIn64BitMode 的默认值变为 x64compatible，按机器安装时装进
+; Program Files，卸载信息写在注册表的 64 位视图。
+SetupArchitecture=x64
+; 3.2.0 及以前是 32 位安装模式，按机器安装的那些须原地升级，见 [Code] 的 LegacyMachineDir。
+DefaultDirName={code:DefaultAppDir}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 ; 复用便携版里的那份，避免和仓库根 LICENSE 各自漂移
@@ -46,7 +52,8 @@ LicenseFile={#SourceDir}\LICENSE.txt
 ; 默认普通权限安装（{autopf} 此时为 %LocalAppData%\Programs）：不必为装个隐藏窗口的小工具
 ; 弹 UAC。仍允许在启动对话框改选「为所有用户安装」装进 Program Files。
 ; 两种模式下数据都在 %APPDATA%\ZoneDeck，与安装目录无关，见 crates/common/src/paths.rs。
-; 升级时 Inno 沿用上次的安装模式（UsePreviousPrivileges 默认开），旧的按机器安装原地升级。
+; 升级时 Inno 沿用上次的安装模式（UsePreviousPrivileges 默认开）；它看不到 32 位视图里的
+; 按机器安装，那种情形由 [Code] 的 InitializeSetup 处理。
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist\installer
@@ -108,6 +115,8 @@ Type: files; Name: "{group}\{#MyAppName} 设置.lnk"; Languages: chinesetraditio
 [UninstallDelete]
 ; 同上：卸载只会自动清掉 [Icons] 建的那些，便携版自建的这个得显式删。
 Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
+; 从 32 位安装模式升级而来时，当初勾选创建的桌面快捷方式不在新的卸载日志里。
+Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
 
 [Files]
 Source: "{#SourceDir}\{#CoreExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -150,6 +159,108 @@ const
   // 配置界面（Tauri）的 WebView2 用户数据目录名，等于 tauri.conf.json 里的 identifier。
   WebViewDataDirName = 'cn.hanloth.zonedeck.config';
   LegacyWebViewDataDirName = 'cn.hanloth.bosskey.config';
+  UninstallSubkey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppGuid}_is1';
+
+// 3.2.0 及以前按机器安装的目录，没有则为空串。那时是 32 位安装模式，卸载信息写在 HKLM 的
+// 32 位视图；现在的 64 位安装模式只查 64 位视图，不特意去找就会当成全新安装，装出第二份。
+function LegacyMachineDir: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM32, UninstallSubkey, 'Inno Setup: App Path', Result) then
+    Result := RemoveBackslashUnlessRoot(Result);
+  if (Result <> '') and not DirExists(Result) then
+    Result := '';
+end;
+
+// 旧的按机器安装沿用原目录，不搬进 64 位的 Program Files：自启任务、免确认提权任务与
+// 用量上报启动项都记着旧 exe 的绝对路径，换目录会让它们全部失效。
+function DefaultAppDir(Param: String): String;
+begin
+  Result := '';
+  if IsAdminInstallMode then
+    Result := LegacyMachineDir;
+  if Result = '' then
+    Result := ExpandConstant('{autopf}\{#MyAppName}');
+end;
+
+function HasParam(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+// 传给重新启动的安装程序的参数：去掉 Inno 内部参数与会重复给出的那些，其余原样带上。
+function RelaunchParams: String;
+var
+  I: Integer;
+  P, U: String;
+begin
+  Result := '/ALLUSERS /LANG=' + ActiveLanguage;
+  for I := 1 to ParamCount do
+  begin
+    P := ParamStr(I);
+    U := Uppercase(P);
+    if (Pos('/SL5=', U) = 1) or (Pos('/SPAWNWND=', U) = 1) or (Pos('/NOTIFYWND=', U) = 1) or
+       (Pos('/LANG=', U) = 1) or (U = '/ALLUSERS') then
+      Continue;
+    Result := Result + ' ' + AddQuotes(P);
+  end;
+end;
+
+// 已有旧的按机器安装、却在按用户模式下运行：改以「所有用户」模式重新启动去升级它，
+// 否则会在用户目录里另装一份。等同于 UsePreviousPrivileges 对 64 位安装所做的事，
+// 同样只在没有用命令行指定安装模式时生效。
+function InitializeSetup: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  if IsAdminInstallMode or HasParam('/CURRENTUSER') or (LegacyMachineDir = '') or
+     RegKeyExists(HKEY_CURRENT_USER, UninstallSubkey) then
+    Exit;
+  Log('发现 32 位安装模式的按机器安装，改以所有用户模式重新启动：' + LegacyMachineDir);
+  Result := not Exec(ExpandConstant('{srcexe}'), RelaunchParams, '',
+    SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
+// 原地升级不该让用户改目录；Inno 对认得出的旧安装本就跳过这一页。
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectDir) and IsAdminInstallMode and (LegacyMachineDir <> '');
+end;
+
+// 装完后清掉旧的 32 位安装留下的卸载信息，否则「已安装的应用」里会有两条。
+// 两种安装模式的卸载日志不能续写，Inno 会另建 unins001，原来的 unins000 也一并删掉。
+procedure RemoveLegacyUninstaller;
+var
+  AppDir, Current: String;
+  Rec: TFindRec;
+begin
+  AppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if IsAdminInstallMode and (CompareText(LegacyMachineDir, AppDir) = 0) then
+    RegDeleteKeyIncludingSubkeys(HKLM32, UninstallSubkey);
+
+  Current := ChangeFileExt(ExtractFileName(ExpandConstant('{uninstallexe}')), '');
+  if FindFirst(AppDir + '\unins*.*', Rec) then
+  try
+    repeat
+      if CompareText(ChangeFileExt(Rec.Name, ''), Current) <> 0 then
+        DeleteFile(AppDir + '\' + Rec.Name);
+    until not FindNext(Rec);
+  finally
+    FindClose(Rec);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveLegacyUninstaller;
+end;
 
 // 强制结束核心与配置进程（新旧映像名都杀，升级时旧核心仍在运行）。
 // 核心是无窗口常驻进程，CloseApplications 关不掉它；
