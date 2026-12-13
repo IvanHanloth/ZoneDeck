@@ -98,6 +98,7 @@ const zhCN: HomeCopy = {
     items: [
       ['多工作区', '不同场景，热键直达'],
       ['窗口组', '独立开关，随心显示'],
+      ['访问密码', '切换或显示前，先验证密码'],
       ['一键隐藏', '多个窗口、多个进程一起隐藏'],
       ['隐藏时静音', '收起的窗口立即静音'],
       ['暂停播放', '隐藏前先暂停视频和音乐'],
@@ -200,6 +201,7 @@ const zhTW: HomeCopy = {
     items: [
       ['多工作區', '不同情境，快速鍵直達'],
       ['視窗組', '獨立開關，隨心顯示'],
+      ['存取密碼', '切換或顯示前，先驗證密碼'],
       ['一鍵隱藏', '多個視窗、多個處理程序一起隱藏'],
       ['隱藏時靜音', '收起的視窗立即靜音'],
       ['暫停播放', '隱藏前先暫停影片和音樂'],
@@ -302,6 +304,7 @@ const en: HomeCopy = {
     items: [
       ['Workspaces', 'One per scenario, each with its own hotkey'],
       ['Window groups', 'Independent switches, shown when you want'],
+      ['Access password', 'Asks before opening a workspace or group'],
       ['One-key hide', 'Hide many windows and processes at once'],
       ['Mute when hidden', 'Hidden windows go silent at once'],
       ['Pause playback', 'Pauses video and music before hiding'],
