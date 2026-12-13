@@ -1,6 +1,6 @@
 # ZoneDeck Privacy Statement
 
-**Effective date: 20 September 2026** | **Last updated: 20 September 2026**
+**Effective date: 20 September 2026** | **Last updated: 13 December 2026**
 
 Your privacy matters to us. This privacy statement explains what data ZoneDeck (the "app") processes, how it processes
 that data, and what it is used for. The app is developed and maintained by an individual developer, **Ivan Hanloth** ("
@@ -39,8 +39,22 @@ The data we collect and send comprises:
   version and interface language). **This contains nothing that identifies you.**
 
 * **Diagnostic and usage data**: off by default. Only after you actively choose "Agree" do we collect anonymous usage
-  statistics, comprising which features are switched on, counts of your rules, and a randomly generated anonymous
-  identifier.
+  statistics. They are linked to a randomly generated anonymous identifier and comprise:
+    * **Settings and counts**: which features are switched on, the options you choose and changes to them; the hotkey
+      combinations you assign to actions (such as `Ctrl+Q`); the app's interface language, how it was installed and
+      whether it runs as administrator; and how many workspaces, window groups, binding rules, whitelist entries, pinned
+      windows and access passwords you have.
+
+    * **Usage counts**: how many times a day you hide, show, switch workspaces, capture windows and so on, and what
+      triggered it; how many access password checks passed, failed or were cancelled; and the number of hotkey conflicts
+      and recoveries after an unexpected exit.
+
+    * **Interface usage**: which pages of the settings window you open; whether you finished or skipped the onboarding
+      guide, the step you stopped at and the time it took; and actions such as checking for updates, using the window
+      recovery tool, and starting or restarting the background service.
+
+    **The statistics never include the names of your workspaces or window groups, the contents of your rules, or any
+    access password you set or enter.**
 
 * **Error reports and feedback**:
     * **Error logs**: the fault log shown when the app fails, used to trace the problem, **sent only after you click "
