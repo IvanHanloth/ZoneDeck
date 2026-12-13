@@ -66,6 +66,8 @@ pub trait WindowManager {
     fn owned_windows(&self, owners: &[i64]) -> Vec<i64>;
     fn is_visible(&self, hwnd: i64) -> bool;
     fn foreground(&self) -> i64;
+    /// 让前台窗口 `hwnd` 收到所有仍按着的键的抬起；藏起它之后，真正的抬起就发给别的窗口了。
+    fn release_held_keys(&self, _hwnd: i64) {}
     /// 句柄当前是否仍指向一个存在的窗口（句柄值会被系统回收复用）。
     fn is_window(&self, hwnd: i64) -> bool;
     /// 句柄当前所属进程的 PID；查不到返回 0。

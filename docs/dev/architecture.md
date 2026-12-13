@@ -112,7 +112,7 @@ ZoneDeck/
 │   │       process/      freeze（NtSuspend + pssuspend64 增强冻结）/ efficiency（EcoQoS）
 │   │                     / elevation（管理员检测 + UAC 提权重启）
 │   │       media/        audio（Core Audio 会话静音）/ session（SMTC 精确暂停）/ keys（媒体键）
-│   │       input/        hooks（钩子专职线程）/ keyboard / mouse / modifiers / capture（按键录制）
+│   │       input/        hooks（钩子专职线程）/ keyboard / mouse / modifiers / capture（按键录制）/ release（隐藏前补发按键抬起）
 │   │       ui/           tray / tray_badge / app_icons / toast / float_window / monitor / icon
 │   │       hotkey.rs     RegisterHotKey 注册与占用探测（组合怎么解析见 domain）
 │   │       autostart.rs  开机自启（计划任务 XML 含失败自动重启 + 注册表回退）

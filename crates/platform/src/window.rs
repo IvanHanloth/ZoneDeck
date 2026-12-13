@@ -380,6 +380,10 @@ impl WindowManager for WindowsWindowManager {
         hwnd_to_i64(hwnd)
     }
 
+    fn release_held_keys(&self, hwnd: i64) {
+        crate::input::release::release_held_keys(hwnd_from(hwnd));
+    }
+
     fn is_window(&self, hwnd: i64) -> bool {
         unsafe { IsWindow(Some(hwnd_from(hwnd))).as_bool() }
     }

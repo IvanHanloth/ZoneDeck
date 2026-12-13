@@ -871,6 +871,16 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             }
         }
 
+        // 须赶在隐藏第一个窗口之前：藏掉一个，前台与焦点就可能变了。
+        let foreground = self.wm.foreground();
+        if plan
+            .fresh
+            .iter()
+            .any(|t| t.hwnd == foreground && t.restore != Restore::Skip)
+        {
+            self.wm.release_held_keys(foreground);
+        }
+
         for t in &plan.fresh {
             // 本程序没改过它的可见性，恢复时也不改。
             if t.restore == Restore::Skip {

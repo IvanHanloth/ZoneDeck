@@ -944,6 +944,8 @@ struct MockWm {
     moves: RefCell<Vec<String>>,
     /// 附属窗口的归属：`窗口 -> 它的 owner`。
     owners: RefCell<HashMap<i64, i64>>,
+    /// 补发过按键抬起的窗口，连同当时仍可见的窗口数。
+    released: RefCell<Vec<(i64, usize)>>,
 }
 
 impl MockWm {
@@ -961,6 +963,7 @@ impl MockWm {
             placements: RefCell::new(HashMap::new()),
             moves: RefCell::new(Vec::new()),
             owners: RefCell::new(HashMap::new()),
+            released: RefCell::new(Vec::new()),
         }
     }
 
@@ -1080,6 +1083,10 @@ impl WindowManager for MockWm {
     }
     fn foreground(&self) -> i64 {
         self.foreground
+    }
+    fn release_held_keys(&self, hwnd: i64) {
+        let visible = self.visible.borrow().len();
+        self.released.borrow_mut().push((hwnd, visible));
     }
     fn is_window(&self, hwnd: i64) -> bool {
         self.exists.borrow().contains(&hwnd)
@@ -3360,4 +3367,32 @@ fn a_stash_of_skip_records_only_is_not_hiding_anything() {
     assert!(!skipped.is_hiding(), "但它什么都没藏");
     assert!(state.is_hiding());
     assert!(!DormantState::default().is_hiding());
+}
+
+/// 隐藏 `hidden` 里的窗口，返回补发按键抬起的记录；桌面上共有 1、2 两个窗口。
+fn released_when_hiding(hidden: &[i64], foreground: i64) -> Vec<(i64, usize)> {
+    let windows = vec![
+        win("A", 1, "a.exe", "C:\\a.exe"),
+        win("B", 2, "b.exe", "C:\\b.exe"),
+    ];
+    let targets: Vec<Target> = windows
+        .iter()
+        .filter(|w| hidden.contains(&w.hwnd))
+        .map(Target::from_window)
+        .collect();
+    let mut controller =
+        HideController::new(MockWm::new(windows, foreground), MockEffects::default());
+    let plan = controller.plan_hide(&Setting::default(), &targets, &[], &[], &[], &[]);
+    controller.commit_hide(plan);
+    controller.wm.released.take()
+}
+
+#[test]
+fn held_keys_are_released_once_before_anything_is_hidden() {
+    assert_eq!(released_when_hiding(&[1, 2], 2), [(2, 2)]);
+}
+
+#[test]
+fn held_keys_are_left_alone_when_the_foreground_stays() {
+    assert!(released_when_hiding(&[1], 2).is_empty());
 }
