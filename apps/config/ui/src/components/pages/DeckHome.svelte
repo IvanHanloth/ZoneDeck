@@ -1,5 +1,6 @@
 <script>
-    // 工作区 / 窗口组概览：预览与改名、热键、替换绑定、单独设置的项与删除。
+    // 工作区 / 窗口组概览。上方是预览与改名；下方两栏：左边是访问密码与这一组自己的设置
+    // （热键、替换绑定、删除……），右边是临时窗口与单独设置的项（「工作区配置」）。
     // 两种组共用这一页，差别只在文案、热键的含义与「最后一个工作区不可删」。
     // 工作区多一个「新开的窗口归入此工作区」开关和它收下的临时窗口；窗口组换成「跟随隐藏热键」。
     import {onMount, tick} from "svelte";
@@ -64,7 +65,7 @@
         return w.title || w.process || t("common.noTitleWindow");
     }
 
-    /** 处理完一行，焦点交给下一行的同一个按钮；整块都处理完了就交给「单独设置的项」。 */
+    /** 处理完一行，焦点交给下一行的同一个按钮；整块都处理完了就交给「工作区配置」。 */
     async function settleTemp(action, w, e) {
         const act = e.currentTarget.dataset.act;
         const rows = [...(tempBlock?.querySelectorAll(".temps li") ?? [])];
@@ -93,7 +94,7 @@
     /** 待替换的当前窗口与将移除的规则数。 */
     let replacement = $state({windows: [], removed: replaceSummary(null)});
 
-    /** 「单独设置的项」整块；最后一行改回后焦点落在这里。 */
+    /** 「工作区配置」整块；最后一行改回后焦点落在这里。 */
     let block = $state(null);
 
     function startRename() {
@@ -214,44 +215,87 @@
         </div>
     </div>
 
-    <div class="stack">
-        <HotkeyRecorder
-                icon={IconKeyboard}
-                label={t(isSet ? "sets.hotkey" : "home.deckHotkey")}
-                description={t(isSet ? "sets.hotkeyDesc" : "home.deckHotkeyDesc")}
-                bind:value={() => deck.hotkey, (hotkey) => updateDeck(deck, {hotkey})}
-                switches={false}
-                owner={"deck:" + deck.id}
-        />
+    <div class="columns">
+        <div class="column">
+            <section class="surface box">
+                <GuardCard group={deck} variant="sub"/>
+            </section>
 
-        {#if isSet}
-            <SettingsCard
-                    icon={IconEyeOff}
-                    label={t("sets.followHide")}
-                    description={t("sets.followHideDesc")}
-            >
-                {#snippet control()}
-                    <ToggleSwitch
-                            bind:checked={() => !!deck.follow_main_hide, (v) => updateDeck(deck, {follow_main_hide: v})}
-                    />
-                {/snippet}
-            </SettingsCard>
-        {:else}
-            <SettingsCard
-                    icon={IconSquarePlus}
-                    label={t("deckHome.adoptNew")}
-                    description={t("deckHome.adoptNewDesc")}
-            >
-                {#snippet control()}
-                    <ToggleSwitch
-                            bind:checked={() => deck.adopt_new_windows ?? true, (v) => updateDeck(deck, {adopt_new_windows: v})}
-                    />
-                {/snippet}
-            </SettingsCard>
+            <section class="surface box grow">
+                <HotkeyRecorder
+                        variant="sub"
+                        icon={IconKeyboard}
+                        label={t(isSet ? "sets.hotkey" : "home.deckHotkey")}
+                        description={t(isSet ? "sets.hotkeyDesc" : "home.deckHotkeyDesc")}
+                        bind:value={() => deck.hotkey, (hotkey) => updateDeck(deck, {hotkey})}
+                        switches={false}
+                        owner={"deck:" + deck.id}
+                />
 
-            {#if temps.length}
-                <div bind:this={tempBlock} tabindex="-1">
+                {#if isSet}
                     <SettingsCard
+                            variant="sub"
+                            icon={IconEyeOff}
+                            label={t("sets.followHide")}
+                            description={t("sets.followHideDesc")}
+                    >
+                        {#snippet control()}
+                            <ToggleSwitch
+                                    bind:checked={() => !!deck.follow_main_hide, (v) => updateDeck(deck, {follow_main_hide: v})}
+                            />
+                        {/snippet}
+                    </SettingsCard>
+                {:else}
+                    <SettingsCard
+                            variant="sub"
+                            icon={IconSquarePlus}
+                            label={t("deckHome.adoptNew")}
+                            description={t("deckHome.adoptNewDesc")}
+                    >
+                        {#snippet control()}
+                            <ToggleSwitch
+                                    bind:checked={() => deck.adopt_new_windows ?? true, (v) => updateDeck(deck, {adopt_new_windows: v})}
+                            />
+                        {/snippet}
+                    </SettingsCard>
+                {/if}
+
+                <SettingsCard
+                        variant="sub"
+                        description={t("deckHome.captureDesc")}
+                        icon={IconReplace}
+                        label={t("deckHome.capture")}
+                >
+                    {#snippet control()}
+                        <button class="btn" onclick={replace}>{t("deckHome.replace")}</button>
+                    {/snippet}
+                </SettingsCard>
+
+                <!-- 删不了的原因写成说明文字：禁用的按钮不进 Tab 序列，title 谁也读不到 -->
+                <SettingsCard
+                        variant="sub"
+                        icon={IconTrash}
+                        label={t(isSet ? "sets.delete" : "home.delete")}
+                        description={last ? t("home.deleteLast") : ""}
+                >
+                    {#snippet control()}
+                        <button
+                                class="btn danger"
+                                disabled={last}
+                                aria-describedby={last ? "deck-delete-why" : null}
+                                onclick={askDelete}
+                        >{t("common.delete")}</button>
+                        {#if last}<span id="deck-delete-why" hidden>{t("home.deleteLast")}</span>{/if}
+                    {/snippet}
+                </SettingsCard>
+            </section>
+        </div>
+
+        <div class="column">
+            {#if temps.length}
+                <section bind:this={tempBlock} class="surface box" tabindex="-1">
+                    <SettingsCard
+                            variant="sub"
                             count={temps.length}
                             icon={IconHourglass}
                             label={t("temporary.title")}
@@ -290,40 +334,26 @@
                             {/each}
                         </ul>
                     </SettingsCard>
-                </div>
+                </section>
             {/if}
-        {/if}
 
-        <GuardCard group={deck}/>
-
-        <SettingsCard
-                description={t("deckHome.captureDesc")}
-                icon={IconReplace}
-                label={t("deckHome.capture")}
-        >
-            {#snippet control()}
-                <button class="btn" onclick={replace}>{t("deckHome.replace")}</button>
-            {/snippet}
-        </SettingsCard>
-
-        <div bind:this={block} tabindex="-1">
-            <SettingsCard
-                    count={custom.length || null}
-                    icon={IconSlidersHorizontal}
-                    label={t("deckHome.overrides")}
-            >
-                {#snippet control()}
-                    {#if custom.length}
-                        <button class="btn" onclick={() => (pending = "revertAll")}>{t("deckHome.revertAll")}</button>
-                    {:else}
-                        <span class="hint">{t("deckHome.noOverrides")}</span>
-                    {/if}
-                {/snippet}
+            <section bind:this={block} class="surface box grow custom" tabindex="-1">
+                <SettingsCard
+                        variant="sub"
+                        icon={IconSlidersHorizontal}
+                        label={t(isSet ? "sets.overrides" : "deckHome.overrides")}
+                >
+                    {#snippet control()}
+                        {#if custom.length}
+                            <button class="btn" onclick={() => (pending = "revertAll")}>{t("deckHome.revertAll")}</button>
+                        {/if}
+                    {/snippet}
+                </SettingsCard>
                 {#if custom.length}
-                    <ul class="rows" aria-label={t("deckHome.overrides")}>
+                    <ul class="rows" aria-label={t(isSet ? "sets.overrides" : "deckHome.overrides")}>
                         {#each custom as row (row.field)}
                             <li class="override-row row" data-row={row.field}>
-                                <span class="name">{row.label}</span>
+                                <span class="name" title={row.label}>{row.label}</span>
                                 <span class="value" title={row.value}>{row.value}</span>
                                 <button
                                         class="revert icon"
@@ -336,26 +366,11 @@
                             </li>
                         {/each}
                     </ul>
+                {:else}
+                    <p class="hint none">{t("deckHome.noOverrides")}</p>
                 {/if}
-            </SettingsCard>
+            </section>
         </div>
-
-        <!-- 删不了的原因写成说明文字：禁用的按钮不进 Tab 序列，title 谁也读不到 -->
-        <SettingsCard
-                icon={IconTrash}
-                label={t(isSet ? "sets.delete" : "home.delete")}
-                description={last ? t("home.deleteLast") : ""}
-        >
-            {#snippet control()}
-                <button
-                        class="btn danger"
-                        disabled={last}
-                        aria-describedby={last ? "deck-delete-why" : null}
-                        onclick={askDelete}
-                >{t("common.delete")}</button>
-                {#if last}<span id="deck-delete-why" hidden>{t("home.deleteLast")}</span>{/if}
-            {/snippet}
-        </SettingsCard>
     </div>
 
     <ContentDialog closable={false} bind:open={() => pending === "replace", () => (pending = null)} title={t("deckHome.capture")}>
@@ -406,15 +421,14 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 16px;
-        padding: 10px;
+        gap: 20px;
+        padding: 12px;
     }
 
-    /* 预览压低一档，给下方的单独设置列表留出余量 */
     .preview-slot {
         flex: 1 1 240px;
         display: flex;
-        height: 80px;
+        height: 152px;
     }
 
     .info {
@@ -471,10 +485,65 @@
         overflow-wrap: anywhere;
     }
 
-    .stack {
+    /* 左右等宽、底边对齐；一栏不足 300px 时上下排。
+       不用容器查询：它会让里面 position: fixed 的对话框以此为包含块 */
+    .columns {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, (100% - 12px) / 2)), 1fr));
+        gap: 12px;
+    }
+
+    .column {
+        min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 12px;
+    }
+
+    /* 一个方框装多行：行与行之间只用分隔线 */
+    .box {
+        --sub-pad-start: 16px;
+        --sub-pad-end: 16px;
+        min-width: 0;
+        overflow: clip;
+    }
+
+    /* 卡面由方框画，里面的行不再叠一层底色与边框 */
+    .box :global(.card.sub) {
+        background: none;
+        border: 0;
+        border-radius: 0;
+        border-top: 1px solid var(--divider);
+    }
+
+    .box > :global(.card.sub:first-child) {
+        border-top: 0;
+    }
+
+    /* 每栏下面那一框撑满剩余高度，两栏底边对齐 */
+    .grow {
+        flex: 1;
+    }
+
+    .custom {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .custom .rows {
+        padding: 4px 0;
+        border-top: 1px solid var(--divider);
+    }
+
+    .none {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 96px;
+        padding: 16px;
+        border-top: 1px solid var(--divider);
+        text-align: center;
     }
 
     .rows {
@@ -483,9 +552,13 @@
         list-style: none;
     }
 
-    /* 行首与头部标题对齐 */
+    /* 半栏宽，行首顶到图标的位置，把宽度留给名称与取值 */
     .row {
-        padding: 0 10px 0 56px;
+        padding: 0 10px 0 16px;
+    }
+
+    .custom .row {
+        min-height: 36px;
     }
 
     .row + .row {

@@ -202,7 +202,7 @@
   }
   /* 附加内容满宽，贴到卡片边缘；里面的行各自决定何时显出「改回全局」 */
   .extra {
-    flex-basis: 100%;
+    flex: 1 0 100%;
     margin: 8px -16px -10px;
     border-top: 1px solid var(--divider);
     background: var(--card-2);

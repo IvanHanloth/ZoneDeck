@@ -70,7 +70,6 @@
   const list = $derived(decks());
   const count = $derived(list.length);
   const current = $derived(list[selected] ?? null);
-  const hideHotkey = $derived(comboText(app.config?.hotkey?.hide_hotkey));
 
   // 列表缩短（删除）后聚焦位置回夹到合法范围。
   $effect(() => {
@@ -263,19 +262,6 @@
 
           <!-- 状态与主操作跟着卡片走；非当前卡的页脚看不见，inert 让它也不进 Tab 序列 -->
           <footer class="deck-foot" inert={k !== 0}>
-            <!-- 把「按哪个键 → 藏什么」说成一句话：隐藏热键只作用于当前这一组，
-                 其余工作区的窗口不受影响，所以只挂在当前卡上 -->
-            {#if active}
-              <p class="hide-hint">
-                {#if !hideHotkey}
-                  {t("home.hideHintUnset", { page: t("tab.globalHotkeys") })}
-                {:else if effectiveScope(deck).hide_current}
-                  {t("home.hideHintWithCurrent", { key: hideHotkey })}
-                {:else}
-                  {t("home.hideHint", { key: hideHotkey })}
-                {/if}
-              </p>
-            {/if}
             <div class="badges">
               {#if active}
                 <span class="chip on"><IconCheck width="12" height="12" />{t("home.active")}</span>
@@ -572,10 +558,6 @@
     scale: 1.25;
   }
 
-  .hide-hint {
-    flex: 1 0 100%;
-    color: var(--text-2);
-  }
   .badges {
     flex: 1 1 200px;
     display: flex;

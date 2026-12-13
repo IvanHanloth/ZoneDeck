@@ -12,7 +12,8 @@
     import {t} from "../../lib/stores/i18n.svelte.js";
     import {toast} from "../../lib/stores/toast.svelte.js";
 
-    let {group} = $props();
+    /** variant 同 SettingsCard：放进大方框里时传 "sub"。 */
+    let {group, variant = "card"} = $props();
 
     const name = $derived(deckName(group));
     const method = $derived(methodOf(group.guard));
@@ -47,7 +48,7 @@
     }
 </script>
 
-<SettingsCard {description} icon={IconLock} label={t("deckHome.guard")}>
+<SettingsCard {variant} {description} icon={IconLock} label={t("deckHome.guard")}>
     {#snippet control()}
         {#if !group.guard}
             <button bind:this={button} class="btn" onclick={() => (step = "setup")}>{t("guard.set")}</button>

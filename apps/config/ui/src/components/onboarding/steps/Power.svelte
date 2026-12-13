@@ -93,7 +93,7 @@
         <div class="text">
           <p class="name">{t("options.alwaysAdmin")}</p>
           <p class="desc">
-            {t("onboarding.power.adminDesc")}{portable ? ` ${t("options.alwaysAdminPortable")}` : ""}
+            {t("options.alwaysAdminDesc")}{portable ? ` ${t("options.alwaysAdminPortable")}` : ""}
           </p>
         </div>
         <ToggleSwitch

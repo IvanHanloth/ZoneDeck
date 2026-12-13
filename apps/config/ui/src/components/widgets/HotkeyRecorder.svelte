@@ -35,6 +35,8 @@
     switches = true,
     /** 这条热键的归属，查重时排除自身：「热键」页为 `hotkey:<字段前缀>`，直达热键为 `deck:<工作区 id>`。 */
     owner = "",
+    /** 同 SettingsCard 的 variant，只在不带开关时有效。 */
+    variant = "card",
   } = $props();
 
   // 独立理由，避免多个录制器互相撤销停用。
@@ -180,7 +182,7 @@
         </SettingsCard>
     </SettingsExpander>
 {:else}
-    <SettingsCard {icon} {label} {description} control={recorderControl}/>
+    <SettingsCard {variant} {icon} {label} {description} control={recorderControl}/>
 {/if}
 
 <ContentDialog bind:open title={label}>
