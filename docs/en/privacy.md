@@ -1,19 +1,20 @@
 # ZoneDeck Privacy Statement
 
-**Effective date: 20 September 2026** | **Last updated: 13 December 2026**
+**Last updated: 13 December 2026**
 
 Your privacy matters to us. This privacy statement explains what data ZoneDeck (the "app") processes, how it processes
-that data, and what it is used for. The app is developed and maintained by an individual developer, **Ivan Hanloth** ("
-we"). Please read this statement in full, paying particular attention to the passages in **bold**. If you do not agree
-with its terms, please stop using the app. If you are under 14, please read this statement with your guardian and obtain
-their consent before using any feature that connects to the internet.
+that data, and what it is used for. The app is developed and maintained by an individual developer, **Ivan Hanloth**,
+and open-source contributors ("we"). Please read this statement in full, paying particular attention to the passages in
+**bold**. If you do not agree with its terms, please stop using the app. If you are under 14, please read this statement
+with your guardian and obtain their consent before using any feature that connects to the internet.
 
 ### The data we collect and process
 
 The app collects or processes a limited amount of data through your interactions with us and your use of the app. Which
 data we process depends on the features you use and the privacy settings you choose.
 
-**1. Data processed locally on your device only** To provide core features such as window management and process
+**1. Data processed locally on your device only**
+To provide core features such as window management and process
 freezing, the app creates and reads the following data locally on your device (in `%APPDATA%\ZoneDeck`, or the program
 folder for the portable edition). **This data is never uploaded to any server:**
 
@@ -57,8 +58,8 @@ The data we collect and send comprises:
     access password you set or enter.**
 
 * **Error reports and feedback**:
-    * **Error logs**: the fault log shown when the app fails, used to trace the problem, **sent only after you click "
-      Report to developer"**.
+    * **Error logs**: the fault log shown when the app fails, used to trace the problem, **sent only after you click
+      "Report to developer"**.
 
     * **User feedback**: the text, rating and optional contact details you enter yourself on the "About & Feedback"
       page.

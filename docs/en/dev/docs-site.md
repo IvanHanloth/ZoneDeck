@@ -151,4 +151,4 @@ The build also generates `/sitemap.xml`, covering the pages in all three languag
 - Always call the product **ZoneDeck** in user-facing text (never lowercase `zonedeck`).
 - When adding a feature, also document it in the [user guide](/en/guide/) and, where needed, update [Configuration fields](/en/dev/config-reference).
 - The user guide calls the resident process the "background service", as the UI does; the development docs may call it "the core".
-- **Update all three languages together** when changing documentation. Traditional Chinese uses Taiwanese terminology (視窗, 程式, 檔案, 滑鼠, 快速鍵); do not simply convert Simplified characters to Traditional ones.
+- **Update all three languages together** when changing documentation (see [Localization](#localization)). Use Taiwanese terminology in Traditional Chinese; do not simply convert Simplified characters to Traditional ones.

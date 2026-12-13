@@ -210,10 +210,7 @@ Two further trade-offs come from the runtime environment:
 
 ## The frontend needs no dev server
 
-In the final artifact the frontend is **embedded at compile time** into `zonedeck-config.exe` and runs statically, with **no local server needed**.
-
-- Working on the frontend UI: `pnpm run dev` previews it in a browser (`lib/ipc/mock.js` supplies mock data, with hot reload).
-- Verifying the Tauri integration: `pnpm run build`, then `cargo run -p zonedeck-config`.
+The frontend is embedded in `zonedeck-config.exe` at compile time, so the final artifact runs statically and needs no local server. For the browser preview (`lib/ipc/mock.js` supplies mock data) and the commands for checking it locally, see [Running locally](/en/dev/getting-started#frontend-apps-config-ui).
 
 ## Examples of interaction with the core
 

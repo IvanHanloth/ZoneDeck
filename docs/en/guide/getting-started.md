@@ -60,7 +60,7 @@ This is where you start when the settings window opens.
 
 ### Second level: one workspace or window group
 
-Click **Configure** on the Workspaces page, or a row on the Window groups page, to get here. Changes affect only the workspace or window group you have open. Click the back arrow in the header to return to the list, or the name to change to another one.
+Click **Configure** on the Workspaces page, or a row on the Window groups page, to get here. Changes affect only the workspace or window group you are configuring. Click the back arrow in the header to return to the list, or the name to change to another one.
 
 | Page | Contents |
 | --- | --- |

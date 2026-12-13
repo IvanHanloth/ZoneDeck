@@ -92,23 +92,6 @@ powershell -File scripts/package.ps1 -Installer
 
 Always make release builds through `scripts/package.ps1`: it builds the frontend first, then compiles and assembles the artifacts, so a stale frontend never gets embedded in the settings app. For details see [Packaging & releasing](/en/dev/release).
 
-## Command cheat sheet
-
-| Purpose | Command |
-| --- | --- |
-| Run the core | `cargo run -p zonedeck-agent` |
-| Core smoke test | `cargo run -p zonedeck-agent -- smoke 3000` |
-| Install frontend dependencies | `pnpm --dir apps/config/ui install` |
-| Build the frontend | `pnpm --dir apps/config/ui run build` |
-| Frontend tests | `pnpm --dir apps/config/ui test` |
-| Frontend browser preview | `pnpm --dir apps/config/ui run dev` |
-| Run the settings window | `pnpm --dir apps/config/ui run build && cargo run -p zonedeck-config` |
-| All Rust tests | `cargo test --workspace` |
-| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Format check | `cargo fmt --all -- --check` |
-| Production build and packaging | `powershell -File scripts/package.ps1` |
-| Packaging + installer | `powershell -File scripts/package.ps1 -Installer` |
-
 ## Common development problems
 
 ::: warning Antivirus blocks a freshly compiled executable

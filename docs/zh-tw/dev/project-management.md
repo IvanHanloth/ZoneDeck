@@ -25,9 +25,6 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR（發版時）──▶ 
       （程式碼審查後合併）        （通過測試後合併）
 ```
 
-- 新功能、Bug 修復等應透過 **Pull Request 提交至 `dev`**，經程式碼審查後合併。
-- 累積若干功能、經過測試後，統一透過 PR 將 `dev` 合併至 `main`，並觸發發布。
-
 ::: tip 為什麼不直接提交主分支
 `main`／`dev` 受保護可以避免未經審查的程式碼進入穩定線，保證任何時刻這兩個分支都是可建置、可發布的狀態。
 :::
@@ -41,14 +38,11 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR（發版時）──▶ 
 
 ## Project 規範
 
-專案通常使用 **GitHub 的 Project 功能**進行統一規劃管理。
+專案使用 **GitHub Projects** 追蹤整體進度，建議保持 **Issue – Pull Request – Project** 三者關聯：
 
-::: info 三者關聯
-應盡量將 **Issue – Pull Request – Project** 三者相互關聯，以實現統一管理：
 - Issue 描述「要做什麼／出了什麼問題」；
 - PR 實作並引用對應 Issue；
 - Project 看板追蹤整體進度。
-:::
 
 ## 版本與發布管理
 

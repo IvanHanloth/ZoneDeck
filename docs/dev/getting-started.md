@@ -92,23 +92,6 @@ powershell -File scripts/package.ps1 -Installer
 
 发布构建一律通过 `scripts/package.ps1` 进行：它先构建前端，再编译并组装产物，避免把过期的前端内嵌进配置程序。更多细节见[打包与发布](/dev/release)。
 
-## 命令速查表
-
-| 目的 | 命令 |
-| --- | --- |
-| 运行核心 | `cargo run -p zonedeck-agent` |
-| 核心冒烟自测 | `cargo run -p zonedeck-agent -- smoke 3000` |
-| 前端装依赖 | `pnpm --dir apps/config/ui install` |
-| 前端构建 | `pnpm --dir apps/config/ui run build` |
-| 前端测试 | `pnpm --dir apps/config/ui test` |
-| 前端浏览器预览 | `pnpm --dir apps/config/ui run dev` |
-| 运行配置界面 | `pnpm --dir apps/config/ui run build && cargo run -p zonedeck-config` |
-| 全部 Rust 测试 | `cargo test --workspace` |
-| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
-| 格式检查 | `cargo fmt --all -- --check` |
-| 生产编译与打包 | `powershell -File scripts/package.ps1` |
-| 打包 + 安装包 | `powershell -File scripts/package.ps1 -Installer` |
-
 ## 常见开发问题
 
 ::: warning 杀软拦截新编译的可执行文件

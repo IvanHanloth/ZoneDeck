@@ -32,7 +32,7 @@ What gets hidden and shown:
 - Hiding affects the windows of the group that are visible **at that moment**. Windows opened afterwards appear on the desktop as usual.
 - If a window also belongs to another group that is still hidden, showing this group doesn't bring it up.
 - If a window is bound to a workspace other than the current one, showing the group doesn't bring it up either. It appears once you switch to that workspace.
-- When all hidden windows of a group have been closed, or shown again by their own programs, the group counts as showing.
+- When all hidden windows of a group have been closed, or shown again by their own programs, the group automatically switches back to the shown state.
 - If the group has no windows to hide, the toggle hotkey does nothing.
 - A group with an [access password](/en/guide/access-password) asks for verification when shown, but not when hidden.
 

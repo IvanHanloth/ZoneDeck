@@ -210,10 +210,7 @@ Verhub 返回的内容不可信。`renderMarkdown()` 先整体转义 `& < > "` �
 
 ## 前端不依赖 dev server
 
-最终产物中，前端在**编译期被内嵌**进 `zonedeck-config.exe`，静态运行，**不需要任何本地服务器**。
-
-- 开发前端 UI：`pnpm run dev` 在浏览器里预览（`lib/ipc/mock.js` 提供 mock 数据，热重载）。
-- 验证 Tauri 集成：`pnpm run build` 后 `cargo run -p zonedeck-config`。
+前端在编译期被内嵌进 `zonedeck-config.exe`，最终产物静态运行，不需要本地服务器。浏览器预览（`lib/ipc/mock.js` 提供 mock 数据）与本地验证命令见[本地运行](/dev/getting-started#前端-apps-config-ui)。
 
 ## 与核心的联动示例
 

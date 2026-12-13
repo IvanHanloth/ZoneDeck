@@ -109,7 +109,7 @@ Apart from the points above, you can refer to the [MDN guide to regular expressi
 
 ### When a regex may be too broad
 
-An expression like `.*` matches almost every window and would hide unrelated ones too. ZoneDeck tests each expression against 200 random samples. If more than half match, it shows "This regex may be too broad" and marks the field red:
+An expression like `.*` matches almost every window and would hide unrelated ones too. When an expression matches too many unrelated windows, ZoneDeck shows "This regex may be too broad" and marks the field red:
 
 - **Don't warn again**: you've checked the expression; removes the red marker.
 - **Fix later**: closes the message and keeps the red marker so you can come back to it.

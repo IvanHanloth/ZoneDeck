@@ -25,9 +25,6 @@ feat/* · fix/* · doc/* ──PR──▶ dev ──PR (at release time)──�
       (merged after code review)      (merged after testing passes)
 ```
 
-- New features, bug fixes and so on should be **submitted to `dev` by pull request** and merged after code review.
-- Once several features have accumulated and been tested, `dev` is merged into `main` by PR and a release is triggered.
-
 ::: tip Why not commit to the main branches directly
 Protecting `main` and `dev` keeps unreviewed code out of the stable line, so both branches are buildable and releasable at any moment.
 :::
@@ -41,14 +38,11 @@ Protecting `main` and `dev` keeps unreviewed code out of the stable line, so bot
 
 ## Project conventions
 
-Planning is generally tracked with **GitHub Projects**.
+Overall progress is tracked with **GitHub Projects**. Try to keep the **issue, pull request and project** linked to one another:
 
-::: info Linking all three
-Try to link the **issue, pull request and project** to one another for unified tracking:
 - The issue describes what to do or what went wrong;
 - The PR implements it and references the issue;
 - The project board tracks overall progress.
-:::
 
 ## Versioning and releases
 

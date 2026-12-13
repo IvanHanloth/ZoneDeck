@@ -71,10 +71,7 @@ To keep an icon out of sight all the time, turn it off in the Windows taskbar se
 
 ## ZoneDeck itself
 
-- **Also hide the tray icon**: hides ZoneDeck's own tray icon along with the windows and brings it back when they are restored. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon).
-- **Also hide the settings window**: if the settings window is open, hides and restores it with the others.
-
-For details, see [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon) and [Also hide the settings window](/en/guide/options#also-hide-the-settings-window).
+When windows are hidden, ZoneDeck can also hide its own [tray icon](/en/guide/options#also-hide-the-tray-icon) and [settings window](/en/guide/options#also-hide-the-settings-window), and bring them back when the windows are restored. These two settings are available for workspaces only, not for window groups.
 
 ## Windows that can't be hidden
 

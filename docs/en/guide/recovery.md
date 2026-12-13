@@ -37,7 +37,7 @@ The tool can also act on the selected windows directly:
 
 ### Taking over hidden windows
 
-Every time the background service hides windows, it records which ones in `recovery.json`, and deletes the file on a normal exit. If it is interrupted, it checks the records one by one the next time it starts:
+Every time the background service hides windows, it records which ones in a recovery file (`recovery.json`), and deletes the file on a normal exit. If it is interrupted, it checks the records one by one the next time it starts:
 
 - **Windows that match** stay hidden and still belong to their original workspace or window group. Press the hide hotkey to restore those of the current workspace, switch to another workspace to show its windows, or show the window group they are in. If an [access password](/en/guide/access-password) is set, it is still required.
 - **Records that don't match**, because the window has been closed or is already showing, are dropped, and you get the notification "Some hidden-window records went stale".
