@@ -67,7 +67,7 @@ impl AgentState {
             whitelist,
         );
         let planned = self.controller.planned_snapshot(&plan);
-        self.persist_snapshot(&planned);
+        self.persist_snapshot(planned);
         self.controller.commit_hide(plan.clone());
         self.sync_tray();
         plan

@@ -22,7 +22,6 @@ use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 
 use super::guard::{Gate, GuardedAction};
-use super::persist::with_stashed;
 use super::{AgentState, Trigger, menu};
 
 impl AgentState {
@@ -80,10 +79,15 @@ impl AgentState {
         for (index, id) in followers {
             if self.set_stash.contains_key(&id) {
                 any |= self.rehide_set(index, trigger);
-            } else if self.hide_set(index, trigger) {
-                any = true;
+            } else {
+                // 先记上再藏：藏的途中就会落盘，异常退出后主显示才放得出它。
                 if !self.main_followers.contains(&id) {
-                    self.main_followers.push(id);
+                    self.main_followers.push(id.clone());
+                }
+                if self.hide_set(index, trigger) {
+                    any = true;
+                } else {
+                    self.main_followers.retain(|f| *f != id);
                 }
             }
         }
@@ -226,11 +230,8 @@ impl AgentState {
                 &whitelist,
             );
             // 意图先行：连同当前工作区与各抽屉一起落盘，再真正动手。
-            let planned = with_stashed(
-                &self.controller.planned_snapshot(&plan),
-                [current.snapshot()],
-            );
-            self.persist_snapshot(&planned);
+            let planned = self.controller.planned_snapshot(&plan);
+            self.persist_planned_set(current.snapshot().clone(), &set.id, planned);
             let fresh = plan
                 .fresh
                 .iter()
@@ -306,7 +307,7 @@ impl AgentState {
 
     /// 把 `state` 里只属于非当前工作区的窗口交回那个工作区的抽屉，
     /// 归属怎么算见 [`Self::inactive_deck_claims`]。
-    fn withhold_for_inactive_decks(&mut self, state: &mut DormantState) {
+    pub(super) fn withhold_for_inactive_decks(&mut self, state: &mut DormantState) {
         if state.is_empty() || self.config.decks.len() < 2 {
             return;
         }
@@ -368,14 +369,17 @@ impl AgentState {
     }
 
     /// 记下这些窗口从工作区 `deck` 的隐藏记录转到了窗口组名下。
-    /// 不论它设没设密码都记：密码可能是之后才设的。
-    fn note_taken(&mut self, hwnds: &[i64], deck: &str) {
+    /// 不论它设没设密码都记：密码可能是之后才设的。返回是否记下了新的。
+    fn note_taken(&mut self, hwnds: &[i64], deck: &str) -> bool {
+        let mut noted = false;
         for hwnd in hwnds {
             let from = self.taken_from.entry(*hwnd).or_default();
             if !from.iter().any(|d| d == deck) {
                 from.push(deck.to_string());
+                noted = true;
             }
         }
+        noted
     }
 
     /// 工作区 `deck` 已经放出来了，从它那里转来的窗口不再算它的。
@@ -446,7 +450,9 @@ impl AgentState {
         };
         let mut theirs = self.matched_hwnds(deck, windows, &hidden);
         theirs.retain(|h| hidden.contains(h));
-        self.note_taken(&theirs, &active);
+        if self.note_taken(&theirs, &active) {
+            self.persist_recovery();
+        }
     }
 
     /// 窗口组藏着的窗口里，除了窗口组自己，放出来还牵涉到哪些组：窗口 → 那些组。

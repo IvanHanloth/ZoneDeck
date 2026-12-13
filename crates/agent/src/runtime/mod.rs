@@ -850,8 +850,8 @@ pub fn run(mut options: AgentOptions) {
         let mut state = state.borrow_mut();
         if let Some(snapshot) = recovery::load(&state.recovery_path) {
             if snapshot.is_restorable(zonedeck_platform::clock::boot_time_ms()) {
-                // 上次异常退出：核对无误的窗口继续藏着，对不上的丢弃记录并通知。
-                let outcome = state.controller.adopt_from(snapshot);
+                // 上次异常退出：核对无误的窗口在原来的工作区或窗口组里继续藏着，对不上的丢弃记录并通知。
+                let outcome = state.adopt_recovery(snapshot);
                 state.usage.add("crash_recoveries", 1);
                 state
                     .usage

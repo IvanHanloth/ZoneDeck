@@ -263,7 +263,12 @@ fn leaving_a_fully_hidden_deck_records_nothing_new() {
     let agent = Agent::start(&config_path, r"\\.\pipe\zonedeck_test_deck_fully");
     let records = || {
         let snapshot = recovery::load(&dir.path().join(recovery::RECOVERY_FILE_NAME));
-        snapshot.map(|s| s.hidden).unwrap_or_default()
+        snapshot
+            .map(|mut s| {
+                s.current.merge(s.decks.remove("a").unwrap_or_default());
+                s.current.hidden
+            })
+            .unwrap_or_default()
     };
 
     agent.send(Command::Hide);

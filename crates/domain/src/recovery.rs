@@ -2,7 +2,11 @@
 //!
 //! 写入在隐藏动作执行前发生，走 tmp + rename 原子替换；快照带开机时刻与进程
 //! 创建时刻，跨重启后失效的快照在加载侧被丢弃。
+//!
+//! 隐藏记录按归属分开存（[`RecoveryFile`]）：接管时放回原来的工作区或窗口组，
+//! 设了访问密码的仍由那份密码守着。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -46,14 +50,9 @@ pub struct MuteRecord {
     pub path: String,
 }
 
+/// 一份隐藏记录：藏起来的窗口与被施加副作用的进程。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
-    /// 快照格式版本；与 [`SCHEMA_CURRENT`] 不符即丢弃。
-    #[serde(default)]
-    pub schema: u32,
-    /// 写入时刻推算出的本次开机时刻（Unix 毫秒）。
-    #[serde(default)]
-    pub boot_time_ms: i64,
     pub hidden: Vec<Target>,
     pub frozen: Vec<ProcRecord>,
     pub muted: Vec<MuteRecord>,
@@ -70,6 +69,61 @@ impl Snapshot {
             && self.frozen.is_empty()
             && self.muted.is_empty()
             && self.efficiency.is_empty()
+    }
+
+    /// 把另一份记录并进来；任一份用过增强冻结就按增强解冻。
+    pub fn merge(&mut self, other: Snapshot) {
+        self.hidden.extend(other.hidden);
+        self.frozen.extend(other.frozen);
+        self.muted.extend(other.muted);
+        self.efficiency.extend(other.efficiency);
+        self.enhanced |= other.enhanced;
+    }
+}
+
+/// 恢复文件的内容：每份隐藏记录连同它归谁。
+///
+/// 启用工作区的记录平铺在顶层，与不分归属的旧格式是同一个位置：旧文件缺少其余各项，
+/// 读出来就是「全归当前工作区」。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecoveryFile {
+    /// 格式版本；与 [`SCHEMA_CURRENT`] 不符即丢弃。
+    #[serde(default)]
+    pub schema: u32,
+    /// 写入时刻推算出的本次开机时刻（Unix 毫秒）。
+    #[serde(default)]
+    pub boot_time_ms: i64,
+    /// 写入时启用的工作区，顶层那份记录归它；旧格式为空。
+    #[serde(default)]
+    pub active_deck: String,
+    #[serde(flatten)]
+    pub current: Snapshot,
+    /// 其余工作区各自寄存的记录，键为工作区 id。
+    #[serde(default)]
+    pub decks: BTreeMap<String, Snapshot>,
+    /// 隐藏着的窗口组各自的记录，键为窗口组 id。
+    #[serde(default)]
+    pub sets: BTreeMap<String, Snapshot>,
+    /// 窗口组藏着的窗口是从哪些工作区转来的：窗口句柄 → 工作区 id。
+    #[serde(default)]
+    pub taken_from: BTreeMap<i64, Vec<String>>,
+    /// 主隐藏一并藏起来、主显示时要一并放出的窗口组。
+    #[serde(default)]
+    pub main_followers: Vec<String>,
+    /// 因切换工作区才藏起来的窗口。
+    #[serde(default)]
+    pub switch_hidden: Vec<i64>,
+}
+
+impl RecoveryFile {
+    /// 没有任何需要恢复的内容。
+    pub fn is_empty(&self) -> bool {
+        self.current.is_empty()
+            && self
+                .decks
+                .values()
+                .chain(self.sets.values())
+                .all(Snapshot::is_empty)
     }
 
     /// 快照是否可用于恢复：格式为当前版本，且写入时与现在处于同一次开机。
@@ -96,7 +150,7 @@ pub fn same_boot(a: i64, b: i64) -> bool {
 
 /// 保存快照：盖上版本与开机时刻，写入 tmp 后 rename 原子替换。
 /// 快照为空时等价于清除。
-pub fn save(path: &Path, snapshot: &Snapshot, boot_time_ms: i64) -> std::io::Result<()> {
+pub fn save(path: &Path, snapshot: &RecoveryFile, boot_time_ms: i64) -> std::io::Result<()> {
     if snapshot.is_empty() {
         clear(path);
         return Ok(());
@@ -118,9 +172,9 @@ fn tmp_path(path: &Path) -> PathBuf {
 }
 
 /// 读取快照。文件不存在或内容为空时返回 None；损坏时改名保留现场并 warn。
-pub fn load(path: &Path) -> Option<Snapshot> {
+pub fn load(path: &Path) -> Option<RecoveryFile> {
     let content = std::fs::read_to_string(path).ok()?;
-    let snapshot: Snapshot = match serde_json::from_str(&content) {
+    let snapshot: RecoveryFile = match serde_json::from_str(&content) {
         Ok(s) => s,
         Err(e) => {
             let corrupt = corrupt_path(path);
@@ -177,26 +231,92 @@ mod tests {
             .join(RECOVERY_FILE_NAME)
     }
 
-    fn sample() -> Snapshot {
-        Snapshot {
-            hidden: vec![Target::bare(10, 100), Target::bare(20, 200)],
-            frozen: vec![ProcRecord {
-                pid: 100,
-                created_at: 111,
-            }],
-            muted: vec![MuteRecord {
-                pid: 200,
+    fn sample() -> RecoveryFile {
+        RecoveryFile {
+            current: Snapshot {
+                hidden: vec![Target::bare(10, 100), Target::bare(20, 200)],
+                frozen: vec![ProcRecord {
+                    pid: 100,
+                    created_at: 111,
+                }],
+                muted: vec![MuteRecord {
+                    pid: 200,
+                    ..Default::default()
+                }],
+                enhanced: true,
                 ..Default::default()
-            }],
-            enhanced: true,
+            },
             ..Default::default()
         }
     }
 
-    /// 旧快照的静音记录没有 `path` 字段。schema 版本没跟着变，这类文件仍要能读，
-    /// 缺的路径留空——那时只能按 PID 解除静音。
+    fn holding(hwnd: i64) -> Snapshot {
+        Snapshot {
+            hidden: vec![Target::bare(hwnd, 100)],
+            ..Default::default()
+        }
+    }
+
     #[test]
-    fn snapshot_without_mute_paths_still_loads() {
+    fn every_record_comes_back_under_its_owner() {
+        let path = temp_file();
+        let file = RecoveryFile {
+            active_deck: "a".to_string(),
+            decks: BTreeMap::from([("b".to_string(), holding(30))]),
+            sets: BTreeMap::from([("s".to_string(), holding(40))]),
+            taken_from: BTreeMap::from([(40, vec!["b".to_string()])]),
+            main_followers: vec!["s".to_string()],
+            switch_hidden: vec![30],
+            ..sample()
+        };
+        save(&path, &file, boot()).unwrap();
+        assert_eq!(
+            load(&path),
+            Some(RecoveryFile {
+                schema: SCHEMA_CURRENT,
+                boot_time_ms: boot(),
+                ..file
+            })
+        );
+    }
+
+    /// 启用工作区什么都没藏、只有抽屉或窗口组里有记录时，文件照样要留着。
+    #[test]
+    fn a_stashed_record_alone_keeps_the_file() {
+        let path = temp_file();
+        for file in [
+            RecoveryFile {
+                decks: BTreeMap::from([("b".to_string(), holding(30))]),
+                ..Default::default()
+            },
+            RecoveryFile {
+                sets: BTreeMap::from([("s".to_string(), holding(40))]),
+                ..Default::default()
+            },
+        ] {
+            save(&path, &file, boot()).unwrap();
+            assert!(load(&path).is_some(), "{file:?}");
+        }
+    }
+
+    #[test]
+    fn merging_keeps_both_records_and_the_enhanced_flag() {
+        let mut merged = holding(1);
+        merged.merge(Snapshot {
+            frozen: vec![ProcRecord::bare(20)],
+            enhanced: true,
+            ..holding(2)
+        });
+        let hwnds: Vec<i64> = merged.hidden.iter().map(|t| t.hwnd).collect();
+        assert_eq!(hwnds, [1, 2]);
+        assert_eq!(merged.frozen, [ProcRecord::bare(20)]);
+        assert!(merged.enhanced, "任一份用过增强冻结，解冻也须走增强");
+    }
+
+    /// 旧快照不分归属，静音记录也没有 `path` 字段。schema 版本没跟着变，这类文件仍要能读：
+    /// 记录全在顶层，缺的路径留空——那时只能按 PID 解除静音。
+    #[test]
+    fn a_file_without_owners_or_mute_paths_still_loads() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(RECOVERY_FILE_NAME);
         let json = format!(
@@ -208,13 +328,14 @@ mod tests {
         std::fs::write(&path, json).unwrap();
 
         let loaded = load(&path).expect("旧格式快照应能读出来");
-        assert_eq!(loaded.muted.len(), 1);
-        assert_eq!(loaded.muted[0].pid, 200);
-        assert_eq!(loaded.muted[0].created_at, 123);
+        assert_eq!(loaded.current.muted.len(), 1);
+        assert_eq!(loaded.current.muted[0].pid, 200);
+        assert_eq!(loaded.current.muted[0].created_at, 123);
         assert!(
-            loaded.muted[0].path.is_empty(),
+            loaded.current.muted[0].path.is_empty(),
             "缺字段应留空而不是解析失败"
         );
+        assert!(loaded.active_deck.is_empty() && loaded.decks.is_empty() && loaded.sets.is_empty());
         assert!(loaded.is_restorable(boot()));
     }
 
@@ -223,9 +344,7 @@ mod tests {
         let path = temp_file();
         save(&path, &sample(), boot()).expect("保存快照应成功");
         let loaded = load(&path).expect("应能读回");
-        assert_eq!(loaded.hidden, sample().hidden);
-        assert_eq!(loaded.frozen, sample().frozen);
-        assert_eq!(loaded.muted, sample().muted);
+        assert_eq!(loaded.current, sample().current);
         assert_eq!(loaded.schema, SCHEMA_CURRENT, "保存时应盖上版本");
         assert!(
             same_boot(loaded.boot_time_ms, boot()),
@@ -267,7 +386,7 @@ mod tests {
     fn legacy_snapshot_without_schema_is_not_restorable() {
         // 旧版快照应能解析但不可恢复。
         let json = r#"{"hidden":[{"hwnd":10,"pid":100}],"frozen":[],"muted":[],"enhanced":false}"#;
-        let snapshot: Snapshot = serde_json::from_str(json).unwrap();
+        let snapshot: RecoveryFile = serde_json::from_str(json).unwrap();
         assert_eq!(snapshot.schema, 0);
         assert!(!snapshot.is_restorable(boot()));
     }
@@ -276,7 +395,7 @@ mod tests {
     fn empty_snapshot_is_treated_as_absent() {
         let path = temp_file();
         save(&path, &sample(), boot()).unwrap();
-        save(&path, &Snapshot::default(), boot()).unwrap();
+        save(&path, &RecoveryFile::default(), boot()).unwrap();
         assert!(!path.exists(), "空快照应删除恢复文件");
         assert_eq!(load(&path), None);
     }

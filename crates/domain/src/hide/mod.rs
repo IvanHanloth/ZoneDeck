@@ -476,12 +476,7 @@ impl DormantState {
     /// 把另一份寄存记录并进来，窗口与进程都不动。
     /// 供窗口组用：恢复某一组时，也属于另一个仍隐藏着的窗口组的窗口转交给它继续藏着。
     pub fn absorb(&mut self, other: DormantState) {
-        let enhanced = self.snapshot.enhanced || other.snapshot.enhanced;
-        self.snapshot.hidden.extend(other.snapshot.hidden);
-        self.snapshot.frozen.extend(other.snapshot.frozen);
-        self.snapshot.muted.extend(other.snapshot.muted);
-        self.snapshot.efficiency.extend(other.snapshot.efficiency);
-        self.snapshot.enhanced = enhanced;
+        self.snapshot.merge(other.snapshot);
         self.paused.extend(other.paused);
         self.resume_media |= other.resume_media;
         self.recent_hides.extend(other.recent_hides);
@@ -535,7 +530,6 @@ impl DormantState {
                 muted,
                 efficiency,
                 enhanced: self.snapshot.enhanced,
-                ..Default::default()
             },
             paused,
             resume_media: self.resume_media,
@@ -1334,7 +1328,6 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             muted: self.muted.clone(),
             efficiency: self.efficiency.clone(),
             enhanced: self.used_enhanced,
-            ..Default::default()
         }
     }
 
