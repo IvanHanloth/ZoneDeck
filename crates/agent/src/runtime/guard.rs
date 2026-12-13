@@ -328,9 +328,14 @@ impl AgentState {
 
     /// 取消正在进行的验证，关掉输入框或停止监听；没有时什么都不做。
     pub(super) fn cancel_auth(&mut self, why: &str) {
+        self.abandon_auth(why, "guard_cancelled");
+    }
+
+    /// 丢掉挂起的请求；`counter` 为记进用量的计数项。
+    fn abandon_auth(&mut self, why: &str, counter: &str) {
         if let Some(pending) = self.guard.pending.take() {
             logging::debug(&format!("访问密码验证已取消：{why}"));
-            self.usage.add("guard_cancelled", 1);
+            self.usage.add(counter, 1);
             self.stop_asking(pending.asking);
         }
     }
@@ -535,7 +540,7 @@ impl AgentState {
                 }
                 // 多半不是在输密码，尽快把键盘还给用户。
                 Progress::Wrong => {
-                    self.cancel_auth("按键不对");
+                    self.abandon_auth("按键不对", "guard_wrong");
                     return;
                 }
             }

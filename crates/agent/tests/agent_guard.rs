@@ -12,6 +12,7 @@ use std::time::Duration;
 use zonedeck_common::config::guard::{GUARD_METHOD_KEYS, GUARD_METHOD_TEXT, Guard};
 use zonedeck_common::ipc::{Command, Response};
 use zonedeck_common::{Config, Deck, WindowRule};
+use zonedeck_domain::usage::{USAGE_FILE_NAME, UsageLog};
 use zonedeck_platform::input::listen::{self, WM_GUARD_KEY};
 use zonedeck_platform::input::mouse::{MouseTrigger, WM_MOUSE_TRIGGER};
 use zonedeck_platform::secret;
@@ -780,7 +781,8 @@ fn a_key_sequence_unlocks_without_any_window() {
         title,
         secret::create(GUARD_METHOD_KEYS, &keys),
     )];
-    let (_dir, agent) = start(config, "keys");
+    config.verhub.analytics = Some(true);
+    let (dir, agent) = start(config, "keys");
     let press = |session: isize, list: &[usize]| {
         for vk in list {
             agent.post(WM_GUARD_KEY, *vk, session);
@@ -812,6 +814,14 @@ fn a_key_sequence_unlocks_without_any_window() {
     wait_until("整串按对了", || window.is_visible());
     assert!(!agent.status().auth_pending);
     agent.quit();
+
+    let log = std::fs::read_to_string(dir.path().join(USAGE_FILE_NAME)).unwrap();
+    let log: UsageLog = serde_json::from_str(&log).unwrap();
+    let total = |key: &str| log.days.values().filter_map(|d| d.get(key)).sum::<u64>();
+    assert_eq!(total("guard_asked"), 3);
+    assert_eq!(total("guard_cancelled"), 1, "只有按 Esc 那次算取消");
+    assert_eq!(total("guard_wrong"), 1);
+    assert_eq!(total("guard_passed_keys"), 1);
     window.close();
 }
 
