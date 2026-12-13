@@ -93,9 +93,9 @@ english.InfoBeforeLabel=Please read the ZoneDeck Privacy Statement before contin
 english.InfoBeforeClickLabel=When you have finished reading, click Next to continue.
 
 [CustomMessages]
-chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
-chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
-english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings for a future reinstall;%nchoose "No" to delete all data, including the settings file.
+chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置与能效统计，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
+chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定與能效統計，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
+english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings and power stats for a future reinstall;%nchoose "No" to delete all data, including the settings file.
 chinesesimplified.SettingsShortcut=设置
 chinesetraditional.SettingsShortcut=設定
 english.SettingsShortcut=Settings
@@ -348,7 +348,8 @@ begin
   Result := '';
 end;
 
-// 清理一个数据目录里的运行时产物（日志、恢复文件、统计、缓存、写入残留），配置文件除外。
+// 清理一个数据目录里的运行时产物（日志、恢复文件、用量计数、缓存、写入残留）。
+// 配置文件 config.json 与能效统计 stats.json 除外，它们的去留由用户决定。
 // 程序新增数据文件时须同步到这里。带 * 的会连同 .tmp（写到一半）与 .corrupt（解析失败留底）一起删。
 // config.json.tmp 是原子保存的中间文件，写到一半崩溃会留下；
 // .ZoneDeck-write-probe-* 是可写性探测的探针文件，进程被强杀时会留下（旧版前缀为 .BossKey-）。
@@ -358,7 +359,8 @@ begin
   DelTree(Dir + '\logs', True, True, True);
   DelTree(Dir + '\recovery.json*', False, True, False);
   DelTree(Dir + '\tray_icons.json*', False, True, False);
-  DelTree(Dir + '\stats.json*', False, True, False);
+  DeleteFile(Dir + '\stats.json.tmp');
+  DeleteFile(Dir + '\stats.json.corrupt');
   DelTree(Dir + '\usage.json*', False, True, False);
   DelTree(Dir + '\usage_sent.json*', False, True, False);
   DeleteFile(Dir + '\verhub_cache.json');
@@ -380,8 +382,8 @@ end;
 
 // 卸载时清理：
 // - usUninstall（删文件前）：摘掉自启看门狗并结束进程，确保核心不会被重新拉起、文件不被占用。
-// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、统计、缓存、WebView2 用户数据），
-//   并询问是否保留配置文件；保留则只留下 config.json，不保留则连同整个目录一起删除。
+// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、用量计数、缓存、WebView2 用户数据），
+//   并询问是否保留配置文件；保留则留下 config.json 与能效统计 stats.json，不保留则连同整个目录一起删除。
 //   静默卸载不弹窗，默认保留配置。
 //
 // 安装版的数据在 %APPDATA%\ZoneDeck（见 crates/common/src/paths.rs）。安装目录里也扫一遍：
@@ -424,6 +426,12 @@ begin
       DelTree(LegacyUserDir, True, True, True);
       Exit;
     end;
+  end
+  else
+  begin
+    // 没有配置可保留，单独剩下的能效统计也不留。
+    DeleteFile(AppDir + '\stats.json');
+    DeleteFile(UserDir + '\stats.json');
   end;
 
   // 只在目录已空时收尾，留着配置的目录会被跳过。
