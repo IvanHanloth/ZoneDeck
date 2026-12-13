@@ -22,6 +22,8 @@
 ; 改名（Boss Key → ZoneDeck）前的核心映像名，升级时用于结束旧进程并删除旧文件
 #define LegacyCoreExe "Boss Key.exe"
 #define LegacyAppName "Boss Key"
+; v2 的映像名。v2 是另一个安装包（AppId 不同），装 ZoneDeck 不会替换它的文件
+#define V2Exe "Boss-Key.exe"
 #define ConfigExe "config.exe"
 #define SourceDir "..\..\dist\ZoneDeck"
 ; 文件名须与 crates/common/src/paths.rs 的 INSTALLED_MARKER 一致
@@ -277,6 +279,16 @@ begin
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// 结束仍在运行的 v2，否则它会继续占着同样的热键。只在安装时做：
+// v2 与 ZoneDeck 各装各的，卸载 ZoneDeck 不该动它。
+procedure KillV2;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM "{#V2Exe}"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 // 清理旧品牌的自启残留。安装与卸载都要做：升级会删掉旧 exe，旧任务再触发只会空转报错。
 procedure RemoveLegacyAutostart;
 var
@@ -332,19 +344,26 @@ begin
     RegWriteStringValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, MigrationMarkerValue, '1');
   RemoveLegacyAutostart;
   KillRunningApps;
+  KillV2;
   Result := '';
 end;
 
-// 清理一个数据目录里的运行时产物（日志、恢复文件、缓存、写入残留），配置文件除外。
+// 清理一个数据目录里的运行时产物（日志、恢复文件、统计、缓存、写入残留），配置文件除外。
+// 程序新增数据文件时须同步到这里。带 * 的会连同 .tmp（写到一半）与 .corrupt（解析失败留底）一起删。
 // config.json.tmp 是原子保存的中间文件，写到一半崩溃会留下；
 // .ZoneDeck-write-probe-* 是可写性探测的探针文件，进程被强杀时会留下（旧版前缀为 .BossKey-）。
 // 二者都不该留在磁盘上，且留着会让空目录删不掉。
 procedure RemoveRuntimeFiles(Dir: string);
 begin
   DelTree(Dir + '\logs', True, True, True);
-  DeleteFile(Dir + '\recovery.json');
-  DeleteFile(Dir + '\tray_icons.json');
+  DelTree(Dir + '\recovery.json*', False, True, False);
+  DelTree(Dir + '\tray_icons.json*', False, True, False);
+  DelTree(Dir + '\stats.json*', False, True, False);
+  DelTree(Dir + '\usage.json*', False, True, False);
+  DelTree(Dir + '\usage_sent.json*', False, True, False);
   DeleteFile(Dir + '\verhub_cache.json');
+  // SDK 的中间文件名为 verhub_analytics.<进程号>.tmp。
+  DelTree(Dir + '\verhub_analytics.*', False, True, False);
   DeleteFile(Dir + '\config.json.tmp');
   DelTree(Dir + '\.ZoneDeck-write-probe-*', False, True, False);
   DelTree(Dir + '\.BossKey-write-probe-*', False, True, False);
@@ -361,7 +380,7 @@ end;
 
 // 卸载时清理：
 // - usUninstall（删文件前）：摘掉自启看门狗并结束进程，确保核心不会被重新拉起、文件不被占用。
-// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、缓存、WebView2 用户数据），
+// - usPostUninstall（删文件后）：清理运行时产物（日志、恢复文件、统计、缓存、WebView2 用户数据），
 //   并询问是否保留配置文件；保留则只留下 config.json，不保留则连同整个目录一起删除。
 //   静默卸载不弹窗，默认保留配置。
 //
