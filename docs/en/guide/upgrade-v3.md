@@ -69,7 +69,7 @@ Workspaces you create after upgrading behave as in a fresh installation: **Add n
 
 These versions keep their settings in their own program folder. Installing ZoneDeck doesn't read them automatically, so you have to bring them over yourself.
 
-1. Exit Boss-Key from its tray menu. Otherwise both programs compete for the same hotkey.
+1. Exit Boss-Key from its tray menu. This brings back every window it has hidden. Don't skip this step: the ZoneDeck installer force-closes Boss-Key if it is still running, and the windows it was hiding don't come back by themselves.
 2. Open the Boss-Key program folder and copy `config.json` somewhere else. If you used enhanced freezing, copy `pssuspend64.exe` too. The installer edition is in `C:\Program Files (x86)\Boss-Key` (v2) or `C:\Program Files (x86)\Boss Key` (v3.0) by default. If you can't find it, right-click the Boss-Key shortcut and choose "Open file location".
 3. Uninstall Boss-Key under **Apps** in Windows settings. For a portable copy, just delete the old folder.
 4. Install ZoneDeck and **untick** the option to run it on the last page. If you use the portable edition, extract it but don't start it yet.
@@ -91,4 +91,4 @@ ZoneDeck doesn't start while Boss-Key v3 is running. Exit the old version from i
 
 ## Going back to an older version
 
-Version 3 doesn't understand workspaces and window groups, and using a 4.0 configuration file with it loses your bindings. Before going back to v3, put back the `config.json` you backed up before upgrading.
+Version 3 doesn't understand workspaces and window groups, and using a 4.0 configuration file with it loses your bindings. Before going back to v3, exit ZoneDeck from the tray menu so that all hidden windows come back, then put back the `config.json` you backed up before upgrading.

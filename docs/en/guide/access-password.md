@@ -44,7 +44,7 @@ The rules are the same whether you use a hotkey, a mouse gesture, the tray or th
 
 If one action involves several passwords, they are verified one after another, and the windows are shown together only **after all of them have passed**. The same password has to be entered only once.
 
-While a workspace with a password has hidden windows, those windows are not shown by other means, even if they are also bound to another workspace or window group, or are pinned windows.
+While a workspace with a password has hidden windows, those windows are not shown by other means, even if they are also bound to another workspace or window group, or are pinned windows. The password also stays in force after the background service exits abnormally and starts again.
 
 ## Verifying with a password
 

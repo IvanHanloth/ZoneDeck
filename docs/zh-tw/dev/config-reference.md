@@ -186,7 +186,7 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 
 ### `setting.tray_clicks`
 
-[通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為)：三種點擊各綁一個動作，取值為 `none`（不做任何事）｜`toggle`（隱藏／顯示視窗）｜`menu`（顯示通知區域選單）｜`settings`（開啟設定介面），未知取值正規化為 `none`。
+[通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為)：三種點擊各綁一個動作，取值為 `none`（不做任何事）｜`toggle`（隱藏 / 顯示目前工作區）｜`menu`（顯示通知區域選單）｜`settings`（開啟設定介面），未知取值正規化為 `none`。
 
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |

@@ -26,7 +26,7 @@ The whitelist works per program. You can't exempt a single window. To remove an 
 
 | Skip | Effect |
 | --- | --- |
-| **Hide** | This program's windows are not hidden and always stay on the desktop. They are also skipped when adding open windows |
+| **Hide** | This program's windows are not hidden and always stay on the desktop. They are also skipped when you add open windows, create a workspace from them or replace bindings with them |
 | **Freeze** | This program's processes are not [frozen](/en/guide/freeze), and [efficiency mode](/en/guide/freeze#efficiency-mode) isn't applied to them either |
 | **Mute** | This program is not muted |
 

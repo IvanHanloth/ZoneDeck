@@ -72,7 +72,7 @@ description: ZoneDeck 安裝版與可攜版的區別、安裝步驟、設定和�
 
 在 Windows 設定的「應用程式」裡解除安裝 ZoneDeck。解除安裝程式會結束 ZoneDeck，移除開機自動啟動，刪除記錄檔與快取，並詢問是否保留設定檔：
 
-- **是**：留下 `config.json`，重新安裝後繼續使用。能效統計等少量資料檔案也會留下。
+- **是**：留下設定（`config.json`）與能效統計（`stats.json`），重新安裝後繼續使用。
 - **否**：連同 `%APPDATA%\ZoneDeck` 一起刪除。
 
 ### 解除安裝可攜版

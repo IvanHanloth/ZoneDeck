@@ -72,7 +72,7 @@ Before upgrading from v3 or Boss-Key, read [Upgrading from v3](/en/guide/upgrade
 
 Uninstall ZoneDeck under **Apps** in Windows settings. The uninstaller closes ZoneDeck, stops it from starting with Windows, deletes logs and caches, and asks whether to keep the configuration file:
 
-- **Yes**: keeps `config.json` so you can use it again after reinstalling. A few small data files, such as the power stats, are kept too.
+- **Yes**: keeps your settings (`config.json`) and power stats (`stats.json`) so you can use them again after reinstalling.
 - **No**: deletes it along with `%APPDATA%\ZoneDeck`.
 
 ### Removing the portable edition

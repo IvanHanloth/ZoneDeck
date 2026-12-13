@@ -57,7 +57,7 @@ ZoneDeck puts windows away only when you leave a workspace. After you create a w
 Click **New workspace** in the workspace list:
 
 - **Blank workspace**: enter a name and a direct hotkey, both optional, then click **Create** to go straight to its settings.
-- **From open windows**: binds every window that is currently visible and has a title to a new workspace.
+- **From open windows**: binds the windows that are currently visible and have a title to a new workspace.
 
 Neither one switches to the new workspace. If you leave the name empty, it is called "Workspace {n}". All settings of a new workspace follow the global settings.
 
@@ -69,7 +69,7 @@ Neither one switches to the new workspace. If you leave the name empty, it is ca
 | **New workspace from open windows** | Hotkeys page, not set by default | Creates a workspace from the visible windows and switches to it right away |
 | **Replace bindings with open windows** | The workspace's **Overview** page, click **Replace** | Removes all existing bindings of the workspace and binds the currently visible windows instead. Asks for confirmation first if there were any bindings |
 
-All of these bind single windows, and none of them records window positions or sizes. To include windows opened later as well, [switch them to the whole program](/en/guide/binding#switching-to-the-whole-program).
+All of these bind single windows, and none of them records window positions or sizes. Programs whose whitelist entry skips **Hide** are left out. To include windows opened later as well, [switch them to the whole program](/en/guide/binding#switching-to-the-whole-program).
 
 ## Workspace settings
 

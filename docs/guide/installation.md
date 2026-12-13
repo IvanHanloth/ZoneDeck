@@ -72,7 +72,7 @@ description: ZoneDeck 安装版与便携版的区别、安装步骤、设置和�
 
 在 Windows 设置的「应用」里卸载 ZoneDeck。卸载程序会结束 ZoneDeck，移除开机自启，删除日志与缓存，并询问是否保留配置文件：
 
-- **是**：留下 `config.json`，重新安装后继续使用。能效统计等少量数据文件也会留下。
+- **是**：留下设置（`config.json`）与能效统计（`stats.json`），重新安装后继续使用。
 - **否**：连同 `%APPDATA%\ZoneDeck` 一起删除。
 
 ### 卸载便携版
