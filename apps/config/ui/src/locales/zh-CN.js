@@ -777,7 +777,7 @@ export default {
   "state.pickDuplicate": "「{title}」已在绑定列表中",
   "state.pickNoProcess": "「{title}」查不到所属程序（多为反作弊保护），改用窗口绑定即可",
   "state.pickFailed": "窗口捕获失败：{err}",
-  "state.saveFailed": "保存配置失败，你的改动可能没有写入磁盘。再修改一次即可重新保存；若仍失败，请检查配置文件所在目录是否可写。",
+  "state.saveFailed": "保存配置失败，你的改动可能没有写入磁盘。再修改一次即可重新保存；若仍失败，请检查配置文件是否为只读，以及所在目录是否可写。",
   "state.configFallback": "配置文件解析失败，已恢复默认配置；原文件的备份情况见详细信息。",
   "state.configSchemaNewer":
     "配置文件来自更高版本的 ZoneDeck，本版本不认识的设置项会在下次保存时丢失；留底文件见详细信息。",

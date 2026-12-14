@@ -244,6 +244,8 @@ struct AgentState {
     usage: Arc<UsageStore>,
     /// 恢复文件写入失败是否已提醒过（每次运行只提醒一次）。
     persist_warned: bool,
+    /// 已提醒过配置写不进去；写成功后清零。
+    config_warned: bool,
     /// 窗口事件钩子（销毁 / 显示 / 改标题）。
     win_event_hook: Option<WinEventHook>,
     tray: Option<TrayIcon>,
@@ -735,6 +737,8 @@ pub fn run(mut options: AgentOptions) {
         zonedeck_common::APP_VERSION,
     );
 
+    // 通知要等核心就绪才发得出去，先记着。
+    let mut config_unwritable = false;
     // 冒烟测试不拉起配置程序。
     if options.auto_quit_ms.is_none() && open_settings {
         let quiet = keep_settings_closed(config_missing, options.at_login);
@@ -760,6 +764,7 @@ pub fn run(mut options: AgentOptions) {
         // 记录当前版本并落盘，避免下次启动重复弹出。
         config.app_version = zonedeck_common::APP_VERSION.to_string();
         if let Err(e) = config.save(&options.config_path) {
+            config_unwritable = true;
             log_warn!(
                 "写入程序版本到配置失败，下次启动会重复拉起配置程序: {} — {e}",
                 options.config_path.display()
@@ -857,6 +862,7 @@ pub fn run(mut options: AgentOptions) {
         power_stats,
         usage,
         persist_warned: false,
+        config_warned: false,
         win_event_hook: None,
         tray: None,
         tray_icons: None,
@@ -971,12 +977,15 @@ pub fn run(mut options: AgentOptions) {
     });
 
     {
-        let state = state.borrow();
+        let mut state = state.borrow_mut();
         if state.config.notifications.on_start {
             state.notify(Msg::StartTitle, Msg::StartBody);
         }
         if let Some(body) = migrated_body {
             state.notify(Msg::ScopeMigratedTitle, body);
+        }
+        if config_unwritable {
+            state.warn_config_unwritable();
         }
     }
 

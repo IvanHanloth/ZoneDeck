@@ -23,6 +23,8 @@ pub enum Msg {
     ShownBody,
     ConfigExeMissingTitle,
     ConfigExeMissingBody,
+    ConfigPersistFailedTitle,
+    ConfigPersistFailedBody,
     RecoveryPersistFailedTitle,
     RecoveryPersistFailedBody,
     RecoveryMismatchTitle,
@@ -132,6 +134,10 @@ impl Msg {
             Msg::ShownBody => "隐藏的窗口已重新出现在桌面上",
             Msg::ConfigExeMissingTitle => "未找到配置程序",
             Msg::ConfigExeMissingBody => "请确认配置程序与后台服务位于同一目录，或重新安装",
+            Msg::ConfigPersistFailedTitle => "无法保存设置",
+            Msg::ConfigPersistFailedBody => {
+                "改动在重启后会丢失。点击打开所在文件夹，检查 {path} 是否为只读或被其他程序占用"
+            }
             Msg::RecoveryPersistFailedTitle => "无法写入崩溃恢复文件",
             Msg::RecoveryPersistFailedBody => "后台服务若异常退出，隐藏的窗口将无法自动找回",
             Msg::RecoveryMismatchTitle => "部分隐藏记录已失效",
@@ -243,6 +249,10 @@ impl Msg {
             Msg::ConfigExeMissingTitle => "Settings app not found",
             Msg::ConfigExeMissingBody => {
                 "Make sure the settings app sits next to the background service, or reinstall"
+            }
+            Msg::ConfigPersistFailedTitle => "Cannot save your settings",
+            Msg::ConfigPersistFailedBody => {
+                "Your changes will be lost after a restart. Click to open the folder, then check whether {path} is read-only or in use by another program"
             }
             Msg::RecoveryPersistFailedTitle => "Cannot write the crash-recovery file",
             Msg::RecoveryPersistFailedBody => {
@@ -366,6 +376,10 @@ impl Msg {
             Msg::ShownBody => "隱藏的視窗已重新出現在桌面上",
             Msg::ConfigExeMissingTitle => "找不到設定程式",
             Msg::ConfigExeMissingBody => "請確認設定程式與背景服務位於同一資料夾，或重新安裝",
+            Msg::ConfigPersistFailedTitle => "無法儲存設定",
+            Msg::ConfigPersistFailedBody => {
+                "變更在重新啟動後會遺失。點選即可開啟所在資料夾，檢查 {path} 是否為唯讀或被其他程式占用"
+            }
             Msg::RecoveryPersistFailedTitle => "無法寫入當機復原檔案",
             Msg::RecoveryPersistFailedBody => "背景服務若異常結束，隱藏的視窗將無法自動找回",
             Msg::RecoveryMismatchTitle => "部分隱藏紀錄已失效",

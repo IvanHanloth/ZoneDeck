@@ -775,7 +775,7 @@ export default {
   "state.pickDuplicate": "「{title}」已在綁定清單中",
   "state.pickNoProcess": "「{title}」查不到所屬程式（多為反作弊保護），改用視窗綁定即可",
   "state.pickFailed": "視窗擷取失敗：{err}",
-  "state.saveFailed": "儲存設定失敗，你的變更可能沒有寫入磁碟。再修改一次即可重新儲存；若仍失敗，請檢查設定檔所在資料夾是否可寫入。",
+  "state.saveFailed": "儲存設定失敗，你的變更可能沒有寫入磁碟。再修改一次即可重新儲存；若仍失敗，請檢查設定檔是否為唯讀，以及所在資料夾是否可寫入。",
   "state.configFallback": "設定檔解析失敗，已恢復預設設定；原檔案的備份情況見詳細資訊。",
   "state.configSchemaNewer":
     "設定檔來自更高版本的 ZoneDeck，本版本不認識的設定項會在下次儲存時遺失；留底檔案見詳細資訊。",

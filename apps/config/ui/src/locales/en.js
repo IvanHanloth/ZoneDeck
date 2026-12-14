@@ -780,7 +780,7 @@ export default {
   "state.pickDuplicate": "“{title}” is already in the binding list",
   "state.pickNoProcess": "The program behind “{title}” could not be identified (usually anti-cheat protection) — bind the window instead",
   "state.pickFailed": "Window picking failed: {err}",
-  "state.saveFailed": "Could not save the configuration, so your changes may not be on disk. Change the setting again to retry; if it keeps failing, check that the configuration folder is writable.",
+  "state.saveFailed": "Could not save the configuration, so your changes may not be on disk. Change the setting again to retry; if it keeps failing, check that the configuration file is not read-only and its folder is writable.",
   "state.configFallback": "The configuration file failed to parse; default settings have been restored. See the details for what happened to the original file.",
   "state.configSchemaNewer":
     "The configuration file comes from a newer version of ZoneDeck. Settings this version does not recognize will be lost the next time it is saved. See the details for where the backup was kept.",
