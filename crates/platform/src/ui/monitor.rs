@@ -7,8 +7,8 @@
 
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
-    MonitorFromPoint,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
+    MONITORINFO, MonitorFromPoint,
 };
 
 /// 一块矩形屏幕区域，虚拟屏幕坐标。`right` / `bottom` 是开区间端点（Win32 约定）。
@@ -68,6 +68,12 @@ pub fn at_point(x: i32, y: i32) -> Option<MonitorInfo> {
     query(monitor)
 }
 
+/// 包含该点的显示器；点不在任何一块里时返回 `None`。
+pub fn containing(x: i32, y: i32) -> Option<MonitorInfo> {
+    let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) };
+    (!monitor.is_invalid()).then(|| query(monitor))?
+}
+
 /// 主显示器。
 pub fn primary() -> Option<MonitorInfo> {
     let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
@@ -123,5 +129,6 @@ mod tests {
         // 否则钩子里就得为「查不到」单独兜底。
         let far = at_point(-500_000, -500_000).expect("远点也应回退到最近的显示器");
         assert!(far.bounds.width() > 0, "回退结果应是真实显示器: {far:?}");
+        assert_eq!(containing(-500_000, -500_000), None, "但它不在任何一块里");
     }
 }

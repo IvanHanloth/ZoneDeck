@@ -4,16 +4,17 @@
 //! [`MouseTrigger`]）；触发谁、要不要等更长的连击，都在代理窗口的消息处理里定；
 //! 由 [`crate::input::hooks`] 的专职线程安装。
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HHOOK, MSLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
-    WH_MOUSE_LL, WM_APP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_RBUTTONDOWN,
-    WM_XBUTTONDOWN,
+    CallNextHookEx, GetCursorPos, HHOOK, MSLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW,
+    UnhookWindowsHookEx, WH_MOUSE_LL, WM_APP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEMOVE,
+    WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 use windows::core::PCWSTR;
 use zonedeck_common::config::MAX_CLICKS;
@@ -42,8 +43,15 @@ const CORNER_THRESHOLD: i32 = 10;
 const CORNER_COOLDOWN_MS: u64 = 1000;
 /// 移入角落的速度门槛（像素/毫秒），约 1500 px/s。
 const FAST_SPEED_PX_PER_MS: f32 = 1.5;
-/// 两次移动采样间隔超过此值则不算同一次。
-const SPEED_SAMPLE_MAX_MS: u64 = 120;
+/// 测速时往回看多久。只拿相邻两次移动来算不可靠：回报率高的鼠标两次之间不到 1 毫秒，
+/// 抖一下就会被算成很快。
+const SPEED_WINDOW_MS: f32 = 40.0;
+/// 算速度时至少按这么久折算，免得刚停下又抖一下被当成甩。
+const SPEED_MIN_SPAN_MS: f32 = 10.0;
+/// 测速的起点比这更早就不算同一次移动。
+const SPEED_MAX_SPAN_MS: f32 = 120.0;
+/// 轨迹最多留几个采样，够 [`SPEED_WINDOW_MS`] 内 8000Hz 的鼠标用。
+const TRAIL_LEN: usize = 512;
 
 /// 五颗键在 [`Buttons`] 数组里的下标，和 `MouseSetting::buttons` 的次序一一对应。
 const BTN_LEFT: usize = 0;
@@ -55,9 +63,8 @@ const BTN_SIDE2: usize = 4;
 static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
 static CORNER_FLAGS: AtomicU32 = AtomicU32::new(0);
 static LAST_CORNER: AtomicU64 = AtomicU64::new(0);
-/// 上一个鼠标位置与时刻，用来估算甩入角落的速度；时刻为 0 表示尚无采样。
-static LAST_MOVE_POS: AtomicU64 = AtomicU64::new(0);
-static LAST_MOVE_MS: AtomicU64 = AtomicU64::new(0);
+/// 最近一小段鼠标轨迹，用来估算甩入角落的速度。只有钩子线程会碰它。
+static TRAIL: Mutex<Trail> = Mutex::new(Trail::new());
 static BUTTONS: Mutex<Buttons> = Mutex::new(Buttons::new());
 
 /// 钩子要盯的东西。由代理按绑定表汇总（见 `zonedeck_domain::gesture::GestureTable`）：
@@ -201,42 +208,103 @@ fn buttons_from(cfg: &HookConfig) -> Buttons {
     b
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct MoveSample {
     x: i32,
     y: i32,
-    ms: u64,
+    /// 毫秒，带小数。不能用 `GetTickCount64`：它约 15.6 毫秒才走一格，同一格里的移动
+    /// 间隔全是 0，跨格时又把不到 1 毫秒的移动当成 15.6 毫秒，速度会低估十几倍。
+    ms: f64,
 }
 
-/// 把坐标打包进一个 `u64`：高 32 位 x、低 32 位 y。
-fn pack_pos(x: i32, y: i32) -> u64 {
-    ((x as u32 as u64) << 32) | y as u32 as u64
+/// 最近的鼠标采样，环形存放，不分配内存。
+struct Trail {
+    samples: [MoveSample; TRAIL_LEN],
+    /// 最早一个采样的下标。
+    start: usize,
+    len: usize,
 }
 
-fn unpack_pos(v: u64) -> (i32, i32) {
-    ((v >> 32) as u32 as i32, v as u32 as i32)
-}
-
-/// 取出上一次采样并换上这一次；无上一次采样时返回 None。
-fn swap_last_move(sample: MoveSample) -> Option<MoveSample> {
-    let ms = LAST_MOVE_MS.swap(sample.ms, Relaxed);
-    let pos = LAST_MOVE_POS.swap(pack_pos(sample.x, sample.y), Relaxed);
-    if ms == 0 {
-        return None;
+impl Trail {
+    const fn new() -> Self {
+        Self {
+            samples: [MoveSample {
+                x: 0,
+                y: 0,
+                ms: 0.0,
+            }; TRAIL_LEN],
+            start: 0,
+            len: 0,
+        }
     }
-    let (x, y) = unpack_pos(pos);
-    Some(MoveSample { x, y, ms })
+
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    fn drop_oldest(&mut self) {
+        self.start = (self.start + 1) % TRAIL_LEN;
+        self.len -= 1;
+    }
+
+    /// 记下一个采样，丢掉窗口之外的。至少留两个，低回报率时也有得比。
+    fn push(&mut self, sample: MoveSample) {
+        if self.len == TRAIL_LEN {
+            self.drop_oldest();
+        }
+        self.samples[(self.start + self.len) % TRAIL_LEN] = sample;
+        self.len += 1;
+        while self.len > 2 && sample.ms - self.samples[self.start].ms > f64::from(SPEED_WINDOW_MS) {
+            self.drop_oldest();
+        }
+    }
+
+    /// 眼下是不是在「甩」：窗口内的位移 / 用时超过速度门槛。
+    fn is_fast(&self) -> bool {
+        if self.len < 2 {
+            return false;
+        }
+        let from = self.samples[self.start];
+        let to = self.samples[(self.start + self.len - 1) % TRAIL_LEN];
+        let span = (to.ms - from.ms) as f32;
+        if span > SPEED_MAX_SPAN_MS {
+            return false;
+        }
+        let dx = (to.x - from.x) as f32;
+        let dy = (to.y - from.y) as f32;
+        (dx * dx + dy * dy).sqrt() / span.max(SPEED_MIN_SPAN_MS) >= FAST_SPEED_PX_PER_MS
+    }
 }
 
-/// 这一步移动是否算「甩」：位移 / 用时超过速度门槛，且采样间隔有效。
-fn is_fast_move(from: MoveSample, to: MoveSample) -> bool {
-    let dt = to.ms.saturating_sub(from.ms);
-    if dt == 0 || dt > SPEED_SAMPLE_MAX_MS {
-        return false;
-    }
-    let dx = (to.x - from.x) as f32;
-    let dy = (to.y - from.y) as f32;
-    (dx * dx + dy * dy).sqrt() / dt as f32 >= FAST_SPEED_PX_PER_MS
+/// 进程内单调时刻，毫秒，微秒级精度。
+fn precise_ms() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+/// 把点收进这块显示器的范围内。
+fn clamp_to(screen: ScreenRect, x: i32, y: i32) -> (i32, i32) {
+    (
+        x.clamp(screen.left, screen.right - 1),
+        y.clamp(screen.top, screen.bottom - 1),
+    )
+}
+
+/// 这次移动之后光标实际会停在哪、在哪块显示器上。
+///
+/// 钩子给的是「打算移到」的位置，系统还没把它收回屏幕内：往边角猛甩时坐标会越出所有
+/// 显示器。此时光标留在它原来那块显示器的边上，而不是离越界点最近的那块。
+fn landing(x: i32, y: i32) -> Option<(i32, i32, ScreenRect)> {
+    let screen = match crate::ui::monitor::containing(x, y) {
+        Some(m) => m.bounds,
+        None => {
+            let mut current = POINT::default();
+            unsafe { GetCursorPos(&mut current) }.ok()?;
+            crate::ui::monitor::at_point(current.x, current.y)?.bounds
+        }
+    };
+    let (x, y) = clamp_to(screen, x, y);
+    Some((x, y, screen))
 }
 
 /// 换上新的绑定：正在数的连击一律作废。
@@ -329,27 +397,27 @@ fn handle_event(msg: u32, data: &MSLLHOOKSTRUCT) {
         if flags & CORNER_MASK == 0 {
             return;
         }
-        let now = unsafe { GetTickCount64() };
-        let sample = MoveSample {
-            x: data.pt.x,
-            y: data.pt.y,
-            ms: now,
+        let Some((x, y, screen)) = landing(data.pt.x, data.pt.y) else {
+            return;
+        };
+        let Ok(mut trail) = TRAIL.lock() else {
+            return;
         };
         // 须在早退之前记下采样，供下次算速度。
-        let previous = swap_last_move(sample);
+        trail.push(MoveSample {
+            x,
+            y,
+            ms: precise_ms(),
+        });
 
+        let now = unsafe { GetTickCount64() };
         if now.wrapping_sub(LAST_CORNER.load(Relaxed)) < CORNER_COOLDOWN_MS {
             return;
         }
-        // 按光标所在的那块显示器判角；查不到就当没命中，别拿主屏尺寸硬套。
-        let Some(screen) = crate::ui::monitor::at_point(sample.x, sample.y).map(|m| m.bounds)
-        else {
+        let Some(corner) = corner_hit(x, y, screen, flags) else {
             return;
         };
-        let Some(corner) = corner_hit(sample.x, sample.y, screen, flags) else {
-            return;
-        };
-        if flags & F_FAST != 0 && !previous.is_some_and(|p| is_fast_move(p, sample)) {
+        if flags & F_FAST != 0 && !trail.is_fast() {
             return;
         }
         LAST_CORNER.store(now, Relaxed);
@@ -406,7 +474,9 @@ impl MouseHook {
     pub fn install(agent_hwnd: HWND) -> Option<MouseHook> {
         HWND_RAW.store(agent_hwnd.0 as isize, Relaxed);
         // 上一轮的采样已过时。
-        LAST_MOVE_MS.store(0, Relaxed);
+        if let Ok(mut trail) = TRAIL.lock() {
+            trail.clear();
+        }
         unsafe {
             let hinstance = GetModuleHandleW(PCWSTR::null()).ok()?;
             let handle =
@@ -611,49 +681,80 @@ mod tests {
         assert_eq!(register_click(&mut st, 1200, 400, MOD_CONTROL), Some(1));
     }
 
-    fn sample(x: i32, y: i32, ms: u64) -> MoveSample {
-        MoveSample { x, y, ms }
+    /// 每隔 `step_ms` 移动 `(dx, dy)`，共 `n` 步，走完后是不是算「甩」。
+    fn fast_after(step_ms: f64, dx: i32, dy: i32, n: i32) -> bool {
+        let mut trail = Trail::new();
+        for i in 0..=n {
+            trail.push(MoveSample {
+                x: i * dx,
+                y: i * dy,
+                ms: f64::from(i) * step_ms,
+            });
+        }
+        trail.is_fast()
     }
 
     #[test]
-    fn fast_flick_is_recognised_slow_drift_is_not() {
-        assert!(is_fast_move(
-            sample(1700, 900, 1000),
-            sample(1900, 1070, 1020)
-        ));
-        assert!(!is_fast_move(
-            sample(1870, 1050, 1000),
-            sample(1900, 1070, 1200)
-        ));
+    fn a_flick_is_fast_at_every_polling_rate() {
+        // 都是约 4 像素/毫秒。按 GetTickCount64 计时的时候，125Hz 以上一个都认不出来。
+        assert!(fast_after(8.0, 23, 23, 10), "125Hz");
+        assert!(fast_after(2.0, 6, 6, 40), "500Hz");
+        assert!(fast_after(1.0, 3, 3, 80), "1000Hz");
+        assert!(fast_after(0.125, 1, 0, 600), "8000Hz，采样数超过轨迹容量");
     }
 
     #[test]
-    fn positions_survive_the_atomic_round_trip() {
-        // 主屏左侧 / 上方的显示器坐标为负。
-        for (x, y) in [(0, 0), (1919, 1079), (-1920, -300), (i32::MIN, i32::MAX)] {
-            assert_eq!(unpack_pos(pack_pos(x, y)), (x, y));
+    fn a_slow_drift_is_not_fast_at_any_polling_rate() {
+        // 约 0.5 像素/毫秒。
+        assert!(!fast_after(8.0, 4, 0, 20), "125Hz");
+        assert!(!fast_after(2.0, 1, 0, 80), "500Hz");
+    }
+
+    #[test]
+    fn a_twitch_after_resting_is_not_fast() {
+        // 停了半秒后连着抖两下：相邻两次之间算出来是 5 像素/毫秒，但谈不上甩。
+        let mut trail = Trail::new();
+        for (x, ms) in [(0, 0.0), (5, 500.0), (10, 501.0)] {
+            trail.push(MoveSample { x, y: 0, ms });
+            assert!(!trail.is_fast(), "x={x}");
         }
     }
 
     #[test]
-    fn swapping_yields_the_previous_sample_and_nothing_on_the_first() {
-        LAST_MOVE_MS.store(0, Relaxed);
-        assert_eq!(
-            swap_last_move(sample(-5, 1070, 1000)),
-            None,
-            "首次采样没有上一次"
-        );
-        assert_eq!(
-            swap_last_move(sample(1900, 3, 1200)),
-            Some(sample(-5, 1070, 1000))
-        );
-        LAST_MOVE_MS.store(0, Relaxed);
+    fn speed_needs_two_samples_close_enough_in_time() {
+        let mut trail = Trail::new();
+        assert!(!trail.is_fast(), "没有采样");
+        trail.push(MoveSample {
+            x: 0,
+            y: 0,
+            ms: 1000.0,
+        });
+        assert!(!trail.is_fast(), "只有一个采样");
+        trail.push(MoveSample {
+            x: 1900,
+            y: 1070,
+            ms: 1500.0,
+        });
+        assert!(!trail.is_fast(), "隔了半秒，不是同一次移动");
     }
 
     #[test]
-    fn stale_or_zero_interval_samples_are_not_trusted() {
-        assert!(!is_fast_move(sample(0, 0, 1000), sample(1900, 1070, 1500)));
-        assert!(!is_fast_move(sample(0, 0, 1000), sample(1900, 1070, 1000)));
+    fn overshooting_a_corner_lands_in_it() {
+        for (x, y, corner) in [
+            (-30, -25, 0),
+            (1950, -25, 1),
+            (-30, 1100, 2),
+            (1950, 1100, 3),
+        ] {
+            let (x, y) = clamp_to(PRIMARY, x, y);
+            assert_eq!(corner_hit(x, y, PRIMARY, CORNER_MASK), Some(corner));
+        }
+        let (x, y) = clamp_to(PRIMARY, 960, -40);
+        assert_eq!(
+            corner_hit(x, y, PRIMARY, CORNER_MASK),
+            None,
+            "从上边缘中段冲出去不算角"
+        );
     }
 
     /// 主显示器：虚拟屏幕坐标原点在它的左上角。
