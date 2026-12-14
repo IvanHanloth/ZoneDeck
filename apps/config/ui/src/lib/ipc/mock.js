@@ -770,6 +770,12 @@ export function mockInvoke(cmd, args) {
     case "verhub_upload_log":
     case "open_external":
     return null;
+    case "log_dates":
+    return [0, 1, 2].map(mockLogDate);
+    case "read_log": {
+      const days = args?.date ? [args.date] : [2, 1, 0].map(mockLogDate);
+      return { entries: days.flatMap(mockLogDay), truncated: !args?.date };
+    }
     case "current_session_log":
     return [
       "[mock] 2026-07-14 12:00:00 [START] 核心启动 3.1.0（配置 schema v3.0.0.0，日志等级 warn）",
@@ -778,4 +784,27 @@ export function mockInvoke(cmd, args) {
     default:
     return null;
   }
+}
+
+/** n 天前的本地日期，`YYYY-MM-DD`。 */
+function mockLogDate(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toLocaleDateString("sv-SE");
+}
+
+/** 一天的假日志；今天的条数多于一屏渲染上限，用来看「显示更早的」。 */
+function mockLogDay(date) {
+  const at = (n) => new Date(n * 1000).toISOString().slice(11, 19);
+  const entry = (n, tag, message) => ({ date, time: at(n), tag, message });
+  const details = Array.from({ length: date === mockLogDate(0) ? 1200 : 20 }, (_, i) =>
+    entry(32410 + i * 7, i % 9 ? "DEBUG" : "INFO", `隐藏窗口 notepad.exe（句柄 0x${(4096 + i).toString(16)}，PID ${1000 + i}），触发来源：热键`),
+  );
+  return [
+    entry(32400, "START", "核心启动 4.0.0（配置 schema v3.3.2.0，日志等级 debug）｜数据目录: %USERPROFILE%\\AppData\\Roaming\\ZoneDeck（安装版）"),
+    ...details,
+    entry(50000, "WARN", "热键 Ctrl+Q 注册失败：已被其他程序占用 (crates\\agent\\src\\hotkeys.rs:88)"),
+    entry(50005, "ERROR", "程序发生崩溃 (panic): 预览用的多行记录\n第二行内容 @ src\\main.rs:1:1"),
+    entry(50010, "EXIT", "核心正常退出（托盘菜单）"),
+  ];
 }

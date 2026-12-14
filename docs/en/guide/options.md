@@ -80,7 +80,20 @@ The theme and the Mica effect are stored on this computer only and don't move wi
 
 ## Logs
 
-Logs are kept per day in the `logs` folder of the [data folder](/en/guide/installation#where-data-is-stored). Click **Open log folder** in the status bar to open it. Logs contain no window titles, and your user folder is replaced with `%USERPROFILE%`.
+Logs are kept per day in the `logs` folder of the [data folder](/en/guide/installation#where-data-is-stored). Logs contain no window titles, and your user folder is replaced with `%USERPROFILE%`.
+
+### Viewing logs
+
+Click **View logs** in the status bar, or **Open** next to **View logs** under **General** > **Logs**, to read the logs inside the settings window. Entries run from oldest to newest, and the viewer opens at the latest one.
+
+- **Date**: shows the latest day by default. Choose another day or **All dates**.
+- **Type**: click **Error**, **Warning**, **Info**, **Debug** or **Start & exit** to see only those entries. You can select several; with none selected, everything is shown.
+- **Search**: finds text or times. When you enter several words separated by spaces, all of them must appear.
+- **Refresh**: loads entries written since you opened the viewer.
+- **Copy results**: copies every entry that matches the filters, ready to attach to a problem report.
+- **Open log folder**: opens the folder with the log files in File Explorer.
+
+If there are a lot of logs, only the newest 4 MB is loaded. Open the log folder for the full files.
 
 ### Log retention
 

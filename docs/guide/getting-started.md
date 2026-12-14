@@ -95,7 +95,7 @@ description: 跟着新手引导完成第一次设置，了解 ZoneDeck 配置界
 
 状态栏右侧：
 
-- <ScrollText class="lucide-inline" /> **打开日志目录**。
+- <ScrollText class="lucide-inline" /> **查看日志**：打开[日志阅读器](/guide/options#查看日志)。
 - **热键生效 / 热键暂停**：录制热键，或鼠标停在鼠标按键的选择区域时会暂停监听，以免误触发，结束后自动恢复。
 - <Check class="lucide-inline" style="color:#0e7490" /> **已保存 / 保存中…**：配置的保存状态。
 

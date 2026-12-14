@@ -54,6 +54,8 @@ export const app = $state({
     navDir: "in",
   /** 窗口恢复工具弹窗，可由托盘菜单直接拉起。 */
   restoreOpen: false,
+  /** 日志阅读器弹窗。 */
+  logOpen: false,
   /** 停用请求已发出、核心尚未确认的空档。 */
   monitorPending: false,
 
@@ -117,6 +119,11 @@ export function openAboutTab() {
 /** 报告一次失败：弹出错误框，由用户决定是否上报日志。 */
 export function reportError(message, detail = "") {
   app.errorReport = { message, detail: String(detail) };
+}
+
+/** 打开日志阅读器。 */
+export function openLogViewer() {
+  app.logOpen = true;
 }
 
 /** 打开「窗口恢复工具」并切到对应分页。 */

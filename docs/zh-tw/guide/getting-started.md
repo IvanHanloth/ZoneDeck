@@ -95,7 +95,7 @@ description: 跟著新手引導完成第一次設定，了解 ZoneDeck 設定介
 
 狀態列右側：
 
-- <ScrollText class="lucide-inline" /> **開啟記錄檔資料夾**。
+- <ScrollText class="lucide-inline" /> **檢視記錄**：開啟[記錄檢視器](/zh-tw/guide/options#檢視記錄)。
 - **快速鍵生效 / 快速鍵暫停**：錄製快速鍵，或滑鼠停在滑鼠按鍵的選擇區域時會暫停監聽，以免誤觸發，結束後自動恢復。
 - <Check class="lucide-inline" style="color:#0e7490" /> **已儲存 / 儲存中…**：設定的儲存狀態。
 

@@ -3,8 +3,8 @@
 //! 日志格式、切割与脱敏都在 common，本模块只补上「现在几点」。
 
 pub use zonedeck_common::logging::{
-    LOG_DIR_NAME, Level, debug, error, error_at, info, install_panic_hook, latest_session, level,
-    session_exit, session_start, set_level, warn, warn_at,
+    LOG_DIR_NAME, Level, LogPage, debug, error, error_at, info, install_panic_hook, latest_session,
+    level, log_dates, read_entries, session_exit, session_start, set_level, warn, warn_at,
 };
 
 use std::path::PathBuf;

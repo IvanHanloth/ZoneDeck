@@ -113,6 +113,24 @@ pub async fn open_log_dir() -> Result<(), String> {
     .await
 }
 
+/// 日志阅读器一次最多读取的字节数，超出时只取最新的部分。
+const LOG_VIEW_MAX: u64 = 4 * 1024 * 1024;
+
+/// 有日志的日期（`YYYY-MM-DD`），从新到旧。
+#[tauri::command]
+pub async fn log_dates() -> Vec<String> {
+    blocking(|| zonedeck_platform::logging::log_dates(&log_dir())).await
+}
+
+/// 某一天的日志；`date` 省略时取全部日期。
+#[tauri::command]
+pub async fn read_log(date: Option<String>) -> zonedeck_platform::logging::LogPage {
+    blocking(move || {
+        zonedeck_platform::logging::read_entries(&log_dir(), date.as_deref(), LOG_VIEW_MAX)
+    })
+    .await
+}
+
 /// 打开程序所在目录；pssuspend64.exe 需放在这里，增强冻结才可用。
 #[tauri::command]
 pub async fn open_program_dir() -> Result<(), String> {

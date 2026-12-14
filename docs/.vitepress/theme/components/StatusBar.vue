@@ -22,7 +22,7 @@ const TEXT = {
     restartAdmin: '以管理员身份重启',
     restartCore: '重启后台服务',
     quitCore: '退出后台服务',
-    openLogDir: '打开日志目录',
+    viewLog: '查看日志',
     monitorOnTitle: '后台服务正在监听热键与鼠标触发。',
     monitorOn: '热键生效',
     saved: '已保存',
@@ -36,7 +36,7 @@ const TEXT = {
     restartAdmin: 'Restart as administrator',
     restartCore: 'Restart background service',
     quitCore: 'Stop background service',
-    openLogDir: 'Open log folder',
+    viewLog: 'View logs',
     monitorOnTitle: 'The background service is listening for hotkey and mouse triggers.',
     monitorOn: 'Hotkeys active',
     saved: 'Saved',
@@ -50,7 +50,7 @@ const TEXT = {
     restartAdmin: '以系統管理員身分重新啟動',
     restartCore: '重新啟動背景服務',
     quitCore: '結束背景服務',
-    openLogDir: '開啟記錄檔資料夾',
+    viewLog: '檢視記錄',
     monitorOnTitle: '背景服務正在監聽快速鍵與滑鼠觸發。',
     monitorOn: '快速鍵生效',
     saved: '已儲存',
@@ -98,7 +98,7 @@ const statusClass = computed(() => (running.value ? 'online' : 'offline'))
     </div>
 
     <div class="sb-right">
-      <button class="sb-act sb-icon" :title="t.openLogDir" type="button">
+      <button class="sb-act sb-icon" :title="t.viewLog" type="button">
         <ScrollText :size="14" :stroke-width="2" />
       </button>
 
