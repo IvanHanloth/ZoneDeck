@@ -15,13 +15,14 @@
   import IconGauge from "~icons/lucide/gauge";
   import IconLifeBuoy from "~icons/lucide/life-buoy";
   import IconChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
+  import IconScrollText from "~icons/lucide/scroll-text";
   import IconFileText from "~icons/lucide/file-text";
   import IconSunMoon from "~icons/lucide/sun-moon";
   import IconKeyboard from "~icons/lucide/keyboard";
   import IconBlend from "~icons/lucide/blend";
   import IconGraduationCap from "~icons/lucide/graduation-cap";
   import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
-  import {app, openRestoreTool} from "../../lib/stores/app.svelte.js";
+  import {app, openLogViewer, openRestoreTool} from "../../lib/stores/app.svelte.js";
 import {
   refreshAlwaysAdmin,
   restartCore,
@@ -119,9 +120,9 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
           : "",
   );
 
-  // 权限开关变更后，若自启已开则按新权限重注册。
+  // 权限开关变更后，若自启已开则按新权限重注册；没注册成就把开关拨回去。
   async function onAutostartAdminChange(admin) {
-    if (app.autostart) await setAutostart(true, admin);
+    if (app.autostart && !(await setAutostart(true, admin))) s.autostart_admin = !admin;
   }
 
   // 「以管理员身份自启」需先开启开机自启。
@@ -271,6 +272,11 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
         disabled={logDisabled}
         ariaLabel={t("options.logLevel")}
       />
+    {/snippet}
+  </SettingsCard>
+  <SettingsCard icon={IconScrollText} label={t("options.logView")} description={t("options.logViewDesc")}>
+    {#snippet control()}
+      <button class="btn" onclick={openLogViewer}>{t("common.open")}</button>
     {/snippet}
   </SettingsCard>
 </SettingsGroup>

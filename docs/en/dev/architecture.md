@@ -439,6 +439,10 @@ Hide and restore entries carry their **trigger** (`Trigger`: hotkey, mouse butto
 
 `logging::latest_session` takes everything from the most recent `[START]` up to now, looking back one log file if the run spans midnight; the settings app's `current_session_log` command returns exactly this. It does not simply take a fixed number of trailing lines, because that would mix in earlier runs and also miss the version and data folder recorded at the beginning of the current one. If the result exceeds the upload budget (`verhub::LOG_EXCERPT_MAX`), the first line and the tail are kept, with a note in between saying how many lines were omitted: the first line holds the version, the tail shows what went wrong, and neither can be left out.
 
+### Reading logs in the settings window
+
+The log viewer uses the `log_dates` and `read_log` commands: `logging::read_entries` reads the files by date and splits them into entries, and a line that does not start with a timestamp is joined to the entry before it. At most 4 MB is read at a time (`LOG_VIEW_MAX`), keeping the newest part. Filtering and searching live in `lib/domain/logview.js` in the frontend. If you change the line format, change `format_entry` and `parse_entry` together.
+
 ::: warning Logs may be uploaded by users
 The feedback feature in the settings window sends logs to Verhub, so **window titles must never appear** in the logs (they may be file names, chat contacts or web page titles). Always refer to a window by "process name + handle + PID", and to a window rule by "index + process name". `logging.rs` replaces the user folder with `%USERPROFILE%` centrally, so individual call sites do not need to.
 :::

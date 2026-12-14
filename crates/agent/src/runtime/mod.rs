@@ -209,6 +209,8 @@ pub struct AgentOptions {
     pub persist_migration: bool,
     /// 已加载好的配置；`None` 时由 [`run`] 自行加载。见 [`StartupConfig`]。
     pub preloaded: Option<StartupConfig>,
+    /// 登录时自动启动的：更新后首次启动也不弹出配置界面。
+    pub at_login: bool,
 }
 
 impl AgentOptions {
@@ -220,6 +222,7 @@ impl AgentOptions {
             auto_quit_ms: None,
             persist_migration: true,
             preloaded: None,
+            at_login: false,
         }
     }
 }
@@ -241,6 +244,8 @@ struct AgentState {
     usage: Arc<UsageStore>,
     /// 恢复文件写入失败是否已提醒过（每次运行只提醒一次）。
     persist_warned: bool,
+    /// 已提醒过配置写不进去；写成功后清零。
+    config_warned: bool,
     /// 窗口事件钩子（销毁 / 显示 / 改标题）。
     win_event_hook: Option<WinEventHook>,
     tray: Option<TrayIcon>,
@@ -675,6 +680,27 @@ fn should_open_settings(config_missing: bool, recorded: &str, current: &str) -> 
     config_missing || recorded != current
 }
 
+/// 该拉起时要不要先不拉：登录时自动启动的不弹界面，此刻屏幕前未必是用户自己。
+/// 连配置都没有的除外，那说明用户还没设置过。
+fn keep_settings_closed(config_missing: bool, at_login: bool) -> bool {
+    at_login && !config_missing
+}
+
+/// 核对开机自启项是否还指向本程序，失效或重复的就地修好。
+fn repair_autostart(admin: bool) {
+    use zonedeck_platform::autostart::{Autostart, Repair};
+    let Ok(auto) = Autostart::standard() else {
+        return;
+    };
+    match auto.repair(admin) {
+        Repair::NotNeeded => {}
+        Repair::Done => logging::info("开机自启项已失效、重复或格式过旧，已更新"),
+        Repair::Failed(e) => {
+            log_warn!("开机自启项指向的程序已不存在，重新注册失败，登录时不会自动启动: {e}");
+        }
+    }
+}
+
 pub fn run(mut options: AgentOptions) {
     let loaded = options
         .preloaded
@@ -702,6 +728,7 @@ pub fn run(mut options: AgentOptions) {
                 log_warn!("旧品牌自启迁移失败，保留旧注册待下次启动重试: {e}");
             }
         }
+        repair_autostart(config.setting.autostart_admin);
     }
 
     let open_settings = should_open_settings(
@@ -710,8 +737,11 @@ pub fn run(mut options: AgentOptions) {
         zonedeck_common::APP_VERSION,
     );
 
+    // 通知要等核心就绪才发得出去，先记着。
+    let mut config_unwritable = false;
     // 冒烟测试不拉起配置程序。
     if options.auto_quit_ms.is_none() && open_settings {
+        let quiet = keep_settings_closed(config_missing, options.at_login);
         let reason = if config_missing {
             "首次启动，拉起配置程序".to_string()
         } else {
@@ -721,20 +751,28 @@ pub fn run(mut options: AgentOptions) {
                 &config.app_version
             };
             format!(
-                "更新后首次启动（{was} → {}），拉起配置程序",
-                zonedeck_common::APP_VERSION
+                "更新后首次启动（{was} → {}），{}",
+                zonedeck_common::APP_VERSION,
+                if quiet {
+                    "登录时自动启动，不拉起配置程序"
+                } else {
+                    "拉起配置程序"
+                }
             )
         };
         logging::info(&reason);
         // 记录当前版本并落盘，避免下次启动重复弹出。
         config.app_version = zonedeck_common::APP_VERSION.to_string();
         if let Err(e) = config.save(&options.config_path) {
+            config_unwritable = true;
             log_warn!(
                 "写入程序版本到配置失败，下次启动会重复拉起配置程序: {} — {e}",
                 options.config_path.display()
             );
         }
-        if let Some(path) = find_config_exe() {
+        if quiet {
+            // 版本已记下，下次照常。
+        } else if let Some(path) = find_config_exe() {
             if let Err(e) = std::process::Command::new(&path).spawn() {
                 log_warn!(
                     "启动时拉起配置程序失败（可能被安全软件拦截）: {} — {e}",
@@ -824,6 +862,7 @@ pub fn run(mut options: AgentOptions) {
         power_stats,
         usage,
         persist_warned: false,
+        config_warned: false,
         win_event_hook: None,
         tray: None,
         tray_icons: None,
@@ -938,12 +977,15 @@ pub fn run(mut options: AgentOptions) {
     });
 
     {
-        let state = state.borrow();
+        let mut state = state.borrow_mut();
         if state.config.notifications.on_start {
             state.notify(Msg::StartTitle, Msg::StartBody);
         }
         if let Some(body) = migrated_body {
             state.notify(Msg::ScopeMigratedTitle, body);
+        }
+        if config_unwritable {
+            state.warn_config_unwritable();
         }
     }
 
@@ -988,6 +1030,16 @@ pub fn run(mut options: AgentOptions) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_launches_stay_quiet_unless_there_is_no_config_yet() {
+        assert!(keep_settings_closed(false, true));
+        assert!(!keep_settings_closed(true, true), "还没设置过，照常引导");
+        assert!(
+            !keep_settings_closed(false, false),
+            "用户自己启动的照常弹出"
+        );
+    }
 
     #[test]
     fn settings_open_on_first_run_and_after_every_version_change() {

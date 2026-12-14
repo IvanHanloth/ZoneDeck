@@ -6,20 +6,10 @@
   import IconRotateCw from "~icons/lucide/rotate-cw";
   import IconPower from "~icons/lucide/power";
   import IconPlay from "~icons/lucide/play";
-  import { invoke } from "../../lib/ipc/index.js";
-  import {app} from "../../lib/stores/app.svelte.js";
+  import {app, openLogViewer} from "../../lib/stores/app.svelte.js";
 import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js";
-import {toast} from "../../lib/stores/toast.svelte.js";
 
   const running = $derived(app.status.running);
-
-  async function openLog() {
-    try {
-      await invoke("open_log_dir");
-    } catch (err) {
-      toast(t("status.openLogFailed", { err }), true);
-    }
-  }
 
   // 显示核心回报的真实监控状态。
   const monitoring = $derived(app.status.monitoring);
@@ -103,9 +93,9 @@ import {toast} from "../../lib/stores/toast.svelte.js";
   <div class="right">
     <button
       class="act"
-      onclick={openLog}
-      title={t("status.openLogDir")}
-      aria-label={t("status.openLogDir")}
+      onclick={openLogViewer}
+      title={t("status.viewLog")}
+      aria-label={t("status.viewLog")}
     >
       <IconScrollText width="14" height="14" />
     </button>

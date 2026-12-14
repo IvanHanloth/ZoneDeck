@@ -17,6 +17,7 @@
   import AboutPanel from "./components/pages/About.svelte";
   import StatusBar from "./components/shell/StatusBar.svelte";
   import RestoreWindowsModal from "./components/modals/RestoreWindows.svelte";
+  import LogViewerModal from "./components/modals/LogViewer.svelte";
   import UpdateModal from "./components/modals/Update.svelte";
   import AnnouncementModal from "./components/modals/Announcement.svelte";
   import ErrorReportModal from "./components/modals/ErrorReport.svelte";
@@ -236,6 +237,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
   {/if}
 
   <RestoreWindowsModal bind:open={app.restoreOpen} />
+  <LogViewerModal />
   <AnnouncementModal />
   <DataNoticeModal />
   {#if !onboarding.open}

@@ -1,13 +1,13 @@
 //! 落盘：配置与恢复快照。
 //!
-//! 恢复快照写失败每次运行只提醒一次。
+//! 恢复快照写失败每次运行只提醒一次；配置写失败提醒一次，写成功过才会再提醒。
 
 use std::collections::HashMap;
 
 use zonedeck_common::log_warn;
 use zonedeck_domain::hide::{AdoptOutcome, DormantState};
 use zonedeck_domain::recovery::{self, RecoveryFile, Snapshot};
-use zonedeck_platform::i18n::Msg;
+use zonedeck_platform::i18n::{self, Msg};
 
 use super::AgentState;
 
@@ -132,11 +132,36 @@ impl AgentState {
         self.controller.detach()
     }
 
-    /// 把当前配置写回文件并递增 `config_rev`；失败只记日志，`what` 写明是哪次改动。
+    /// 把当前配置写回文件并递增 `config_rev`；失败时记日志并提醒用户，`what` 写明是哪次改动。
     pub(super) fn persist_config(&mut self, what: &str) {
         match self.config.save(&self.config_path) {
-            Ok(()) => self.config_rev += 1,
-            Err(e) => log_warn!("{what}后写配置失败，核心重启后本次改动会丢失: {e}"),
+            Ok(()) => {
+                self.config_rev += 1;
+                self.config_warned = false;
+            }
+            Err(e) => {
+                log_warn!("{what}后写配置失败，核心重启后本次改动会丢失: {e}");
+                self.warn_config_unwritable();
+            }
         }
+    }
+
+    /// 通知用户配置写不进去，点击通知打开配置所在文件夹；连续失败只提醒一次。
+    pub(super) fn warn_config_unwritable(&mut self) {
+        if std::mem::replace(&mut self.config_warned, true) {
+            return;
+        }
+        // 点击由系统打开文件夹，相对路径到那边就没了参照。
+        let path =
+            std::path::absolute(&self.config_path).unwrap_or_else(|_| self.config_path.clone());
+        let body = i18n::tf(
+            Msg::ConfigPersistFailedBody,
+            &[("path", &path.display().to_string())],
+        );
+        self.toast.show_with_folder(
+            i18n::t(Msg::ConfigPersistFailedTitle),
+            &body,
+            path.parent().unwrap_or(&path),
+        );
     }
 }
