@@ -22,10 +22,12 @@ ZoneDeck prefers to register a **scheduled task** and falls back to a **registry
 | Start as administrator | Supported | Not supported |
 | Restart automatically after an abnormal exit | Supported, see [crash protection](/en/guide/recovery#automatic-restart-after-a-crash) | Not supported |
 
-Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again.
+Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again. Do the same if you are told that changing it needs administrator rights; your existing startup entry keeps working.
 
-::: warning Before you move or delete a portable copy
-Turn off **Start with Windows** first. The startup entry records where the program is, and stops working once the program has moved.
+Starting automatically at sign-in never opens the settings window, not even on the first start after an update.
+
+::: warning Moving or deleting a portable copy
+The startup entry records where the program is, and stops working once the program has moved. After moving it, run ZoneDeck once by hand and the entry is updated to the new location. Before deleting it, turn off **Start with Windows**.
 :::
 
 ### Background service privileges
