@@ -124,7 +124,7 @@ fn app_icons_follow_their_windows() {
 
     let agent = Agent::start(&path, r"\\.\pipe\zonedeck_test_app_icons");
 
-    // 默认关闭：窗口藏了，图标留着。
+    // 开关关着（quiet_config）：窗口藏了，图标留着。
     agent.send(Command::Hide);
     wait_until("窗口应隐藏", || !window_visible(hwnd));
     assert!(icon_shown(hwnd) && !record.exists(), "没开开关不得动图标");

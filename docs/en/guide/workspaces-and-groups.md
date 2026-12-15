@@ -62,7 +62,7 @@ The rule describes the result of switching workspaces and toggling window groups
 
 A few additions:
 
-- By default, the hide hotkey also hides the foreground window you are using, whichever kind it is. You can turn off **Also hide the foreground window** in the [hiding options](/en/guide/hiding).
+- With **Also hide the foreground window** turned on in the [hiding options](/en/guide/hiding#also-hide-the-foreground-window), the hide hotkey also hides the foreground window you are using, whichever kind it is. It is off by default.
 - **Unassigned windows** are windows that were already open before ZoneDeck started and aren't bound, and windows opened in a workspace where **Add new windows to this workspace** is off.
 - None of these actions touch the windows of programs set to skip hiding in the [whitelist](/en/guide/whitelist).
 - Bindings take effect only at the moment you switch or hide. A program bound to another workspace shows up normally when you open it in the current one. It is put away only after you switch to its own workspace and then leave it.

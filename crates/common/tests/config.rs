@@ -679,10 +679,11 @@ fn explicit_power_scope_wins_over_legacy_flag() {
     assert_eq!(c.setting.power_scope, POWER_SCOPE_IMAGE);
 }
 
-/// 「什么都没配」的配置文件：除 mouse 全关、配置窗口照旧跟着藏外，其余同默认值。
+/// 「什么都没配」的配置文件：除 mouse 全关、前台窗口与配置窗口照旧跟着藏外，其余同默认值。
 fn setting_from_old_file() -> Setting {
     Setting {
         mouse: MouseSetting::all_off(),
+        hide_current: true,
         hide_config_after_hide: true,
         ..Setting::default()
     }

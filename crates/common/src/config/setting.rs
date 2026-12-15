@@ -98,6 +98,8 @@ pub struct Setting {
     /// 隐藏前先把窗口最小化，恢复时还原成隐藏前的形态；本就最小化的保持最小化。
     #[serde(default)]
     pub minimize_before_hide: bool,
+    /// 除已绑定的窗口外，把触发时的前台窗口一并隐藏。全新安装默认关闭；文件里
+    /// 没有这个键（v3 配置）时按 v3 的默认开启读入。
     #[serde(default = "default_true")]
     pub hide_current: bool,
     /// 仅用于反序列化迁移，迁移后清零、不再写回文件。见 [`TrayClicks::left`]。
@@ -111,7 +113,7 @@ pub struct Setting {
     pub hide_config_after_hide: bool,
     /// 隐藏窗口时把所属程序的托盘图标一并藏起；程序还有窗口露在桌面上时不藏。
     /// 与只管 ZoneDeck 自身图标的 `hide_icon_after_hide` 无关，窗口组同样适用。
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub hide_app_tray_icons: bool,
     /// 是否显示托盘图标。关闭后图标上的点击、悬浮名称与状态角标一并失效；通知走
     /// Toast，不受影响。
@@ -221,11 +223,11 @@ impl Default for Setting {
             send_before_hide: false,
             resume_media_after_show: false,
             minimize_before_hide: false,
-            hide_current: true,
+            hide_current: false,
             click_to_hide: false,
             hide_icon_after_hide: false,
             hide_config_after_hide: false,
-            hide_app_tray_icons: false,
+            hide_app_tray_icons: true,
             tray_enabled: true,
             tray_clicks: TrayClicks::default(),
             tray_badges: TrayBadges::default(),
