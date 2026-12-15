@@ -88,7 +88,12 @@ pub async fn set_always_admin(enabled: bool) -> Result<bool, String> {
         match run_as_admin_wait(&exe, &format!("{ADMIN_TASK_ARG} {action}")) {
             None => Ok(false),
             Some(0) => Ok(true),
-            Some(code) => Err(format!("exit code {code}")),
+            // 管理员身份下 schtasks 仍失败，实测多为安全软件拦截了最高权限任务
+            // （schtasks 只报 Unspecified error），提示用户去放行。
+            Some(code) => Err(i18n::tf(
+                Msg::ErrElevatedTaskRejected,
+                &[("code", &code.to_string())],
+            )),
         }
     })
     .await
