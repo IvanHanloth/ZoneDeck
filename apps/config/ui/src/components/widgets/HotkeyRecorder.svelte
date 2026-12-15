@@ -5,7 +5,7 @@
   import IconPencil from "~icons/lucide/pencil";
   import IconBan from "~icons/lucide/ban";
   import IconKeyboard from "~icons/lucide/keyboard";
-  import { isBareEscape, startCapture } from "../../lib/domain/capture.js";
+  import { startCapture } from "../../lib/domain/capture.js";
   import {
     collectHotkeys,
     findDuplicate,
@@ -91,8 +91,7 @@
   });
 
   function onState(s) {
-    // 键盘被独占时裸 Esc 是唯一的键盘退路；Win+Esc 等带修饰键的组合照常录。
-    if (isBareEscape(s)) return (open = false);
+    // 裸 Esc 也是合法热键，照常录；退出录制走「取消」按钮或点遮罩。
     rec = stepRecorder(rec, s);
   }
 

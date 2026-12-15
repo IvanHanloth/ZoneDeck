@@ -140,10 +140,10 @@ ZoneDeck 的設定儲存在 `config.json` 中，可攜版存在程式資料夾�
 | `send_before_hide` | bool | `false` | ✓ | [同時暫停播放](/zh-tw/guide/hiding)：隱藏同時嘗試暫停正在播放的媒體 |
 | `resume_media_after_show` | bool | `false` | ✓ | [復原時繼續播放](/zh-tw/guide/hiding)：依附於 `send_before_hide`，是否續播在隱藏那一刻定下 |
 | `minimize_before_hide` | bool | `false` | ✓ | [隱藏前先最小化視窗](/zh-tw/guide/hiding) |
-| `hide_current` | bool | `true` | ✓ | [同時隱藏前景視窗](/zh-tw/guide/hiding)；切換工作區時不生效 |
+| `hide_current` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | ✓ | [同時隱藏前景視窗](/zh-tw/guide/hiding)；切換工作區時不生效 |
 | `hide_icon_after_hide` | bool | `false` | ✓ | [一併隱藏通知區域圖示](/zh-tw/guide/options#一併隱藏通知區域圖示)：取目前工作區的生效值；視窗組沒有這一項 |
 | `hide_config_after_hide` | bool | `false`（檔案裡沒有這個鍵時為 `true`） | ✓ | [一併隱藏設定視窗](/zh-tw/guide/options#一併隱藏設定視窗)：只對觸發那一刻可見的設定視窗生效；切換工作區時不生效；視窗組沒有這一項 |
-| `hide_app_tray_icons` | bool | `false` | ✓ | [一併隱藏程式的通知區域圖示](/zh-tw/guide/hiding#一併隱藏程式的通知區域圖示)：程式的視窗全部隱藏時藏起它的圖示；視窗組同樣適用 |
+| `hide_app_tray_icons` | bool | `true` | ✓ | [一併隱藏程式的通知區域圖示](/zh-tw/guide/hiding#一併隱藏程式的通知區域圖示)：程式的視窗全部隱藏時藏起它的圖示；視窗組同樣適用 |
 | `tray_enabled` | bool | `true` | | [顯示通知區域圖示](/zh-tw/guide/notifications#顯示通知區域圖示)；為假時圖示一直不顯示，氣泡與角標一併失效 |
 | `tray_clicks` | object | 見下 | | [通知區域圖示點擊行為](/zh-tw/guide/notifications#通知區域圖示點擊行為) |
 | `tray_badges` | object | 見下 | | [圖示狀態提示](/zh-tw/guide/notifications) |

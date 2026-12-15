@@ -89,6 +89,7 @@ pub enum Msg {
     ErrFreezePartial,
     ErrResumePartial,
     ErrUrlSchemeNotAllowed,
+    ErrElevatedTaskRejected,
     ErrFeedbackEmpty,
     ErrFeedbackContactRequired,
     ErrKeyCaptureFailed,
@@ -211,6 +212,9 @@ impl Msg {
             Msg::ErrFreezePartial => "{failed}/{total} 个进程冻结失败",
             Msg::ErrResumePartial => "{failed}/{total} 个进程解冻失败",
             Msg::ErrUrlSchemeNotAllowed => "只允许打开 https/mailto/ms-settings 链接",
+            Msg::ErrElevatedTaskRejected => {
+                "系统没能写入提权计划任务（退出码 {code}），多半是被安全软件拦截（如 360、火绒）。请在安全软件中放行 ZoneDeck 后重试"
+            }
             Msg::ErrFeedbackEmpty => "请先填写反馈内容",
             Msg::ErrFeedbackContactRequired => "转换为 Issue 需要留下 GitHub 账号",
             Msg::ErrKeyCaptureFailed => "无法独占键盘，录制期间的按键可能触发其他程序",
@@ -331,6 +335,9 @@ impl Msg {
             Msg::ErrFreezePartial => "Failed to freeze {failed} of {total} processes",
             Msg::ErrResumePartial => "Failed to resume {failed} of {total} processes",
             Msg::ErrUrlSchemeNotAllowed => "Only https/mailto/ms-settings links may be opened",
+            Msg::ErrElevatedTaskRejected => {
+                "Windows could not save the elevation task (exit code {code}), most likely because security software blocked it. Allow ZoneDeck in your security software and try again"
+            }
             Msg::ErrFeedbackEmpty => "Please write your feedback first",
             Msg::ErrFeedbackContactRequired => {
                 "Converting feedback into an issue requires a GitHub account"
@@ -453,6 +460,9 @@ impl Msg {
             Msg::ErrFreezePartial => "{failed}/{total} 個處理程序凍結失敗",
             Msg::ErrResumePartial => "{failed}/{total} 個處理程序解除凍結失敗",
             Msg::ErrUrlSchemeNotAllowed => "僅允許開啟 https/mailto/ms-settings 連結",
+            Msg::ErrElevatedTaskRejected => {
+                "系統未能寫入提權排程工作（結束代碼 {code}），多半是被安全軟體攔截（如 360、火絨）。請在安全軟體中放行 ZoneDeck 後重試"
+            }
             Msg::ErrFeedbackEmpty => "請先填寫意見回饋內容",
             Msg::ErrFeedbackContactRequired => "轉換為 Issue 需要留下 GitHub 帳號",
             Msg::ErrKeyCaptureFailed => "無法獨佔鍵盤，錄製期間的按鍵可能觸發其他程式",

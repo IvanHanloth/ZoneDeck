@@ -16,6 +16,16 @@
     ariaLabel = "",
   } = $props();
 
+  // 绑定的 setter 可能不接受这次切换（如授权失败、要等 UAC），值没变时 Svelte 不会回写
+  // DOM，复选框就停在用户点出的状态，与「开 / 关」字样对不上。点完等一拍，按当前值拨回；
+  // 异步 setter 稍后改了值，再由绑定把复选框带过去。用宏任务而非 tick：浏览器派发的事件
+  // 在各监听器之间就会清空微任务队列，等不到绑定和更新跑完。
+  function handleChange(e) {
+    const input = e.currentTarget;
+    onchange?.(e);
+    setTimeout(() => (input.checked = checked));
+  }
+
   // 带自定义 label 时不再重复显示开/关状态字。
   const showState = $derived(!label);
   // 没有自定义 label 时读屏名取所在设置行的标题。
@@ -29,7 +39,7 @@
     aria-label={label ? null : ariaLabel || rowName || null}
     bind:checked
     {disabled}
-    {onchange}
+    onchange={handleChange}
   />
   {#if showState}
     <span class="state">{checked ? onLabel || t("common.on") : offLabel || t("common.off")}</span>
