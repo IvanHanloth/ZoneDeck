@@ -93,6 +93,15 @@ jobs:
         with:
           path: docs/.vitepress/dist
 
+      # 同一份产物再传一份普通 artifact，供托管平台部署用
+      # （Pages 的 artifact 是 tar 包，不便直接取用）。
+      - name: Upload dist for platform
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/.vitepress/dist
+          retention-days: 1
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -103,3 +112,24 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # 额外部署一份到 Hanloth 托管平台，与 GitHub Pages 并行。
+  deploy-platform:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: deploy-page
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-dist
+          path: dist
+
+      - name: 发布到托管平台
+        uses: IvanHanloth/hanloth-platform/action@main
+        with:
+          server: https://platform.hanloth.cn
+          site: zonedeck
+          token: ${{ secrets.PLATFORM_TOKEN }}
+          dir: dist
