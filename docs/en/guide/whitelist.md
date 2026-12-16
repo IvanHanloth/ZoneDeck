@@ -14,11 +14,7 @@ Open **Whitelist** from the left navigation. **Open windows** on the left lists 
 ## Adding entries
 
 1. Tick programs in the left column and click **Add** at the bottom of the list. To add just one, point at its row and click the **＋** at the end.
-2. At the end of the program's row in the right column, turn on the columns you need under **Skip**: **Hide**, **Freeze** or **Mute**.
-
-::: warning New entries have nothing ticked
-An entry without any of the three ticked has no effect.
-:::
+2. New entries have only **Hide** ticked under **Skip**. To skip **Freeze** or **Mute** as well, turn on that column at the end of the program's row in the right column. An entry with none of the three ticked has no effect.
 
 The whitelist works per program. You can't exempt a single window. To remove an entry, select it in the right column and click the delete button above the list.
 

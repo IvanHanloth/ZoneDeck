@@ -246,19 +246,22 @@ describe("iconPathsToFetch", () => {
 });
 
 describe("白名单条目", () => {
-  it("默认按文件名匹配、三个开关全关", () => {
+  it("默认按文件名匹配，只跳过隐藏", () => {
     const r = whitelistRuleFromWindow(win("资源管理器", 1, "explorer.exe"));
     expect(r.by_name).toBe(true);
     expect(r.process).toBe("explorer.exe");
-    expect(r.ignore_hide).toBe(false);
+    expect(r.ignore_hide).toBe(true);
     expect(r.ignore_freeze).toBe(false);
     expect(r.ignore_mute).toBe(false);
   });
 
-  it("正则条目默认作用于文件名", () => {
+  it("正则条目默认作用于文件名，只跳过隐藏", () => {
     const r = newWhitelistRegexRule("game.exe");
     expect(r.regex).toBe(".*game\\.exe.*");
     expect(r.by_name).toBe(true);
+    expect(r.ignore_hide).toBe(true);
+    expect(r.ignore_freeze).toBe(false);
+    expect(r.ignore_mute).toBe(false);
   });
 
   it("按文件名去重，忽略大小写与安装目录", () => {

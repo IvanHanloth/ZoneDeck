@@ -114,26 +114,29 @@ export function newProcessRegexRule(seedProcess) {
   };
 }
 
-/** 由现有窗口构造一条白名单条目；三个忽略开关置假，默认按文件名匹配。 */
+/**
+ * 由现有窗口构造一条白名单条目，默认按文件名匹配。
+ * 默认跳过隐藏：加进白名单多半就是为了它，全不勾的条目等于没加。
+ */
 export function whitelistRuleFromWindow(w) {
   return {
     process: w.process,
     path: w.path,
     by_name: true,
-    ignore_hide: false,
+    ignore_hide: true,
     ignore_freeze: false,
     ignore_mute: false,
   };
 }
 
-/** 新的白名单正则条目（默认作用于文件名）。 */
+/** 新的白名单正则条目（默认作用于文件名、跳过隐藏）。 */
 export function newWhitelistRegexRule(seedProcess) {
   return {
     process: "",
     path: "",
     regex: containsPattern(seedProcess || t("binding.regexSeedProcess")),
     by_name: true,
-    ignore_hide: false,
+    ignore_hide: true,
     ignore_freeze: false,
     ignore_mute: false,
   };
