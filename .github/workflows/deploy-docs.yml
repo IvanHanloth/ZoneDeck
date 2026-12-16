@@ -126,8 +126,19 @@ jobs:
           name: docs-dist
           path: dist
 
+      # 发布 action 在私有仓库里，公开仓库不能直接 uses 引用，
+      # 先用有读权限的令牌把它 checkout 下来，再按本地路径调用。
+      - name: Checkout platform action
+        uses: actions/checkout@v4
+        with:
+          repository: IvanHanloth/hanloth-platform
+          ref: main
+          token: ${{ secrets.PLATFORM_ACTION_TOKEN }}
+          path: .hanloth-platform
+          sparse-checkout: action
+
       - name: 发布到托管平台
-        uses: IvanHanloth/hanloth-platform/action@main
+        uses: ./.hanloth-platform/action
         with:
           server: https://platform.hanloth.cn
           site: zonedeck
