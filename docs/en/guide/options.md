@@ -22,10 +22,12 @@ ZoneDeck prefers to register a **scheduled task** and falls back to a **registry
 | Start as administrator | Supported | Not supported |
 | Restart automatically after an abnormal exit | Supported, see [crash protection](/en/guide/recovery#automatic-restart-after-a-crash) | Not supported |
 
-Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again.
+Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again. Do the same if you are told that changing it needs administrator rights; your existing startup entry keeps working.
 
-::: warning Before you move or delete a portable copy
-Turn off **Start with Windows** first. The startup entry records where the program is, and stops working once the program has moved.
+Starting automatically at sign-in never opens the settings window, not even on the first start after an update.
+
+::: warning Moving or deleting a portable copy
+The startup entry records where the program is, and stops working once the program has moved. After moving it, run ZoneDeck once by hand and the entry is updated to the new location. Before deleting it, turn off **Start with Windows**.
 :::
 
 ### Background service privileges
@@ -80,7 +82,20 @@ The theme and the Mica effect are stored on this computer only and don't move wi
 
 ## Logs
 
-Logs are kept per day in the `logs` folder of the [data folder](/en/guide/installation#where-data-is-stored). Click **Open log folder** in the status bar to open it. Logs contain no window titles, and your user folder is replaced with `%USERPROFILE%`.
+Logs are kept per day in the `logs` folder of the [data folder](/en/guide/installation#where-data-is-stored). Logs contain no window titles, and your user folder is replaced with `%USERPROFILE%`.
+
+### Viewing logs
+
+Click **View logs** in the status bar, or **Open** next to **View logs** under **General** > **Logs**, to read the logs inside the settings window. Entries run from oldest to newest, and the viewer opens at the latest one.
+
+- **Date**: shows the latest day by default. Choose another day or **All dates**.
+- **Type**: click **Error**, **Warning**, **Info**, **Debug** or **Start & exit** to see only those entries. You can select several; with none selected, everything is shown.
+- **Search**: finds text or times. When you enter several words separated by spaces, all of them must appear.
+- **Refresh**: loads entries written since you opened the viewer.
+- **Copy results**: copies every entry that matches the filters, ready to attach to a problem report.
+- **Open log folder**: opens the folder with the log files in File Explorer.
+
+If there are a lot of logs, only the newest 4 MB is loaded. Open the log folder for the full files.
 
 ### Log retention
 

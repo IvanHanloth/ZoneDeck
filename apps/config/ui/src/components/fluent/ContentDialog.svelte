@@ -12,6 +12,8 @@
     closable = true,
     /** Esc 与点遮罩是否等于取消。 */
     dismissible = true,
+    /** 放宽到 960px，给表格、日志一类的宽内容。 */
+    wide = false,
     children,
     footer,
   } = $props();
@@ -72,7 +74,7 @@
 
 {#if open}
   <div class="overlay" role="presentation" onmousedown={onOverlayDown} onclick={onOverlayClick}>
-    <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" use:modal>
+    <div class="dialog" class:wide role="dialog" aria-modal="true" aria-label={title} tabindex="-1" use:modal>
       <header class="head">
         <h3 class="type-subtitle">{title}</h3>
         {#if closable}
@@ -120,6 +122,9 @@
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
     animation: dialog-in var(--dur-slow) var(--ease-standard);
+  }
+  .dialog.wide {
+    width: min(960px, 100%);
   }
 
   .head {

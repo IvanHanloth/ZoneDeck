@@ -95,7 +95,7 @@ When it runs as administrator, the dot in front of the status text becomes a shi
 
 On the right of the status bar:
 
-- <ScrollText class="lucide-inline" /> **Open log folder**.
+- <ScrollText class="lucide-inline" /> **View logs**: opens the [log viewer](/en/guide/options#viewing-logs).
 - **Hotkeys active / Hotkeys paused**: while you record a hotkey, or while the pointer is over the mouse button picker, listening is paused to avoid triggering by accident. It resumes automatically afterwards.
 - <Check class="lucide-inline" style="color:#0e7490" /> **Saved / Saving…**: whether your settings have been saved.
 

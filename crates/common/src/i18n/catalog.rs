@@ -23,6 +23,8 @@ pub enum Msg {
     ShownBody,
     ConfigExeMissingTitle,
     ConfigExeMissingBody,
+    ConfigPersistFailedTitle,
+    ConfigPersistFailedBody,
     RecoveryPersistFailedTitle,
     RecoveryPersistFailedBody,
     RecoveryMismatchTitle,
@@ -87,6 +89,7 @@ pub enum Msg {
     ErrFreezePartial,
     ErrResumePartial,
     ErrUrlSchemeNotAllowed,
+    ErrElevatedTaskRejected,
     ErrFeedbackEmpty,
     ErrFeedbackContactRequired,
     ErrKeyCaptureFailed,
@@ -132,6 +135,10 @@ impl Msg {
             Msg::ShownBody => "隐藏的窗口已重新出现在桌面上",
             Msg::ConfigExeMissingTitle => "未找到配置程序",
             Msg::ConfigExeMissingBody => "请确认配置程序与后台服务位于同一目录，或重新安装",
+            Msg::ConfigPersistFailedTitle => "无法保存设置",
+            Msg::ConfigPersistFailedBody => {
+                "改动在重启后会丢失。点击打开所在文件夹，检查 {path} 是否为只读或被其他程序占用"
+            }
             Msg::RecoveryPersistFailedTitle => "无法写入崩溃恢复文件",
             Msg::RecoveryPersistFailedBody => "后台服务若异常退出，隐藏的窗口将无法自动找回",
             Msg::RecoveryMismatchTitle => "部分隐藏记录已失效",
@@ -205,6 +212,9 @@ impl Msg {
             Msg::ErrFreezePartial => "{failed}/{total} 个进程冻结失败",
             Msg::ErrResumePartial => "{failed}/{total} 个进程解冻失败",
             Msg::ErrUrlSchemeNotAllowed => "只允许打开 https/mailto/ms-settings 链接",
+            Msg::ErrElevatedTaskRejected => {
+                "系统没能写入提权计划任务（退出码 {code}），多半是被安全软件拦截（如 360、火绒）。请在安全软件中放行 ZoneDeck 后重试"
+            }
             Msg::ErrFeedbackEmpty => "请先填写反馈内容",
             Msg::ErrFeedbackContactRequired => "转换为 Issue 需要留下 GitHub 账号",
             Msg::ErrKeyCaptureFailed => "无法独占键盘，录制期间的按键可能触发其他程序",
@@ -243,6 +253,10 @@ impl Msg {
             Msg::ConfigExeMissingTitle => "Settings app not found",
             Msg::ConfigExeMissingBody => {
                 "Make sure the settings app sits next to the background service, or reinstall"
+            }
+            Msg::ConfigPersistFailedTitle => "Cannot save your settings",
+            Msg::ConfigPersistFailedBody => {
+                "Your changes will be lost after a restart. Click to open the folder, then check whether {path} is read-only or in use by another program"
             }
             Msg::RecoveryPersistFailedTitle => "Cannot write the crash-recovery file",
             Msg::RecoveryPersistFailedBody => {
@@ -321,6 +335,9 @@ impl Msg {
             Msg::ErrFreezePartial => "Failed to freeze {failed} of {total} processes",
             Msg::ErrResumePartial => "Failed to resume {failed} of {total} processes",
             Msg::ErrUrlSchemeNotAllowed => "Only https/mailto/ms-settings links may be opened",
+            Msg::ErrElevatedTaskRejected => {
+                "Windows could not save the elevation task (exit code {code}), most likely because security software blocked it. Allow ZoneDeck in your security software and try again"
+            }
             Msg::ErrFeedbackEmpty => "Please write your feedback first",
             Msg::ErrFeedbackContactRequired => {
                 "Converting feedback into an issue requires a GitHub account"
@@ -366,6 +383,10 @@ impl Msg {
             Msg::ShownBody => "隱藏的視窗已重新出現在桌面上",
             Msg::ConfigExeMissingTitle => "找不到設定程式",
             Msg::ConfigExeMissingBody => "請確認設定程式與背景服務位於同一資料夾，或重新安裝",
+            Msg::ConfigPersistFailedTitle => "無法儲存設定",
+            Msg::ConfigPersistFailedBody => {
+                "變更在重新啟動後會遺失。點選即可開啟所在資料夾，檢查 {path} 是否為唯讀或被其他程式占用"
+            }
             Msg::RecoveryPersistFailedTitle => "無法寫入當機復原檔案",
             Msg::RecoveryPersistFailedBody => "背景服務若異常結束，隱藏的視窗將無法自動找回",
             Msg::RecoveryMismatchTitle => "部分隱藏紀錄已失效",
@@ -439,6 +460,9 @@ impl Msg {
             Msg::ErrFreezePartial => "{failed}/{total} 個處理程序凍結失敗",
             Msg::ErrResumePartial => "{failed}/{total} 個處理程序解除凍結失敗",
             Msg::ErrUrlSchemeNotAllowed => "僅允許開啟 https/mailto/ms-settings 連結",
+            Msg::ErrElevatedTaskRejected => {
+                "系統未能寫入提權排程工作（結束代碼 {code}），多半是被安全軟體攔截（如 360、火絨）。請在安全軟體中放行 ZoneDeck 後重試"
+            }
             Msg::ErrFeedbackEmpty => "請先填寫意見回饋內容",
             Msg::ErrFeedbackContactRequired => "轉換為 Issue 需要留下 GitHub 帳號",
             Msg::ErrKeyCaptureFailed => "無法獨佔鍵盤，錄製期間的按鍵可能觸發其他程式",

@@ -4,7 +4,7 @@
 //! 写入前统一脱敏，见 [`redact_user_dir`]。
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -321,6 +321,137 @@ pub fn latest_session(dir: &std::path::Path, max_bytes: usize) -> String {
     fit_within(&join_parts(parts), max_bytes)
 }
 
+/// 供界面展示的一条日志。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LogEntry {
+    /// `YYYY-MM-DD`。
+    pub date: String,
+    /// `HH:MM:SS`。
+    pub time: String,
+    /// 等级（`DEBUG` / `INFO` / `WARN` / `ERROR`）或会话标记（`START` / `EXIT`）。
+    pub tag: String,
+    /// 正文；跨行的记录保留换行。
+    pub message: String,
+}
+
+/// [`read_entries`] 的结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct LogPage {
+    /// 从旧到新。
+    pub entries: Vec<LogEntry>,
+    /// 超出读取上限，较早的部分没有读进来。
+    pub truncated: bool,
+}
+
+/// 日志文件名里的日期，写成 `YYYY-MM-DD`。
+fn file_date(path: &std::path::Path) -> Option<String> {
+    let (y, m, d) = parse_log_date(path.file_name()?.to_str()?)?;
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+/// 有日志的日期，从新到旧；同一天的新旧前缀文件只算一天。
+pub fn log_dates(dir: &std::path::Path) -> Vec<String> {
+    let mut dates: Vec<String> = log_files_newest_first(dir)
+        .iter()
+        .filter_map(|p| file_date(p))
+        .collect();
+    dates.dedup();
+    dates
+}
+
+/// 读取某一天的日志，`date` 为 `None` 时读取全部日期。
+///
+/// 总量以 `max_bytes` 为限，超出时保留最新的部分。`date` 只与目录里已有的日志文件比对，
+/// 不参与拼接路径。
+pub fn read_entries(dir: &std::path::Path, date: Option<&str>, max_bytes: u64) -> LogPage {
+    let mut left = max_bytes;
+    let mut truncated = false;
+    let mut parts: Vec<Vec<LogEntry>> = Vec::new();
+    for path in log_files_newest_first(dir) {
+        if date.is_some_and(|d| file_date(&path).as_deref() != Some(d)) {
+            continue;
+        }
+        if left == 0 {
+            truncated = true;
+            break;
+        }
+        let Ok((content, cut)) = read_tail(&path, left) else {
+            continue;
+        };
+        left = left.saturating_sub(content.len() as u64);
+        parts.push(parse_entries(&content));
+        if cut {
+            truncated = true;
+            break;
+        }
+    }
+    parts.reverse();
+    LogPage {
+        entries: parts.into_iter().flatten().collect(),
+        truncated,
+    }
+}
+
+/// 读文件末尾至多 `max_bytes` 字节，返回内容与是否截断；截断时从下一个完整行开始。
+fn read_tail(path: &std::path::Path, max_bytes: u64) -> std::io::Result<(String, bool)> {
+    let mut file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let cut = len > max_bytes;
+    if cut {
+        file.seek(SeekFrom::Start(len - max_bytes))?;
+    }
+    let mut bytes = Vec::new();
+    // 读取期间核心可能仍在追加，以打开时的长度为准。
+    file.take(len.min(max_bytes)).read_to_end(&mut bytes)?;
+    let body = if cut {
+        let start = bytes.iter().position(|b| *b == b'\n').map(|i| i + 1);
+        &bytes[start.unwrap_or(bytes.len())..]
+    } else {
+        &bytes[..]
+    };
+    Ok((String::from_utf8_lossy(body).into_owned(), cut))
+}
+
+/// 把日志正文拆成记录。不以时间戳开头的行是上一条的续行；开头没有归属的续行丢弃。
+fn parse_entries(content: &str) -> Vec<LogEntry> {
+    let mut entries: Vec<LogEntry> = Vec::new();
+    for line in content.lines() {
+        if let Some(entry) = parse_entry(line) {
+            entries.push(entry);
+        } else if let Some(last) = entries.last_mut() {
+            last.message.push('\n');
+            last.message.push_str(line);
+        }
+    }
+    entries
+}
+
+/// 解析 [`format_entry`] 写出的一行；不是记录首行时返回 `None`。
+fn parse_entry(line: &str) -> Option<LogEntry> {
+    let (date, rest) = line.split_once(' ')?;
+    let (time, rest) = rest.split_once(" [")?;
+    let (tag, message) = rest.split_once(']')?;
+    let shaped = |s: &str, len: usize, sep: u8, at: [usize; 2]| {
+        s.len() == len
+            && s.bytes().enumerate().all(|(i, b)| {
+                if at.contains(&i) {
+                    b == sep
+                } else {
+                    b.is_ascii_digit()
+                }
+            })
+    };
+    if !shaped(date, 10, b'-', [4, 7]) || !shaped(time, 8, b':', [2, 5]) {
+        return None;
+    }
+    Some(LogEntry {
+        date: date.to_string(),
+        time: time.to_string(),
+        tag: tag.to_string(),
+        message: message.strip_prefix(' ').unwrap_or(message).to_string(),
+    })
+}
+
 /// 把片段按从旧到新拼接；入参为从新到旧。
 fn join_parts(mut parts: Vec<String>) -> String {
     parts.reverse();
@@ -567,6 +698,68 @@ mod tests {
             ],
             "同日期时新前缀在前，升级当天的会话摘录才不会取到旧版本日志"
         );
+    }
+
+    #[test]
+    fn entries_round_trip_and_keep_continuation_lines() {
+        let content = format!(
+            "没有归属的续行\n{}{}",
+            format_entry("2026-07-13 10:00:00", "START", "核心启动"),
+            format_entry(
+                "2026-07-13 10:00:01",
+                "ERROR",
+                "第一行\n第二行 [WARN] 不是新记录"
+            ),
+        );
+        let entries = parse_entries(&content);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].date, "2026-07-13");
+        assert_eq!(entries[0].time, "10:00:00");
+        assert_eq!(entries[0].tag, "START");
+        assert_eq!(entries[0].message, "核心启动");
+        assert_eq!(entries[1].message, "第一行\n第二行 [WARN] 不是新记录");
+    }
+
+    #[test]
+    fn reading_by_date_merges_same_day_files_oldest_first() {
+        let dir = temp_dir();
+        let write = |name: &str, ts: &str, msg: &str| {
+            std::fs::write(dir.join(name), format_entry(ts, "WARN", msg)).unwrap();
+        };
+        write("BossKey-2026-08-10.log", "2026-08-10 08:00:00", "旧版");
+        write("ZoneDeck-2026-08-10.log", "2026-08-10 09:00:00", "新版");
+        write("ZoneDeck-2026-08-09.log", "2026-08-09 09:00:00", "前一天");
+        std::fs::write(dir.join("config.json"), "{}").unwrap();
+
+        assert_eq!(log_dates(&dir), ["2026-08-10", "2026-08-09"]);
+        let messages = |date: Option<&str>| -> Vec<String> {
+            read_entries(&dir, date, 1024)
+                .entries
+                .into_iter()
+                .map(|e| e.message)
+                .collect()
+        };
+        assert_eq!(messages(Some("2026-08-10")), ["旧版", "新版"]);
+        assert_eq!(messages(None), ["前一天", "旧版", "新版"]);
+        assert!(messages(Some("../config")).is_empty());
+        assert!(log_dates(&dir.join("不存在")).is_empty());
+    }
+
+    #[test]
+    fn oversized_logs_keep_the_newest_whole_lines() {
+        let dir = temp_dir();
+        let line = |n: u32| format_entry(&format!("2026-08-10 09:00:{n:02}"), "INFO", "内容");
+        let all: String = (0..10).map(line).collect();
+        std::fs::write(dir.join("ZoneDeck-2026-08-10.log"), &all).unwrap();
+
+        let whole = read_entries(&dir, None, all.len() as u64);
+        assert_eq!((whole.entries.len(), whole.truncated), (10, false));
+
+        // 上限落在某一行中间（且可能切开多字节字符）时，那一行整条舍去。
+        let page = read_entries(&dir, None, line(0).len() as u64 * 3 - 3);
+        assert!(page.truncated);
+        let times: Vec<_> = page.entries.iter().map(|e| e.time.as_str()).collect();
+        assert_eq!(times, ["09:00:08", "09:00:09"]);
     }
 
     #[test]

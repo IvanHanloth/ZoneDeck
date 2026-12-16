@@ -8,6 +8,7 @@
 //! 通知走专职线程：WinRT 要求单元化的 COM，而代理线程是消息循环，不宜改动它的
 //! 单元模型；顺带也把首次注册那一两秒的等待挪出了消息循环。
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -42,7 +43,12 @@ const SHORTCUT_NAME: &str = "ZoneDeck.lnk";
 const REGISTER_SETTLE: Duration = Duration::from_millis(1500);
 
 enum Task {
-    Show { title: String, body: String },
+    Show {
+        title: String,
+        body: String,
+        /// 点击通知时打开的文件夹。
+        folder: Option<PathBuf>,
+    },
     Quit,
 }
 
@@ -86,9 +92,13 @@ impl ToastWorker {
                 let mut registered: Option<bool> = None;
                 while let Ok(task) = rx.recv() {
                     match task {
-                        Task::Show { title, body } => {
+                        Task::Show {
+                            title,
+                            body,
+                            folder,
+                        } => {
                             if *registered.get_or_insert_with(ensure_registered) {
-                                show_now(&title, &body);
+                                show_now(&title, &body, folder.as_deref());
                             }
                         }
                         Task::Quit => break,
@@ -138,9 +148,19 @@ pub struct ToastSender {
 
 impl ToastSender {
     pub fn show(&self, title: &str, body: &str) {
+        self.send(title, body, None);
+    }
+
+    /// 同 [`Self::show`]，点击通知时用资源管理器打开 `folder`。
+    pub fn show_with_folder(&self, title: &str, body: &str, folder: &Path) {
+        self.send(title, body, Some(folder.to_path_buf()));
+    }
+
+    fn send(&self, title: &str, body: &str, folder: Option<PathBuf>) {
         let _ = self.tx.send(Task::Show {
             title: title.to_string(),
             body: body.to_string(),
+            folder,
         });
     }
 }
@@ -362,26 +382,56 @@ fn create_shortcut(path: &std::path::Path) -> windows::core::Result<()> {
     Ok(())
 }
 
-fn show_now(title: &str, body: &str) {
-    if let Err(e) = try_show(title, body) {
+fn show_now(title: &str, body: &str, folder: Option<&Path>) {
+    if let Err(e) = try_show(title, body, folder) {
         log_warn!("弹出通知失败: {}", crate::wide::win_err(&e));
     }
 }
 
-fn try_show(title: &str, body: &str) -> windows::core::Result<()> {
+fn try_show(title: &str, body: &str, folder: Option<&Path>) -> windows::core::Result<()> {
     let doc = XmlDocument::new()?;
-    doc.LoadXml(&HSTRING::from(toast_xml(title, body)))?;
+    doc.LoadXml(&HSTRING::from(toast_xml(title, body, folder)))?;
     let toast = ToastNotification::CreateToastNotification(&doc)?;
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?.Show(&toast)
 }
 
-/// 两行文本的 ToastGeneric 模板。
-fn toast_xml(title: &str, body: &str) -> String {
+/// 两行文本的 ToastGeneric 模板；给了 `folder` 则点击时打开它。
+///
+/// 走协议启动，由系统打开文件夹：核心不必监听点击，退出后点通知中心里的旧通知也有效。
+fn toast_xml(title: &str, body: &str, folder: Option<&Path>) -> String {
+    let launch = folder
+        .map(|dir| {
+            format!(
+                " activationType=\"protocol\" launch=\"{}\"",
+                escape_xml(&file_url(dir))
+            )
+        })
+        .unwrap_or_default();
     format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        "<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
         escape_xml(title),
         escape_xml(body)
     )
+}
+
+/// 绝对路径转成 `file:` 地址。只转义在地址里有特殊含义的字符；中文等原样保留，
+/// 转成百分号编码反而可能被系统按本地代码页解错。
+fn file_url(path: &Path) -> String {
+    let path = path.to_string_lossy().replace('\\', "/");
+    let mut url = String::from(if path.starts_with("//") {
+        "file:"
+    } else {
+        "file:///"
+    });
+    for c in path.chars() {
+        match c {
+            '%' => url.push_str("%25"),
+            ' ' => url.push_str("%20"),
+            '#' => url.push_str("%23"),
+            _ => url.push(c),
+        }
+    }
+    url
 }
 
 /// 文案是内置的，但仍不能把 `&` 之类直接塞进 XML。
@@ -504,7 +554,7 @@ mod tests {
 
     #[test]
     fn toast_xml_embeds_both_lines() {
-        let xml = toast_xml("标题", "正文");
+        let xml = toast_xml("标题", "正文", None);
         assert!(xml.contains("<text>标题</text>"), "{xml}");
         assert!(xml.contains("<text>正文</text>"), "{xml}");
         assert!(
@@ -513,10 +563,31 @@ mod tests {
         );
     }
 
+    #[test]
+    fn folders_become_file_urls() {
+        assert_eq!(
+            file_url(Path::new("D:\\我的 工具\\100% #1")),
+            "file:///D:/我的%20工具/100%25%20%231"
+        );
+        assert_eq!(
+            file_url(Path::new("\\\\server\\share\\ZoneDeck")),
+            "file://server/share/ZoneDeck"
+        );
+    }
+
+    #[test]
+    fn a_toast_with_a_folder_opens_it_on_click() {
+        let xml = toast_xml("标题", "正文", Some(Path::new("D:\\A&B")));
+        assert!(
+            xml.starts_with("<toast activationType=\"protocol\" launch=\"file:///D:/A&amp;B\">"),
+            "{xml}"
+        );
+    }
+
     /// 注入尝试不得撑破 XML 结构。
     #[test]
     fn a_title_that_looks_like_markup_stays_text() {
-        let xml = toast_xml("</text><audio silent=\"true\"/><text>", "正文");
+        let xml = toast_xml("</text><audio silent=\"true\"/><text>", "正文", None);
         assert!(!xml.contains("<audio"), "标记必须被转义: {xml}");
         assert_eq!(xml.matches("<text>").count(), 2, "只该有两段文本: {xml}");
     }

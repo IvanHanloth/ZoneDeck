@@ -99,6 +99,8 @@ pub fn run() {
             core_proc::restart_core,
             core_proc::quit_core,
             commands::system::open_log_dir,
+            commands::system::log_dates,
+            commands::system::read_log,
             commands::system::open_program_dir,
             core_proc::set_hotkeys_enabled,
             commands::hotkeys::start_key_capture,

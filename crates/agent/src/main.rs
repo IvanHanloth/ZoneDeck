@@ -146,6 +146,8 @@ fn main() {
         ));
     }
 
+    let at_login = zonedeck_platform::autostart::launched_at_login(&args);
+
     // 提权重启时等待旧实例释放互斥后再接管。
     let elevated_restart = args
         .iter()
@@ -163,6 +165,10 @@ fn main() {
             ));
         } else if args.iter().any(|a| a == "smoke") {
             logging::warn("已有核心实例在运行，本次启动退出");
+        } else if at_login {
+            // 登录时被启动了两遍（比如既开了自启又在「启动」文件夹放了快捷方式），
+            // 不是用户在找界面，不弹出来。
+            logging::info("登录时重复启动，已有核心实例在运行，本次启动退出");
         } else {
             // 重复双击本该毫无反馈，转为打开配置界面，让用户看见核心确实在跑。
             logging::info("已有核心实例在运行，转为打开配置界面");
@@ -189,6 +195,7 @@ fn main() {
 
     let mut options = AgentOptions::standard(config_path);
     options.preloaded = Some(startup);
+    options.at_login = at_login;
     if args.iter().any(|a| a == "smoke") {
         let ms = args
             .iter()

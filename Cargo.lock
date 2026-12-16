@@ -4180,10 +4180,11 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "verhub-sdk"
-version = "0.2.9"
+version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31606bec590b4eccaab3ed285999a6aa58f395f13dcb8530a382868f095976a2"
+checksum = "b70e97337a068defbd61f51fb568e88d0b867a76eb7913da9214424e1066aeff"
 dependencies = [
+ "chrono",
  "log",
  "os_info",
  "percent-encoding",

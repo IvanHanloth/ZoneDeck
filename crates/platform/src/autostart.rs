@@ -1,10 +1,19 @@
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
-use windows::core::PCWSTR;
+use windows::Win32::System::TaskScheduler::{
+    IExecAction, ITaskService, TASK_RUNLEVEL_HIGHEST, TaskScheduler,
+};
+use windows::Win32::System::Threading::{GetStartupInfoW, STARTF_TITLEISLINKNAME, STARTUPINFOW};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Shell::{
+    FOLDERID_CommonStartup, FOLDERID_Startup, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+};
+use windows::core::{BSTR, Interface, PCWSTR};
 
 use crate::wide::to_wide_null;
 
@@ -14,6 +23,9 @@ pub const TASK_NAME: &str = "ZoneDeckAutostart";
 /// 改名前注册的自启名称，仅用于清理旧残留。
 pub const LEGACY_REG_VALUE_NAME: &str = "Boss Key Application";
 pub const LEGACY_TASK_NAME: &str = "BossKeyAutostart";
+
+/// 自启项拉起核心时带的参数。核心据此得知自己是登录时自动启动的，不该弹出配置界面。
+pub const AUTOSTART_ARG: &str = "autostart";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
@@ -27,6 +39,10 @@ pub enum AutostartError {
     NoExePath,
     #[error("计划任务与注册表方式均失败（可能被安全软件拦截或需要管理员权限）")]
     AllMethodsFailed,
+    #[error(
+        "已有的自启任务需要管理员权限才能改动，原来的自启设置保持不变。请先以管理员身份重启后台服务再试"
+    )]
+    NeedsAdmin,
 }
 
 pub struct Autostart {
@@ -52,17 +68,25 @@ impl Autostart {
         }
     }
 
+    /// 自启是否会拉起本程序，以及走的哪种方式。指向别处的任务或启动项不算：
+    /// 程序挪了位置之后它们多半已经失效。
     pub fn status(&self) -> Option<Method> {
-        if task_exists(&self.task_name) {
-            return Some(Method::TaskScheduler);
-        }
-        if let Some(value) = registry_read(&self.run_subkey, &self.reg_value_name) {
-            let stored = value.trim().trim_matches('"');
-            if Path::new(stored) == self.exe_path {
-                return Some(Method::Registry);
+        match query_task(&self.task_name) {
+            TaskQuery::Found(task) if task.launches(&self.exe_path) => {
+                return Some(Method::TaskScheduler);
             }
+            // 查得到任务、读不出内容：当作有效，免得把好好的自启报成没开。
+            TaskQuery::Unreadable => return Some(Method::TaskScheduler),
+            TaskQuery::Found(_) | TaskQuery::Missing => {}
         }
-        None
+        self.registry_entry()
+            .filter(|entry| same_path(&entry.exe, &self.exe_path))
+            .map(|_| Method::Registry)
+    }
+
+    fn registry_entry(&self) -> Option<LaunchTarget> {
+        registry_read(&self.run_subkey, &self.reg_value_name)
+            .and_then(|value| LaunchTarget::parse(&value))
     }
 
     /// 开启自启：`admin=true` 注册最高权限计划任务，`false` 用普通权限。
@@ -84,15 +108,84 @@ impl Autostart {
             return Ok(Method::TaskScheduler);
         }
 
+        // 换不掉、但原来的任务还会拉起本程序：不能再添一条启动项，否则每次登录都启动两遍。
+        // 典型情形是没有管理员权限时切换「以管理员身份自启」。
+        match query_task(&self.task_name) {
+            TaskQuery::Found(task) if task.launches(&self.exe_path) => {
+                registry_delete(&self.run_subkey, &self.reg_value_name);
+                return if task.highest == admin {
+                    Ok(Method::TaskScheduler)
+                } else {
+                    Err(AutostartError::NeedsAdmin)
+                };
+            }
+            TaskQuery::Unreadable => return Err(AutostartError::NeedsAdmin),
+            TaskQuery::Found(_) | TaskQuery::Missing => {}
+        }
+
         if registry_write(
             &self.run_subkey,
             &self.reg_value_name,
-            &format!("\"{exe}\""),
+            &format!("\"{exe}\" {AUTOSTART_ARG}"),
         ) {
             return Ok(Method::Registry);
         }
 
         Err(AutostartError::AllMethodsFailed)
+    }
+
+    /// 启动时核对已有的自启项，该修的就地修好；没开自启则什么也不做。
+    ///
+    /// - 指向的程序已经不在（挪过位置、换了安装目录）：改为指向本程序。
+    /// - 旧版本留下的、没带 [`AUTOSTART_ARG`] 的：补上参数。
+    /// - 计划任务与启动项同时指向本程序（旧版本切换管理员自启时会留下）：去掉启动项。
+    ///
+    /// 指向另一份仍然存在的程序时不动它，那是用户装的另一份。
+    pub fn repair(&self, admin: bool) -> Repair {
+        let entry = self.registry_entry();
+        let task = match query_task(&self.task_name) {
+            TaskQuery::Found(task) => Some(task),
+            TaskQuery::Missing => None,
+            TaskQuery::Unreadable => return Repair::NotNeeded,
+        };
+
+        if let Some(task) = &task
+            && task.launches(&self.exe_path)
+        {
+            let duplicated = entry
+                .as_ref()
+                .is_some_and(|e| same_path(&e.exe, &self.exe_path))
+                && registry_delete(&self.run_subkey, &self.reg_value_name);
+            // 按任务现有的权限重建，不趁机改动它。没有权限重建时照旧能用，不算失败，
+            // 因此补没补上要回读才知道。
+            let updated = !task.target.has_autostart_arg()
+                && self.enable(task.highest).is_ok()
+                && matches!(
+                    query_task(&self.task_name),
+                    TaskQuery::Found(task) if task.target.has_autostart_arg()
+                );
+            return if duplicated || updated {
+                Repair::Done
+            } else {
+                Repair::NotNeeded
+            };
+        }
+        // 任务指向别处时，能拉起本程序的只剩启动项。
+        let stale_task = task.as_ref().is_some_and(|t| t.target.is_gone());
+        let needs_entry_fix = entry.as_ref().is_some_and(|e| {
+            e.is_gone() || (same_path(&e.exe, &self.exe_path) && !e.has_autostart_arg())
+        });
+        // 失效的任务删不掉、已改用启动项顶上的，不必每次启动都再试。
+        let covered = entry
+            .as_ref()
+            .is_some_and(|e| same_path(&e.exe, &self.exe_path) && e.has_autostart_arg());
+        if task.is_some() && !stale_task || covered || !(stale_task || needs_entry_fix) {
+            return Repair::NotNeeded;
+        }
+        match self.enable(admin) {
+            Ok(_) => Repair::Done,
+            Err(e) => Repair::Failed(e),
+        }
     }
 
     pub fn disable(&self) {
@@ -101,6 +194,151 @@ impl Autostart {
         }
         registry_delete(&self.run_subkey, &self.reg_value_name);
     }
+}
+
+/// [`Autostart::repair`] 的结果。
+#[derive(Debug)]
+pub enum Repair {
+    /// 没开自启，或已有的自启项没有问题。
+    NotNeeded,
+    Done,
+    Failed(AutostartError),
+}
+
+/// 一条自启项会执行什么。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LaunchTarget {
+    exe: String,
+    args: String,
+}
+
+impl LaunchTarget {
+    /// 拆开启动项的命令行。旧版写过不带引号的路径，那时没有参数，整串都是路径。
+    fn parse(command: &str) -> Option<Self> {
+        let command = command.trim();
+        let (exe, args) = match command.strip_prefix('"') {
+            Some(rest) => rest.split_once('"').unwrap_or((rest, "")),
+            None => (command, ""),
+        };
+        (!exe.is_empty()).then(|| Self {
+            exe: exe.to_string(),
+            args: args.trim().to_string(),
+        })
+    }
+
+    fn has_autostart_arg(&self) -> bool {
+        self.args.split_whitespace().any(|a| a == AUTOSTART_ARG)
+    }
+
+    /// 指向的程序确实已经不在。查不出来（如移动硬盘没插、没有权限）不算。
+    fn is_gone(&self) -> bool {
+        let path = Path::new(&self.exe);
+        let drive_present = path.ancestors().last().is_some_and(Path::exists);
+        drive_present && matches!(path.try_exists(), Ok(false))
+    }
+}
+
+/// 两个路径是否相同，不区分大小写。
+fn same_path(stored: &str, exe: &Path) -> bool {
+    exe.to_str()
+        .is_some_and(|exe| stored.to_lowercase() == exe.to_lowercase())
+}
+
+/// 一个已注册的计划任务。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TaskInfo {
+    target: LaunchTarget,
+    /// 以最高权限运行。
+    highest: bool,
+}
+
+impl TaskInfo {
+    fn launches(&self, exe: &Path) -> bool {
+        same_path(&self.target.exe, exe)
+    }
+}
+
+#[derive(Debug)]
+enum TaskQuery {
+    Missing,
+    Found(TaskInfo),
+    /// 任务在，但读不出它执行什么。
+    Unreadable,
+}
+
+/// 读取计划任务执行什么。走 COM 而不是解析 `schtasks` 的输出：后者按控制台代码页编码，
+/// 路径里的中文会变样。
+fn query_task(task_name: &str) -> TaskQuery {
+    let read = || -> windows::core::Result<TaskInfo> {
+        unsafe {
+            let service: ITaskService =
+                CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+            let none = VARIANT::default();
+            service.Connect(&none, &none, &none, &none)?;
+            let definition = service
+                .GetFolder(&BSTR::from("\\"))?
+                .GetTask(&BSTR::from(task_name))?
+                .Definition()?;
+            let mut level = Default::default();
+            definition.Principal()?.RunLevel(&mut level)?;
+            let action: IExecAction = definition.Actions()?.get_Item(1)?.cast()?;
+            let (mut exe, mut args) = (BSTR::new(), BSTR::new());
+            action.Path(&mut exe)?;
+            action.Arguments(&mut args)?;
+            Ok(TaskInfo {
+                target: LaunchTarget {
+                    exe: exe.to_string().trim().trim_matches('"').to_string(),
+                    args: args.to_string(),
+                },
+                highest: level == TASK_RUNLEVEL_HIGHEST,
+            })
+        }
+    };
+    match crate::com::with_mta(read) {
+        Ok(info) => TaskQuery::Found(info),
+        Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => TaskQuery::Missing,
+        // 任务计划服务不可用等情形，退回只问在不在。
+        Err(_) if task_exists(task_name) => TaskQuery::Unreadable,
+        Err(_) => TaskQuery::Missing,
+    }
+}
+
+/// 本进程是不是登录时自动启动的：由自启项拉起，或由「启动」文件夹里的快捷方式拉起。
+pub fn launched_at_login(args: &[String]) -> bool {
+    args.iter().any(|a| a == AUTOSTART_ARG)
+        || launching_shortcut().is_some_and(|link| in_startup_folder(&link, &startup_folders()))
+}
+
+/// 拉起本进程的快捷方式；不是从快捷方式启动的为 `None`。
+fn launching_shortcut() -> Option<PathBuf> {
+    let mut info = STARTUPINFOW::default();
+    unsafe {
+        GetStartupInfoW(&mut info);
+        // 带这个标志时，标题一栏放的是快捷方式的路径。
+        if !info.dwFlags.contains(STARTF_TITLEISLINKNAME) || info.lpTitle.is_null() {
+            return None;
+        }
+        info.lpTitle.to_string().ok().map(PathBuf::from)
+    }
+}
+
+/// 当前用户与所有用户的「启动」文件夹。
+fn startup_folders() -> Vec<PathBuf> {
+    [FOLDERID_Startup, FOLDERID_CommonStartup]
+        .iter()
+        .filter_map(|id| unsafe {
+            let raw = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+            let path = raw.to_string().ok().map(PathBuf::from);
+            CoTaskMemFree(Some(raw.0 as *const _));
+            path
+        })
+        .collect()
+}
+
+fn in_startup_folder(link: &Path, folders: &[PathBuf]) -> bool {
+    link.parent()
+        .and_then(Path::to_str)
+        .is_some_and(|dir| folders.iter().any(|f| same_path(dir, f)))
 }
 
 /// 登录时上报匿名用量的启动项名称。
@@ -466,6 +704,7 @@ fn task_xml(exe: &str, user_id: &str, run_level: RunLevel) -> String {
   <Actions Context="Author">
     <Exec>
       <Command>{exe}</Command>
+      <Arguments>{AUTOSTART_ARG}</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -512,7 +751,7 @@ fn task_create(task_name: &str, exe: &str, level: RunLevel) -> bool {
         return true;
     }
     // 回退到老式命令行注册。
-    let tr = format!("\"{exe}\"");
+    let tr = format!("\"{exe}\" {AUTOSTART_ARG}");
     schtasks(&[
         "/Create",
         "/F",
@@ -671,8 +910,182 @@ mod tests {
         assert_eq!(auto.status(), None, "disable 后 status 应为 None");
     }
 
+    /// 注册一个指向 `exe` 的任务；`args` 为空则模拟旧版本留下的任务。
+    /// 不带登录触发器：带了就要管理员权限，普通权限下跑测试会注册不上。
+    fn register(task_name: &str, exe: &str, args: &str) {
+        let user = current_user().expect("测试环境应能取到当前用户");
+        let xml = task_xml(exe, &user, RunLevel::Least).replace(
+            &format!("<Arguments>{AUTOSTART_ARG}</Arguments>"),
+            &format!("<Arguments>{args}</Arguments>"),
+        );
+        let (head, rest) = xml.split_once("<Triggers>").unwrap();
+        let (_, tail) = rest.split_once("</Triggers>").unwrap();
+        let xml = format!("{head}<Triggers />{tail}");
+        assert!(task_create_from_xml(task_name, &xml), "应能注册测试任务");
+    }
+
+    fn found(task_name: &str) -> TaskInfo {
+        match query_task(task_name) {
+            TaskQuery::Found(task) => task,
+            other => panic!("应能读出任务: {other:?}"),
+        }
+    }
+
+    fn autostart(task_name: &str, reg_name: &str) -> Autostart {
+        Autostart {
+            task_name: task_name.to_string(),
+            run_subkey: TEST_SUBKEY.to_string(),
+            reg_value_name: reg_name.to_string(),
+            exe_path: std::env::current_exe().unwrap(),
+        }
+    }
+
+    const GONE: &str = r"C:\ZoneDeckTest 已搬走\ZoneDeck.exe";
+
+    #[test]
+    fn a_task_pointing_elsewhere_is_not_our_autostart() {
+        let name = "ZoneDeckTest_PointsElsewhere";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new("PointsElsewhere");
+        let auto = autostart(name, "PointsElsewhere");
+        register(name, GONE, "");
+        assert_eq!(found(name).target.exe, GONE, "中文路径应原样读出");
+        assert_eq!(auto.status(), None, "任务在，但拉起的不是本程序");
+    }
+
+    #[test]
+    fn repair_repoints_a_task_whose_program_is_gone() {
+        let name = "ZoneDeckTest_RepairGone";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new("RepairGone");
+        let auto = autostart(name, "RepairGone");
+        register(name, GONE, "");
+        assert!(matches!(auto.repair(false), Repair::Done));
+        // 普通权限换不掉任务时会改用启动项，两种都算修好。
+        assert!(auto.status().is_some());
+        assert!(
+            matches!(auto.repair(false), Repair::NotNeeded),
+            "修过一次就够，不能每次启动都重来"
+        );
+    }
+
+    #[test]
+    fn repair_drops_the_duplicate_entry_and_adds_the_missing_argument() {
+        let name = "ZoneDeckTest_RepairDuplicate";
+        let reg = "RepairDuplicate";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new(reg);
+        let auto = autostart(name, reg);
+        let exe = auto.exe_path.to_str().unwrap();
+        register(name, exe, "");
+        registry_write(TEST_SUBKEY, reg, &format!("\"{exe}\""));
+
+        assert!(matches!(auto.repair(false), Repair::Done));
+        assert_eq!(registry_read(TEST_SUBKEY, reg), None, "只该剩计划任务一条");
+        assert_eq!(auto.status(), Some(Method::TaskScheduler));
+    }
+
+    #[test]
+    fn repair_leaves_another_existing_copy_alone() {
+        let name = "ZoneDeckTest_RepairOther";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new("RepairOther");
+        let auto = autostart(name, "RepairOther");
+        let other = r"C:\Windows\System32\where.exe";
+        register(name, other, "");
+        assert!(matches!(auto.repair(false), Repair::NotNeeded));
+        assert_eq!(found(name).target.exe, other);
+    }
+
+    #[test]
+    fn repair_fixes_registry_entries_and_ignores_a_disabled_autostart() {
+        let name = "ZoneDeckTest_RepairRegistry";
+        let reg = "RepairRegistry";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new(reg);
+        let auto = autostart(name, reg);
+        assert!(matches!(auto.repair(false), Repair::NotNeeded));
+        assert_eq!(auto.status(), None, "没开自启就不该替用户打开");
+
+        registry_write(TEST_SUBKEY, reg, &format!("\"{GONE}\""));
+        assert_eq!(auto.status(), None);
+        assert!(matches!(auto.repair(false), Repair::Done));
+        assert!(auto.status().is_some());
+    }
+
+    /// 普通权限换不成最高权限的任务：不得另写一条启动项，否则每次登录都启动两遍。
+    #[test]
+    fn failing_to_raise_the_task_never_leaves_two_entries() {
+        let name = "ZoneDeckTest_NoDuplicate";
+        let reg = "NoDuplicate";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new(reg);
+        let auto = autostart(name, reg);
+        register(name, auto.exe_path.to_str().unwrap(), AUTOSTART_ARG);
+        match auto.enable(true) {
+            // 以管理员身份跑测试时换得成。
+            Ok(method) => assert_eq!(method, Method::TaskScheduler),
+            Err(e) => assert!(matches!(e, AutostartError::NeedsAdmin), "{e}"),
+        }
+        assert_eq!(registry_read(TEST_SUBKEY, reg), None);
+        assert_eq!(auto.status(), Some(Method::TaskScheduler), "原来的自启还在");
+    }
+
+    #[test]
+    fn launch_targets_are_parsed_from_every_format_we_have_written() {
+        let parse = |s: &str| LaunchTarget::parse(s).unwrap();
+        let exe = r"C:\Tools & Games\ZoneDeck.exe";
+        for old in [format!("\"{exe}\""), exe.to_string()] {
+            assert_eq!(parse(&old).exe, exe);
+            assert!(!parse(&old).has_autostart_arg());
+        }
+        let new = parse(&format!("\"{exe}\" {AUTOSTART_ARG}"));
+        assert_eq!(new.exe, exe);
+        assert!(new.has_autostart_arg());
+        assert_eq!(LaunchTarget::parse("  "), None);
+    }
+
+    #[test]
+    fn a_program_on_an_absent_drive_is_not_gone() {
+        let target = |exe: &str| LaunchTarget {
+            exe: exe.to_string(),
+            args: String::new(),
+        };
+        assert!(target(GONE).is_gone());
+        assert!(!target(std::env::current_exe().unwrap().to_str().unwrap()).is_gone());
+        if let Some(drive) = ('D'..='Z')
+            .rev()
+            .find(|d| !Path::new(&format!("{d}:\\")).exists())
+        {
+            assert!(
+                !target(&format!(r"{drive}:\ZoneDeck\ZoneDeck.exe")).is_gone(),
+                "移动硬盘没插上，不能当成程序没了"
+            );
+        }
+    }
+
+    #[test]
+    fn only_shortcuts_in_the_startup_folder_count_as_login_launches() {
+        let folders = startup_folders();
+        assert!(!folders.is_empty(), "应能取到「启动」文件夹");
+        assert!(in_startup_folder(
+            &folders[0].join("ZoneDeck.lnk"),
+            &folders
+        ));
+        assert!(!in_startup_folder(
+            Path::new(r"C:\Users\me\Desktop\ZoneDeck.lnk"),
+            &folders
+        ));
+        assert!(launched_at_login(&["x".into(), AUTOSTART_ARG.into()]));
+        assert!(!launched_at_login(&["x".into()]));
+    }
+
     #[test]
     fn nonexistent_task_is_not_reported() {
+        assert!(matches!(
+            query_task("ZoneDeckTest_DefinitelyNotExists_42"),
+            TaskQuery::Missing
+        ));
         assert!(!task_exists("ZoneDeckTest_DefinitelyNotExists_42"));
     }
 

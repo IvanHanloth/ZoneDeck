@@ -88,7 +88,7 @@ Click **Configure** to open them. The header reads "Workspaces › name › page
 With **Add new windows to this workspace** turned on, windows you open in this workspace that aren't bound become its **temporary windows**: they are put away when you leave the workspace and appear again when you come back.
 
 - It is on by default for the default workspace of a fresh installation and for every workspace you create. For the default workspace you get when upgrading from v3 it is off, so that windows don't start disappearing on your first switch after the upgrade.
-- The hide hotkey, mouse gestures and idle auto-hide go by bindings only and **do not** hide temporary windows. The exception is the foreground window you are using, which is hidden along with the others by default. You can turn this off in the [hiding options](/en/guide/hiding#also-hide-the-foreground-window).
+- The hide hotkey, mouse gestures and idle auto-hide go by bindings only and **do not** hide temporary windows. The exception is the foreground window you are using when **Also hide the foreground window** is turned on in the [hiding options](/en/guide/hiding#also-hide-the-foreground-window).
 - A window stops being temporary when it closes. Exiting or restarting the background service also clears the list.
 - Windows that are never added: those open before ZoneDeck started, those already bound to any workspace or window group, pinned windows, programs set to skip hiding in the whitelist, and dependent windows such as dialogs.
 

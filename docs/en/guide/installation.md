@@ -49,7 +49,7 @@ Settings, logs and statistics are kept in one folder, called the **data folder**
 | Installer | `%APPDATA%\ZoneDeck` |
 | Portable | The program folder. Copy the whole folder and you take all your settings with you |
 
-**Open log folder** in the status bar of the settings window opens the `logs` folder inside the data folder.
+To open the `logs` folder inside the data folder, click **View logs** in the status bar of the settings window, then **Open log folder**.
 
 ::: info If the portable folder isn't writable
 If you put the portable edition in `C:\Program Files` or on a read-only drive, settings are stored in `%APPDATA%\ZoneDeck` instead, and the settings window explains why under "Where your settings are stored". Everything still works; the settings just no longer travel with the folder.

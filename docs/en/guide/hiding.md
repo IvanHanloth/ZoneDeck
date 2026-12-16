@@ -17,11 +17,11 @@ It appears in two places:
 | Section | Setting | Default | Available for window groups |
 | --- | --- | :---: | :---: |
 | General | [Mute after hiding](#mute-after-hiding) | On | Yes |
-| General | [Also hide the foreground window](#also-hide-the-foreground-window) | On | No |
+| General | [Also hide the foreground window](#also-hide-the-foreground-window) | Off | No |
 | General | [Pause playback as well](#pause-playback-as-well) | Off | Yes |
 | General | [Resume playback on restore](#pause-playback-as-well) | Off | Yes |
 | General | [Minimize windows before hiding](#minimize-windows-before-hiding) | Off | Yes |
-| General | [Also hide the apps' tray icons](#also-hide-the-apps-tray-icons) | Off | Yes |
+| General | [Also hide the apps' tray icons](#also-hide-the-apps-tray-icons) | On | Yes |
 | ZoneDeck itself | [Also hide the tray icon, Also hide the settings window](#zonedeck-itself) | Off | No |
 
 A window group handles only the windows bound to it, so it doesn't have **Also hide the foreground window** or the **ZoneDeck itself** settings.
@@ -41,7 +41,7 @@ To keep a program from being muted, tick **Mute** under **Skip** in the [whiteli
 
 ### Also hide the foreground window
 
-Hides the foreground window you are using in addition to the bound windows, for when you hadn't bound the window you are looking at. It comes back with the others.
+Hides the foreground window you are using in addition to the bound windows, for when you hadn't bound the window you are looking at. It comes back with the others. Off by default on a fresh installation; keeps its value when you upgrade from v3.
 
 This setting doesn't cause the foreground window to be put away when you switch workspaces.
 

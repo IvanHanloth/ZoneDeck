@@ -166,9 +166,13 @@ export async function setAutostart(enabled, admin) {
     // 计划任务可能回退到注册表。
     await refreshAutostart();
     toast(t(enabled ? "state.autostartOn" : "state.autostartOff"));
+    return true;
   } catch (err) {
-    app.autostart = !enabled; // 失败回滚
     toast(t("state.autostartFailed", { err }), true);
+    app.autostart = !enabled; // 失败回滚
+    // 再以实际状态为准：只改管理员权限失败时，原来的自启仍然开着。
+    await refreshAutostart().catch(() => {});
+    return false;
   }
 }
 

@@ -88,7 +88,12 @@ pub async fn set_always_admin(enabled: bool) -> Result<bool, String> {
         match run_as_admin_wait(&exe, &format!("{ADMIN_TASK_ARG} {action}")) {
             None => Ok(false),
             Some(0) => Ok(true),
-            Some(code) => Err(format!("exit code {code}")),
+            // 管理员身份下 schtasks 仍失败，实测多为安全软件拦截了最高权限任务
+            // （schtasks 只报 Unspecified error），提示用户去放行。
+            Some(code) => Err(i18n::tf(
+                Msg::ErrElevatedTaskRejected,
+                &[("code", &code.to_string())],
+            )),
         }
     })
     .await
@@ -109,6 +114,24 @@ pub async fn open_log_dir() -> Result<(), String> {
         let dir = log_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         zonedeck_platform::shell::open(&dir.to_string_lossy())
+    })
+    .await
+}
+
+/// 日志阅读器一次最多读取的字节数，超出时只取最新的部分。
+const LOG_VIEW_MAX: u64 = 4 * 1024 * 1024;
+
+/// 有日志的日期（`YYYY-MM-DD`），从新到旧。
+#[tauri::command]
+pub async fn log_dates() -> Vec<String> {
+    blocking(|| zonedeck_platform::logging::log_dates(&log_dir())).await
+}
+
+/// 某一天的日志；`date` 省略时取全部日期。
+#[tauri::command]
+pub async fn read_log(date: Option<String>) -> zonedeck_platform::logging::LogPage {
+    blocking(move || {
+        zonedeck_platform::logging::read_entries(&log_dir(), date.as_deref(), LOG_VIEW_MAX)
     })
     .await
 }

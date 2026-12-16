@@ -67,7 +67,7 @@ No. ZoneDeck restores only the windows it has hidden itself. Windows that a prog
 
 ### Can it hide other programs' tray icons?
 
-Yes. Turn on [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons), and the icons disappear along with the windows. To keep an icon from ever showing, see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
+Yes. [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons) is on by default, so the icons disappear along with the windows. To keep an icon from ever showing, see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
 
 ### The enhanced freezing switch is grayed out
 
