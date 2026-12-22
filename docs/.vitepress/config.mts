@@ -299,9 +299,9 @@ export default defineConfig(async () => {
             text: '在 GitHub 上编辑此页',
           },
           footer: {
-              message: '基于 MIT 许可发布 · <a href="/privacy">隐私声明</a>',
+              message: '基于 GPL-3.0 许可发布 · <a href="/privacy">隐私声明</a>',
             copyright:
-              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a> All Rights Reserved.',
+              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a>',
           },
           docFooter: { prev: '上一页', next: '下一页' },
           outline: { label: '页面导航', level: [2, 3] },
@@ -380,9 +380,9 @@ export default defineConfig(async () => {
             text: 'Edit this page on GitHub',
           },
           footer: {
-              message: 'Released under the MIT License · <a href="/en/privacy">Privacy Statement</a>',
+              message: 'Released under the GPL-3.0 License · <a href="/en/privacy">Privacy Statement</a>',
             copyright:
-              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a> All Rights Reserved.',
+              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a>',
           },
             // 与另两种语言取齐：默认只收 h2，隐私声明这类只有 h3 的页面大纲会是空的。
             // 其余文案用 VitePress 的英文默认值，无须逐条覆盖。
@@ -455,9 +455,9 @@ export default defineConfig(async () => {
             text: '在 GitHub 上編輯此頁',
           },
           footer: {
-              message: '基於 MIT 授權條款發布 · <a href="/zh-tw/privacy">隱私權聲明</a>',
+              message: '基於 GPL-3.0 授權條款發布 · <a href="/zh-tw/privacy">隱私權聲明</a>',
             copyright:
-              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a> All Rights Reserved.',
+              'Copyright © 2022-present <a href="https://www.ivan-hanloth.cn">IvanHanloth</a>',
           },
           docFooter: { prev: '上一頁', next: '下一頁' },
           outline: { label: '本頁導覽', level: [2, 3] },

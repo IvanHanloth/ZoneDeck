@@ -133,4 +133,13 @@ Where possible, link the **issue, pull request and project** together for unifie
 
 ## License
 
-This project is released under the **MIT** license. By contributing, you agree that your code is released under the same license.
+This project is released under the **GPL-3.0** license.
+
+### Contributor agreement
+
+External contributors must sign the [ZoneDeck Individual Contributor Assignment Agreement](https://github.com/IvanHanloth/ZoneDeck/blob/main/CLA.md) before their first pull request can be merged. Under that agreement, the economic rights of copyright in contributions are assigned to the project owner, who may use them under any license terms, including commercial and proprietary licenses. Contributors may continue to use the project under its public license.
+
+When submitting your first pull request, follow the link provided by the CLA check and sign with your GitHub account. Each version of the agreement needs to be signed only once. Pull requests from contributors who have not signed will not be merged.
+
+- **Work for an employer**: where an employer or other third party holds rights in a contribution, its written authorization must be obtained in advance.
+- **Third-party content**: state its source, rights holder and applicable license in the pull request, and ensure that the license is compatible with GPL-3.0.

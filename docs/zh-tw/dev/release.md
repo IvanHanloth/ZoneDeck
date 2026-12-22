@@ -40,6 +40,7 @@ dist/
 │   ├── config.exe                 設定介面（前端已內嵌，自包含）
 │   ├── cleanup.ps1                殘留資料清理指令碼（可攜版沒有解除安裝程式）
 │   ├── LICENSE.txt
+│   ├── NOTICE.txt
 │   ├── README.md                  简体中文
 │   ├── README.en.md               English
 │   └── README.zh-TW.md            繁體中文
