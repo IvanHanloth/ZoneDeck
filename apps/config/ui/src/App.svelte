@@ -19,6 +19,7 @@
   import RestoreWindowsModal from "./components/modals/RestoreWindows.svelte";
   import LogViewerModal from "./components/modals/LogViewer.svelte";
   import UpdateModal from "./components/modals/Update.svelte";
+  import SurveyModal from "./components/modals/Survey.svelte";
   import AnnouncementModal from "./components/modals/Announcement.svelte";
   import ErrorReportModal from "./components/modals/ErrorReport.svelte";
   import DataNoticeModal from "./components/modals/DataNotice.svelte";
@@ -37,6 +38,7 @@ import {loadAll} from "./lib/stores/session.svelte.js";
 import {maybeOpenOnboarding, onboarding} from "./lib/stores/onboarding.svelte.js";
 import {analyticsUnanswered, privacyNoticeDue, trackFeatures} from "./lib/stores/telemetry.svelte.js";
 import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/stores/updates.svelte.js";
+import {listenSurveys, receiveSurvey} from "./lib/stores/surveys.svelte.js";
   import { flush as flushAnalytics, track } from "./lib/services/analytics.js";
   import { resolve, setLangPref, t } from "./lib/stores/i18n.svelte.js";
   import { applyTheme, loadPreference } from "./lib/ui/theme.js";
@@ -64,7 +66,10 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     setLangPref(pref);
     const applied = resolve(pref, globalThis.navigator?.language);
     if (appliedLang === applied) return;
-    if (appliedLang !== null) refreshLocalizedContent();
+    if (appliedLang !== null) {
+      refreshLocalizedContent();
+      listenSurveys();
+    }
     appliedLang = applied;
   });
 
@@ -114,6 +119,8 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
       autoSaveReady = true;
       // 有待走的新手引导就先走引导；匿名统计的征询与新公告都等引导结束，不叠在它上面。
       maybeOpenOnboarding();
+      // 排在埋点之前：以事件触发的调查，登记之前的事件不算数。
+      listenSurveys();
       // 配置读完才知道用户授权没有，埋点一律排在它后面。
       trackFeatures();
       checkForUpdate();
@@ -124,6 +131,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
     const stopPolling = startStatusPolling(2000);
     const stopRestoreEvent = onAppEvent("open-restore", openRestoreTool);
     const stopAboutEvent = onAppEvent("open-about", openAboutTab);
+    const stopSurveyEvent = onAppEvent("survey", (e) => receiveSurvey(e.payload));
 
     // 首次启动时若核心未运行则自动拉起。
     refreshStatus().then(() => {
@@ -154,6 +162,7 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
       stopPolling();
       stopRestoreEvent();
       stopAboutEvent();
+      stopSurveyEvent();
       // 清理挂在注册的 promise 上，卸载先于注册完成时监听器也能解除。
       resizedReg.then((fn) => fn());
       closeReg.then((fn) => fn());
@@ -238,6 +247,8 @@ import {checkForUpdate, loadAnnouncements, refreshLocalizedContent} from "./lib/
 
   <RestoreWindowsModal bind:open={app.restoreOpen} />
   <LogViewerModal />
+  <!-- 只在没有别的对话框时弹出，所以排在前面：之后弹出的都盖在它上面 -->
+  <SurveyModal />
   <AnnouncementModal />
   <DataNoticeModal />
   {#if !onboarding.open}

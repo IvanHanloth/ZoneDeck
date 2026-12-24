@@ -76,7 +76,11 @@ export async function setAnalyticsConsent(granted, source) {
   await analytics.setConsent(granted);
   const held = heldOnboarding;
   heldOnboarding = null;
-  if (!granted) return;
+  if (!granted) {
+    // 调查跟着统计走，退出后没作答的也不再弹。
+    app.surveys = [];
+    return;
+  }
   if (held) analytics.track("onboarding_done", held);
   if (firstYes) analytics.track("analytics_consent", { source });
   // 首次征询排在启动埋点之后，同意了就把这次的快照补上。

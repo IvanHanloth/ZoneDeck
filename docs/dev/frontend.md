@@ -35,7 +35,7 @@ apps/config/ui/
 │   │   ├── stores/         应用状态（$state），按主题分文件
 │   │   ├── ui/             导航清单、主题、窗口材质、Markdown 渲染、弹窗与列表的键盘处理、输入修正
 │   │   ├── ipc/            Tauri 桥接；mock.js 只在浏览器预览时提供数据
-│   │   └── services/       verhub（更新 / 公告 / 反馈）、analytics（匿名统计）、links（隐私声明等链接）
+│   │   └── services/       verhub（更新 / 公告 / 反馈 / 调查）、analytics（匿名统计）、links（隐私声明等链接）
 │   └── locales/            三语文案 catalog（zh-CN.js / en.js / zh-TW.js）
 ├── vite.config.js
 └── svelte.config.js
@@ -50,7 +50,7 @@ apps/config/ui/
 | `widgets/` 单独设置 | `OverrideBadge`、`OverrideRevert`、`OverriddenBy` |
 | `widgets/` 其他 | `GuardCard`（访问密码）、`GuardMark`（锁标记）、`WhitelistList`、`PowerStatsCard`、`Markdown` |
 | `modals/` 工作区 | `DeckManager`（管理）、`PinnedWindows`（常驻窗口）、`GuardSetup`、`GuardVerify`、`BroadRegex`、`RestoreWindows` |
-| `modals/` 更新与反馈 | `Update`、`Changelog`、`Announcement`、`AnnouncementList`、`Feedback`、`ErrorReport` |
+| `modals/` 更新与反馈 | `Update`、`Changelog`、`Announcement`、`AnnouncementList`、`Feedback`、`Survey`、`ErrorReport` |
 | `modals/` 声明 | `AnalyticsConsent`、`PrivacyNotice`、`DataNotice`（便携版数据位置）、`License` |
 | `fluent/` | `SettingsGroup`、`SettingsCard`、`SettingsExpander`、`ToggleSwitch`、`CheckBox`、`ComboBox`、`TextBox`、`SegmentedControl`、`Flyout`、`ListboxFlyout`、`ContentDialog`、`InfoBar` |
 
@@ -60,8 +60,8 @@ apps/config/ui/
 | --- | --- |
 | `domain/` 工作区 | `decks`、`bindings`、`grouping`、`temporary`、`guard`、`scope`、`scopeView`、`gestures` |
 | `domain/` 输入 | `hotkey`、`capture`（独占键盘）、`recorder`（录制状态机）、`regexcheck` |
-| `domain/` 其他 | `autosave`、`coreSync`、`search`、`powerstats`、`onboarding` 及各步骤的 `onboarding*` |
-| `stores/` | `app`、`core`、`decks`、`editing`、`override`、`save`、`guard`、`temporary`、`windows`、`onboarding`、`i18n`、`keylabels`、`toast`、`updates`、`telemetry`、`session`、`backdrop` |
+| `domain/` 其他 | `autosave`、`coreSync`、`search`、`powerstats`、`survey`、`onboarding` 及各步骤的 `onboarding*` |
+| `stores/` | `app`、`core`、`decks`、`editing`、`override`、`save`、`guard`、`temporary`、`windows`、`onboarding`、`i18n`、`keylabels`、`toast`、`updates`、`surveys`、`telemetry`、`session`、`backdrop` |
 
 ## 两层导航
 

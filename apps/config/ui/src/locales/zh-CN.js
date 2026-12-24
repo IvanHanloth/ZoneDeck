@@ -732,6 +732,16 @@ export default {
   "announce.pinned": "置顶",
   "announce.gotIt": "知道了",
 
+  "survey.optional": "选填",
+  "survey.yes": "是",
+  "survey.no": "否",
+  "survey.maxSelections": "最多选 {n} 项",
+  "survey.privacy": "请不要填写姓名、联系方式等个人信息。",
+  "survey.skip": "跳过",
+  "survey.submit": "提交",
+  "survey.thanks": "已收到，谢谢！",
+  "survey.failed": "提交失败：{err}",
+
   "consent.title": "ZoneDeck 匿名使用统计",
   "consent.heading": "在使用过程中帮助 ZoneDeck 变得更好！",
   "consent.intro": "是否愿意分享匿名的功能使用情况？数据会按照隐私声明进行匿名化处理。选「不参与」不影响任何功能，之后也可以在「通用设置 → 隐私」里随时更改。",

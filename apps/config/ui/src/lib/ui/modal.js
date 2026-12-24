@@ -1,9 +1,24 @@
 // 对话框与弹出层的层栈，以及对话框的焦点工具。
 
+import { createSubscriber } from "svelte/reactivity";
+
 const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
 
 /** 已打开的层（对话框与弹出层），后打开的在末尾。 */
 const layers = [];
+
+/** 层栈有变化时通知读过 {@link anyLayerOpen} 的 effect；没人在读时是空操作。 */
+let notify = () => {};
+const subscribe = createSubscriber((update) => {
+  notify = update;
+  return () => (notify = () => {});
+});
+
+/** 有没有打开着的对话框或弹出层；在 effect 里读会随开合重新执行。 */
+export function anyLayerOpen() {
+  subscribe();
+  return layers.length > 0;
+}
 
 /**
  * 登记一层：`top()` 判断它是否在最上层（Esc 只归最上层），`close()` 出栈（可重复调用）。
@@ -12,12 +27,15 @@ const layers = [];
 export function openLayer({ popup = false } = {}) {
   const layer = { popup };
   layers.push(layer);
+  notify();
   return {
     top: () => layers.at(-1) === layer,
     topModal: () => layers.findLast((l) => !l.popup) === layer,
     close() {
       const i = layers.indexOf(layer);
-      if (i >= 0) layers.splice(i, 1);
+      if (i < 0) return;
+      layers.splice(i, 1);
+      notify();
     },
   };
 }

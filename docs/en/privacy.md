@@ -1,6 +1,6 @@
 # ZoneDeck Privacy Statement
 
-**Last updated: 23 December 2026**
+**Last updated: 24 December 2026**
 
 Your privacy matters to us. This privacy statement explains what data ZoneDeck (the "app") processes, how it processes
 that data, and what it is used for. The app is developed and maintained by an individual developer, **Ivan Hanloth**,
@@ -59,6 +59,13 @@ The data we collect and send comprises:
     **The statistics never include the names of your workspaces or window groups, the contents of your rules, or any
     access password you set or enter.**
 
+* **Quick surveys**: only after you agree to take part in anonymous usage statistics, the app may occasionally show a
+  short survey of one to three questions, which you can simply skip. To find out whether a survey applies to you, the
+  app sends the anonymous identifier, app version, interface language, platform and OS version to the server. **Your answers are
+  sent only after you click "Submit"**, and are linked to the same anonymous identifier; please do not include personal
+  information in them. Showing, skipping and submitting a survey are each recorded once, without your answers. If you
+  are offline, undelivered answers are kept on your device and sent automatically later.
+
 * **Error reports and feedback**:
     * **Error logs**: the fault log shown when the app fails, used to trace the problem, **sent only after you click
       "Report to developer"**.
@@ -94,6 +101,7 @@ Specifically, we use the limited data collected above for the following purposes
 
 * **Product improvement and development**: if you choose to take part in anonymous usage statistics, we use that data to
   analyse how popular each feature is, so we can make informed decisions and keep improving the product.
+  Survey answers are used for this purpose only.
 
 * **Customer support and troubleshooting**: when you send us an error report or feedback yourself, we use it to diagnose
   faults, fix defects and keep the service secure, and to reply to you if you have left contact details.
@@ -103,7 +111,7 @@ Specifically, we use the limited data collected above for the following purposes
 As a rule, we do not share your data with third parties. To provide updates, statistics and feedback, however, we rely
 on trusted third parties, and in specific circumstances we may disclose data:
 
-* **Verhub**: update checking, statistics, and the receipt of error reports and feedback are all provided and processed
+* **Verhub**: update checking, statistics, quick surveys, and the receipt of error reports and feedback are all provided and processed
   by the Verhub service (`https://verhub.hanloth.cn`). These network requests inevitably generate IP address and access
   log records. The detailed rules governing that data are set out in
   the [Verhub Privacy Policy](https://verhub.hanloth.cn/terms/privacy-policy).
@@ -125,8 +133,8 @@ You have complete control over your own data and can manage it at any time:
   all local data completely.
 
 * **Controlling diagnostic and statistics data**: you can withdraw your consent at any time under "General settings →
-  Privacy → Anonymous usage statistics". Once the option is off, the app stops sending any statistics and deletes the
-  anonymous identifier from your device.
+  Privacy → Anonymous usage statistics". Once the option is off, the app stops sending any statistics, no longer shows
+  surveys, and deletes the anonymous identifier, survey records and undelivered answers from your device.
 
 * **Exercising other data rights**: for feedback or error log data already sent to the server, you may request access, a
   copy, rectification or erasure, to the extent applicable law provides, by writing to our contact address
