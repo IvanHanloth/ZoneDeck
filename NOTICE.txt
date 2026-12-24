@@ -1,6 +1,25 @@
-// MIT 协议全文，逐字取自仓库根目录的 LICENSE 文件。
+ZoneDeck (formerly Boss-Key)
+Copyright (C) 2022-2026 Ivan Hanloth and contributors
 
-export const MIT_LICENSE = `MIT License
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License, version 3, as published
+by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details. The full text is in the LICENSE file (LICENSE.txt in release
+packages).
+
+Source code: https://github.com/IvanHanloth/ZoneDeck
+
+------------------------------------------------------------------------
+
+Versions up to and including v4.0.0-beta.2 were released under the MIT
+License. Portions of this program that come from those versions, including
+contributions made under that license, carry the following notice:
+
+MIT License
 
 Copyright (c) 2022 Ivan Hanloth
 
@@ -20,4 +39,4 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.`;
+SOFTWARE.

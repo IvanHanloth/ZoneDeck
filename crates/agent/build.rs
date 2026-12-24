@@ -35,10 +35,7 @@ fn main() {
     res.set("ProductName", "ZoneDeck");
     res.set("FileDescription", "ZoneDeck 核心服务");
     res.set("CompanyName", "Ivan Hanloth");
-    res.set(
-        "LegalCopyright",
-        "Copyright © 2022-2026 Ivan Hanloth All Rights Reserved.",
-    );
+    res.set("LegalCopyright", "Copyright © 2022-2026 Ivan Hanloth");
     res.set("OriginalFilename", "ZoneDeck.exe");
     res.compile().expect("嵌入 Windows 资源失败");
 }

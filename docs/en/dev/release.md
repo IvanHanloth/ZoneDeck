@@ -40,6 +40,7 @@ dist/
 │   ├── config.exe                 Settings window (frontend embedded; self-contained)
 │   ├── cleanup.ps1                Leftover-data cleanup script (the portable edition has no uninstaller)
 │   ├── LICENSE.txt
+│   ├── NOTICE.txt
 │   ├── README.md                  Simplified Chinese
 │   ├── README.en.md               English
 │   └── README.zh-TW.md            Traditional Chinese
