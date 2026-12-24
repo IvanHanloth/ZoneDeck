@@ -14,7 +14,7 @@
   import { t } from "../../../lib/stores/i18n.svelte.js";
   import { app } from "../../../lib/stores/app.svelte.js";
   import { refreshAlwaysAdmin, setAlwaysAdmin } from "../../../lib/stores/core.svelte.js";
-  import { activeDeckId, deckById, effectiveScope, globalScope } from "../../../lib/stores/decks.svelte.js";
+  import { globalScope, setGlobalField } from "../../../lib/stores/decks.svelte.js";
 
   const g = $derived(globalScope());
   const freezeOff = $derived(!g.freeze_after_hide);
@@ -42,18 +42,6 @@
     },
   ]);
 
-  /** 写全局配置；顶层 setting 是当前工作区生效配置的映像，后台服务只读它。 */
-  function setGlobal(field, value) {
-    const cfg = app.config;
-    if (!cfg) return;
-    cfg.global_scope ??= {};
-    cfg.global_scope[field] = value;
-    const active = deckById(activeDeckId());
-    if (cfg.setting && active) {
-      Object.assign(cfg.setting, structuredClone($state.snapshot(effectiveScope(active))));
-    }
-  }
-
   // 提权任务的状态不随后台服务状态轮询，进这一步时查一次。
   onMount(refreshAlwaysAdmin);
 
@@ -80,7 +68,7 @@
             <p class="desc">{row.desc}</p>
           </div>
           <ToggleSwitch
-            bind:checked={() => !!g[row.field], (v) => setGlobal(row.field, v)}
+            bind:checked={() => !!g[row.field], (v) => setGlobalField(row.field, v)}
             {disabled}
             title={disabled ? t("power.needFreezeFirst") : ""}
             ariaLabel={row.name}

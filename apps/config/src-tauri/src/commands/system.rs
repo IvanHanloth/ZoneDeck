@@ -188,7 +188,7 @@ pub fn app_info() -> AppInfo {
         author: "Ivan Hanloth",
         email: "ivan@hanloth.com",
         blog: "https://blog.ivan-hanloth.cn/",
-        license: "MIT",
+        license: "GPL-3.0-only",
     }
 }
 

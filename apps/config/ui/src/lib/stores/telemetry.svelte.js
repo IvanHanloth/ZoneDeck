@@ -23,7 +23,7 @@ export async function trackFeatures() {
 }
 
 /** 隐私声明的版本。声明有需要告知用户的改动时加一，升级后的用户会看到一次提示。 */
-export const PRIVACY_VERSION = 1;
+export const PRIVACY_VERSION = 2;
 
 /** 隐私声明更新过而用户还没看到。没就匿名统计表过态的不算：征询弹窗里就有声明的链接。 */
 export function privacyNoticeDue() {
@@ -45,7 +45,8 @@ export function markPrivacySeen() {
 let heldOnboarding = null;
 
 /**
- * 报一次新手引导的结果：走的哪条路线、走完还是跳过、停在哪一步、用了多久。
+ * 报一次新手引导的结果：走的哪条路线、走完还是跳过、停在哪一步、用了多久、
+ * 绑没绑窗口、试按热键到了哪一步。
  * 全新安装的引导排在统计征询之前，那时还不能发，见 {@link setAnalyticsConsent}。
  */
 export function reportOnboarding(summary) {
@@ -75,7 +76,11 @@ export async function setAnalyticsConsent(granted, source) {
   await analytics.setConsent(granted);
   const held = heldOnboarding;
   heldOnboarding = null;
-  if (!granted) return;
+  if (!granted) {
+    // 调查跟着统计走，退出后没作答的也不再弹。
+    app.surveys = [];
+    return;
+  }
   if (held) analytics.track("onboarding_done", held);
   if (firstYes) analytics.track("analytics_consent", { source });
   // 首次征询排在启动埋点之后，同意了就把这次的快照补上。

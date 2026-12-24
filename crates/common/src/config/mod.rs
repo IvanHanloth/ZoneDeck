@@ -377,6 +377,17 @@ impl Config {
             .unwrap_or_else(|| self.global_scope.clone())
     }
 
+    /// 主隐藏是否注定藏不到东西：启用的工作区没有绑定、不捎带前台窗口，
+    /// 也没有跟随主隐藏且绑了窗口的窗口组。配置窗口自己不算。
+    pub fn main_hide_unbound(&self) -> bool {
+        self.window_rules.is_empty()
+            && self.process_rules.is_empty()
+            && !self.setting.hide_current
+            && !self.sets.iter().any(|s| {
+                s.follow_main_hide && !(s.window_rules.is_empty() && s.process_rules.is_empty())
+            })
+    }
+
     /// 当前生效的白名单；未归一的配置回落空表。
     pub fn whitelist(&self) -> &[WhitelistRule] {
         self.whitelist.as_deref().unwrap_or_default()

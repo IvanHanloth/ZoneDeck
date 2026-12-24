@@ -112,6 +112,18 @@ export function globalScope() {
   return app.config?.global_scope ?? {};
 }
 
+/** 写一项全局配置；顶层 setting 是当前工作区生效配置的映像，后台服务只读它，一并对齐。 */
+export function setGlobalField(field, value) {
+  const cfg = app.config;
+  if (!cfg) return;
+  cfg.global_scope ??= {};
+  cfg.global_scope[field] = value;
+  const active = deckById(activeDeckId());
+  if (cfg.setting && active) {
+    Object.assign(cfg.setting, structuredClone($state.snapshot(effectiveScope(active))));
+  }
+}
+
 /** 某个工作区实际生效的配置：全局叠上它自己的覆盖项。 */
 export function effectiveScope(deck) {
   return resolveScope(deck?.overrides, globalScope());

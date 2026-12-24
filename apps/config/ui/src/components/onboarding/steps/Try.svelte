@@ -13,7 +13,7 @@
   import IconRegex from "~icons/lucide/regex";
   import StepFrame from "../StepFrame.svelte";
   import HotkeyRecorder from "../../widgets/HotkeyRecorder.svelte";
-  import {back, next} from "../../../lib/stores/onboarding.svelte.js";
+  import {back, markTried, next} from "../../../lib/stores/onboarding.svelte.js";
   import {t} from "../../../lib/stores/i18n.svelte.js";
   import {app} from "../../../lib/stores/app.svelte.js";
   import {refreshStatus, startCore} from "../../../lib/stores/core.svelte.js";
@@ -30,6 +30,7 @@
     boundChips,
     middleDoubleClick,
     nextPhase,
+    selfHideNotice,
   } from "../../../lib/domain/onboardingTry.js";
 
   const hotkey = $derived(app.config?.hotkey ?? {});
@@ -43,15 +44,19 @@
   const coreDown = $derived(app.status?.running === false);
   const showMouse = $derived(middleDoubleClick(setting));
 
+  /** 按下热键会连引导窗口一起藏：先说清楚怎么叫回来。 */
+  const selfNotice = $derived(selfHideNotice(setting));
+
   let phase = $state(WAITING);
   let stuck = $state(false);
   let changing = $state(false);
 
   // 这一步开着就快一点回读核心状态，按下热键后半秒内就能看到变化。
+  // 引导窗口默认跟着一起藏，看不见时也得照样回读：漏掉「已藏起」，回来就认不出恢复成功。
   $effect(() => {
     refreshStatus();
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refreshStatus();
+      refreshStatus();
     }, POLL_MS);
     return () => clearInterval(timer);
   });
@@ -59,7 +64,9 @@
   // 核心回报的隐藏状态推进阶段。
   $effect(() => {
     const hidden = !!app.status?.hidden;
-    phase = nextPhase(untrack(() => phase), hidden);
+    const reached = nextPhase(untrack(() => phase), hidden);
+    phase = reached;
+    markTried(reached);
   });
 
   // 换了热键就从头再等。
@@ -135,6 +142,10 @@
           <span>{t("onboarding.try.restored")}</span>
         {/if}
       </p>
+
+      {#if selfNotice && hasHotkey && !coreDown && phase === WAITING}
+        <p class="self-notice">{t(selfNotice, {hotkey: combo})}</p>
+      {/if}
 
       {#if coreDown}
         <button type="button" class="ob-btn secondary start" onclick={() => startCore(false)}>
@@ -337,6 +348,17 @@
   }
   .start {
     margin-top: 12px;
+  }
+  .self-notice {
+    margin: 12px 0 0;
+    max-width: 560px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--ob-tint);
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text);
+    text-align: center;
   }
   .stuck {
     margin: 8px 0 0;

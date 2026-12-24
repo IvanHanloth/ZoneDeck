@@ -105,6 +105,8 @@ pub struct Setting {
     /// 仅用于反序列化迁移，迁移后清零、不再写回文件。见 [`TrayClicks::left`]。
     #[serde(default = "default_true", skip_serializing)]
     pub click_to_hide: bool,
+    /// 隐藏期间撤下 ZoneDeck 自己的托盘图标。全新安装默认开启；文件里没有这个键时
+    /// 按旧版的默认关闭读入，免得升级后图标忽然不见。
     #[serde(default)]
     pub hide_icon_after_hide: bool,
     /// 隐藏时把 ZoneDeck 配置窗口一并藏起，恢复时随其余窗口一起显示。
@@ -225,8 +227,8 @@ impl Default for Setting {
             minimize_before_hide: false,
             hide_current: false,
             click_to_hide: false,
-            hide_icon_after_hide: false,
-            hide_config_after_hide: false,
+            hide_icon_after_hide: true,
+            hide_config_after_hide: true,
             hide_app_tray_icons: true,
             tray_enabled: true,
             tray_clicks: TrayClicks::default(),

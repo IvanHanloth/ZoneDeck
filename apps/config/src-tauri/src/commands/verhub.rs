@@ -1,11 +1,11 @@
-//! VerHub：更新检查、公告、反馈与日志上报。
+//! VerHub：更新检查、公告、反馈、日志上报与快速调查。
 //!
-//! 具体协议在 [`crate::verhub`]，这里只是把它接到界面能调的命令上。
+//! 具体协议在 [`crate::verhub`] 与 [`crate::surveys`]，这里只是把它接到界面能调的命令上。
 
 use zonedeck_common::i18n::Lang;
 use zonedeck_platform::i18n;
 
-use crate::verhub;
+use crate::{surveys, verhub};
 use zonedeck_platform::i18n::Msg;
 
 use crate::commands::system::os_description;
@@ -111,4 +111,26 @@ pub async fn verhub_upload_log(content: String) -> Result<(), String> {
     verhub::upload_log(&content, device_info)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// 开始接收快速调查；界面加载完与切换语言后各调一次。须为异步命令：
+/// SDK 要在 tokio 运行时里登记回调。
+#[tauri::command]
+pub async fn verhub_listen_surveys(app: tauri::AppHandle, locale: Option<String>) {
+    surveys::listen(app, content_locale(locale));
+}
+
+/// 提交一条调查的答案，键为题目 key。
+#[tauri::command]
+pub async fn verhub_submit_survey(
+    id: String,
+    answers: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), surveys::SubmitError> {
+    surveys::submit(&id, answers).await
+}
+
+/// 用户没作答就关掉了调查。
+#[tauri::command]
+pub async fn verhub_dismiss_survey(id: String) {
+    surveys::dismiss(&id);
 }

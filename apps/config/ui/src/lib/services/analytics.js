@@ -5,6 +5,7 @@
 
 import { invoke } from "../ipc/index.js";
 import { resolveScope } from "../domain/scope.js";
+import { mainHideUnbound } from "../domain/decks.js";
 import DECK_SCOPE_FIELDS from "../domain/deckScopeFields.json";
 
 /**
@@ -163,6 +164,15 @@ export function listSizes(config) {
   };
 }
 
+/** 当前工作区的隐藏热键是否藏不到任何窗口，口径同首页的提醒。 */
+function hideUnbound(config) {
+  const active = config.decks?.find((d) => d.id === config.active_deck);
+  const scope = config.global_scope
+    ? resolveScope(active?.overrides, config.global_scope)
+    : config.setting;
+  return mainHideUnbound(active, scope, config.sets);
+}
+
 /** 启动时的功能采用快照：哪些功能开着、规则与白名单各有几条、热键设成了什么。 */
 export function trackFeatures(config, env = {}) {
   if (!config) return;
@@ -219,6 +229,7 @@ export function featureProps(config, env = {}) {
     decks_customized: count(config.decks, hasOverrides),
     decks_adopting: count(config.decks, (d) => !!d?.adopt_new_windows),
     sets_follow_main: count(config.sets, (d) => !!d?.follow_main_hide),
+    hide_unbound: hideUnbound(config),
     pinned: count(config.pinned_windows),
     guards_text: guards(config, "text"),
     guards_keys: guards(config, "keys"),

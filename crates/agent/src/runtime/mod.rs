@@ -276,6 +276,8 @@ struct AgentState {
     osd: Option<Osd>,
     /// 屏幕提示窗口创建失败是否已记过日志（每次运行只记一次）。
     osd_failed: bool,
+    /// 「还没有绑定窗口」是否已提示过（每次运行只提示一次）。
+    nothing_bound_hinted: bool,
     /// 是否正在监听热键与鼠标（见 `Command::SetHotkeys`）。
     monitoring: bool,
     /// 热键在系统里的注册与占用记忆。
@@ -879,6 +881,7 @@ pub fn run(mut options: AgentOptions) {
         float_window: None,
         osd: None,
         osd_failed: false,
+        nothing_bound_hinted: false,
         monitoring: true,
         hotkeys: HotkeyRegistry::default(),
         config_rev: 0,

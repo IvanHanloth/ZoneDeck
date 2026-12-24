@@ -57,8 +57,8 @@ const mockConfig = {
     resume_media_after_show: false,
     minimize_before_hide: false,
     hide_current: false,
-    hide_icon_after_hide: false,
-    hide_config_after_hide: false,
+    hide_icon_after_hide: true,
+    hide_config_after_hide: true,
     hide_app_tray_icons: true,
     tray_enabled: true,
     tray_clicks: { left: "toggle", double: "settings", right: "menu" },
@@ -113,7 +113,7 @@ const mockConfig = {
     seen_announcement_id: "",
     analytics: null,
     analytics_consent_sent: false,
-    privacy_version: 1,
+    privacy_version: 2,
   },
   window_rules: [
     {
@@ -342,8 +342,8 @@ const mockConfig = {
     resume_media_after_show: false,
     minimize_before_hide: false,
     hide_current: false,
-    hide_icon_after_hide: false,
-    hide_config_after_hide: false,
+    hide_icon_after_hide: true,
+    hide_config_after_hide: true,
     hide_app_tray_icons: true,
     freeze_after_hide: false,
     enhanced_freeze: false,
@@ -687,7 +687,7 @@ export function mockInvoke(cmd, args) {
       author: "Ivan Hanloth",
       email: "ivan@hanloth.com",
       blog: "https://blog.ivan-hanloth.cn/",
-      license: "MIT",
+      license: "GPL-3.0-only",
     };
     case "verhub_project_links":
     return {
@@ -768,6 +768,9 @@ export function mockInvoke(cmd, args) {
     case "analytics_flush":
     case "verhub_submit_feedback":
     case "verhub_upload_log":
+    case "verhub_listen_surveys":
+    case "verhub_submit_survey":
+    case "verhub_dismiss_survey":
     case "open_external":
     return null;
     case "log_dates":

@@ -96,6 +96,9 @@ english.InfoBeforeClickLabel=When you have finished reading, click Next to conti
 chinesesimplified.KeepConfigPrompt=是否保留配置文件（config.json）？%n%n选择“是”将保留你的设置与能效统计，重新安装后可继续使用；%n选择“否”将删除包括配置文件在内的全部数据。
 chinesetraditional.KeepConfigPrompt=是否保留設定檔（config.json）？%n%n選擇「是」將保留你的設定與能效統計，重新安裝後可繼續使用；%n選擇「否」將刪除包括設定檔在內的全部資料。
 english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n%nChoose "Yes" to keep your settings and power stats for a future reinstall;%nchoose "No" to delete all data, including the settings file.
+chinesesimplified.AppStillRunning=ZoneDeck 仍在运行，无法替换程序文件。%n%n请先从托盘图标菜单退出 ZoneDeck（它以管理员身份运行时，需在提权提示中选择“是”才能自动结束），然后重新运行安装程序。
+chinesetraditional.AppStillRunning=ZoneDeck 仍在執行，無法取代程式檔案。%n%n請先從系統匣圖示選單結束 ZoneDeck（它以系統管理員身分執行時，需在權限提示中選擇「是」才能自動結束），然後重新執行安裝程式。
+english.AppStillRunning=ZoneDeck is still running, so its program files cannot be replaced.%n%nPlease exit ZoneDeck from its tray icon menu (when it runs as administrator, choose "Yes" at the elevation prompt to have it closed automatically), then run Setup again.
 chinesesimplified.SettingsShortcut=设置
 chinesetraditional.SettingsShortcut=設定
 english.SettingsShortcut=Settings
@@ -123,6 +126,9 @@ Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
 [Files]
 Source: "{#SourceDir}\{#CoreExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\{#ConfigExe}"; DestDir: "{app}"; Flags: ignoreversion
+; GPL 要求随程序附上许可全文
+Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "static\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; 安装版标记：程序据它把数据存到 %APPDATA%\ZoneDeck 而非安装目录（见 crates/common/src/paths.rs）。
 ; 不放在便携文件夹 dist\ZoneDeck 里，故直接从脚本目录取——便携版有了它就不便携了。
@@ -279,6 +285,65 @@ begin
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// 核心、旧品牌核心或配置程序是否还有进程在。用 tasklist 而非 taskkill 的退出码判断：
+// 它能列出提权进程的映像名，不受安装程序自身权限的限制。读不到进程列表时当作已结束。
+function AppsStillRunning: Boolean;
+var
+  ResultCode, I: Integer;
+  Output: TExecOutput;
+  Line: String;
+begin
+  Result := False;
+  if not ExecAndCaptureOutput(ExpandConstant('{sys}\tasklist.exe'), '/NH /FO CSV', '',
+     SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) then
+    Exit;
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+  begin
+    // CSV 每行以带引号的映像名开头，如 "ZoneDeck.exe","1234",...
+    Line := Lowercase(Output.StdOut[I]);
+    if (Pos('"' + Lowercase('{#CoreExe}') + '"', Line) = 1) or
+       (Pos('"' + Lowercase('{#LegacyCoreExe}') + '"', Line) = 1) or
+       (Pos('"' + Lowercase('{#ConfigExe}') + '"', Line) = 1) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+// taskkill /F 只是发出终止请求，进程对象（以及对 exe 的占用）要稍后才释放，等它真正消失。
+function WaitAppsExited(TimeoutMs: Integer): Boolean;
+begin
+  Result := not AppsStillRunning;
+  while (not Result) and (TimeoutMs > 0) do
+  begin
+    Sleep(250);
+    TimeoutMs := TimeoutMs - 250;
+    Result := not AppsStillRunning;
+  end;
+end;
+
+// 结束核心与配置进程，必要时提权。返回是否都已结束。
+// 开着「始终以管理员身份运行」时核心是管理员进程，由它拉起的配置程序也是；而安装程序默认按
+// 普通权限运行（PrivilegesRequired=lowest），taskkill 会因拒绝访问而失败，Restart Manager
+// 同样关不掉它们，文件替换随之失败。此时经 UAC 提权再执行一次 taskkill，只弹这一次。
+function CloseRunningApps: Boolean;
+var
+  ErrorCode: Integer;
+begin
+  KillRunningApps;
+  Result := WaitAppsExited(3000);
+  if Result or IsAdmin then
+    Exit;
+  Log('普通权限无法结束正在运行的 ZoneDeck（可能以管理员身份运行），请求提权后重试');
+  if ShellExec('runas', ExpandConstant('{sys}\taskkill.exe'),
+       '/F /IM "{#CoreExe}" /IM "{#LegacyCoreExe}" /IM "{#ConfigExe}" /IM "{#V2Exe}"', '',
+       SW_HIDE, ewWaitUntilTerminated, ErrorCode) then
+    Result := WaitAppsExited(3000)
+  else
+    Log('提权被拒绝或失败：' + SysErrorMessage(ErrorCode));
+end;
+
 // 结束仍在运行的 v2，否则它会继续占着同样的热键。只在安装时做：
 // v2 与 ZoneDeck 各装各的，卸载 ZoneDeck 不该动它。
 procedure KillV2;
@@ -343,9 +408,12 @@ begin
   if LegacyAutostartPresent then
     RegWriteStringValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, MigrationMarkerValue, '1');
   RemoveLegacyAutostart;
-  KillRunningApps;
   KillV2;
-  Result := '';
+  // 关不掉就停在这一页说明原因，别往下走到一半再报「文件被占用」。
+  if CloseRunningApps then
+    Result := ''
+  else
+    Result := CustomMessage('AppStillRunning');
 end;
 
 // 清理一个数据目录里的运行时产物（日志、恢复文件、用量计数、缓存、写入残留）。
@@ -400,7 +468,8 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RemoveAutostart;
-    KillRunningApps;
+    // 卸载无法中途停下，关不掉时由 Inno 照常提示文件被占用。
+    CloseRunningApps;
     Exit;
   end;
 

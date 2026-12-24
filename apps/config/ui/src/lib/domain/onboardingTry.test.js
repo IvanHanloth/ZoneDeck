@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {
+import { selfHideNotice,
   HIDDEN,
   RESTORED,
   WAITING,
@@ -75,5 +75,20 @@ describe("middleDoubleClick", () => {
     expect(middleDoubleClick(setting({enabled: true, clicks: 2, modifiers: "Ctrl"}))).toBe(false);
     expect(middleDoubleClick(setting({enabled: true, clicks: 2, modifiers: ""}, false))).toBe(false);
     expect(middleDoubleClick(null)).toBe(false);
+  });
+});
+
+describe("selfHideNotice", () => {
+  const on = { hide_config_after_hide: true, hide_icon_after_hide: true, tray_enabled: true };
+
+  it("引导窗口不跟着藏时不提示", () => {
+    expect(selfHideNotice({ ...on, hide_config_after_hide: false })).toBe(null);
+    expect(selfHideNotice(undefined)).toBe(null);
+  });
+
+  it("托盘图标真会跟着消失时才提它", () => {
+    expect(selfHideNotice(on)).toBe("onboarding.try.selfHideTray");
+    expect(selfHideNotice({ ...on, hide_icon_after_hide: false })).toBe("onboarding.try.selfHide");
+    expect(selfHideNotice({ ...on, tray_enabled: false })).toBe("onboarding.try.selfHide");
   });
 });

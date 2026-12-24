@@ -107,7 +107,7 @@ Thanks to HsFreezer for the approach to process freezing.
 
 ## License
 
-Released under the [MIT license](/LICENSE).
+Released under the [GPL-3.0 license](/LICENSE). Versions up to and including v4.0.0-beta.2 were released under the MIT license; see [NOTICE.txt](/NOTICE.txt).
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">

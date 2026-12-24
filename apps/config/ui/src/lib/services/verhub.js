@@ -1,4 +1,4 @@
-// Verhub（版本 / 公告 / 反馈 / 日志）的前端封装；HTTP 在 Rust 侧完成。
+// Verhub（版本 / 公告 / 反馈 / 日志 / 调查）的前端封装；HTTP 在 Rust 侧完成。
 
 import { invoke } from "../ipc/index.js";
 import { lang, t } from "../stores/i18n.svelte.js";
@@ -51,6 +51,21 @@ export function submitFeedback({ content, rating = null, contact = "", forwardTo
 /** 上报日志。 */
 export function uploadLog(content) {
   return invoke("verhub_upload_log", { content });
+}
+
+/** 开始接收快速调查；该弹出时后端发来 `survey` 事件。 */
+export function listenSurveys() {
+  return invoke("verhub_listen_surveys", { locale: lang() });
+}
+
+/** 提交调查答案，键为题目 key；失败时抛出 { message, retryable }。 */
+export function submitSurvey(id, answers) {
+  return invoke("verhub_submit_survey", { id, answers });
+}
+
+/** 没作答就关掉了调查。 */
+export function dismissSurvey(id) {
+  return invoke("verhub_dismiss_survey", { id });
 }
 
 /** 核心最近一次运行的日志，后端已压到上报预算内。 */

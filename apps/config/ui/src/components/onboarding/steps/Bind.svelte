@@ -6,13 +6,14 @@
   import IconCrosshair from "~icons/lucide/crosshair";
   import IconInfo from "~icons/lucide/info";
   import StepFrame from "../StepFrame.svelte";
+  import ToggleSwitch from "../../fluent/ToggleSwitch.svelte";
   import WindowList from "../../widgets/WindowList.svelte";
   import { back, go, next } from "../../../lib/stores/onboarding.svelte.js";
   import { t } from "../../../lib/stores/i18n.svelte.js";
   import { app } from "../../../lib/stores/app.svelte.js";
   import { toast } from "../../../lib/stores/toast.svelte.js";
   import { scheduleSave } from "../../../lib/stores/save.svelte.js";
-  import { activeDeckId, deckById } from "../../../lib/stores/decks.svelte.js";
+  import { activeDeckId, deckById, globalScope, setGlobalField } from "../../../lib/stores/decks.svelte.js";
   import { captureIntoRules, refreshWindows } from "../../../lib/stores/windows.svelte.js";
   import { applyListFilters } from "../../../lib/domain/grouping.js";
   import { addSelection } from "../../../lib/domain/bindings.js";
@@ -71,6 +72,8 @@
       nudge = true;
       return;
     }
+    // 立即落盘而非等 600 ms 防抖：下一步马上要按热键，核心得先读到规则与「一并隐藏」的开关。
+    scheduleSave(0);
     if (count > 0 && target) {
       const pick = pickedSelection(app.available ?? [], selected, programs);
       const result = addSelection(target, { ...pick, live: app.available ?? [] });
@@ -79,8 +82,6 @@
       selected = [];
       programs = [];
       if (result.skipped) toast(t("onboarding.bind.unidentified", { count: result.skipped }), true);
-      // 立即落盘而非等 600 ms 防抖：下一步马上要按热键，核心得先读到这些规则。
-      scheduleSave(0);
     }
     next();
   }
@@ -123,6 +124,20 @@
         {t("onboarding.bind.capture")}
       </button>
     </div>
+
+    <div class="strip self">
+      <div class="self-text">
+        <p class="self-name">{t("hide.hideConfig")}</p>
+        <p class="self-desc">{t("onboarding.bind.hideConfigDesc")}</p>
+      </div>
+      <ToggleSwitch
+        bind:checked={
+          () => !!globalScope().hide_config_after_hide,
+          (v) => setGlobalField("hide_config_after_hide", v)
+        }
+        ariaLabel={t("hide.hideConfig")}
+      />
+    </div>
   </div>
 
   {#snippet footer()}
@@ -148,8 +163,8 @@
     isolation: isolate;
     display: flex;
     flex-direction: column;
-    /* 默认窗口（760 高）下约 430px，矮窗口时保底 260px，由外层内容区滚动 */
-    height: max(260px, calc(100vh - 330px));
+    /* 默认窗口（760 高）下约 440px，矮窗口时保底 260px，由外层内容区滚动 */
+    height: max(260px, calc(100vh - 320px));
     border-radius: 20px;
   }
   .bind-card::before {
@@ -190,6 +205,27 @@
     gap: 10px;
     padding: 12px 12px 12px 18px;
     border-top: 1px solid var(--divider);
+  }
+  .strip.self {
+    padding-right: 18px;
+  }
+  .self-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .self-name,
+  .self-desc {
+    margin: 0;
+  }
+  .self-name {
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .self-desc {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--text-2);
   }
   .strip-icon {
     flex: none;

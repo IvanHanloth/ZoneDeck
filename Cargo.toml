@@ -13,7 +13,7 @@ members = [
 version = "4.0.0-beta.2"
 edition = "2024"
 authors = ["IvanHanloth"]
-license = "MIT"
+license = "GPL-3.0-only"
 repository = "https://github.com/IvanHanloth/ZoneDeck"
 
 [workspace.dependencies]
@@ -23,7 +23,7 @@ thiserror = "2.0.18"
 regex = "1.11.1"
 windows = "0.62.2"
 tempfile = "3.27.0"
-verhub-sdk = { version = "0.2.12", default-features = false, features = ["native-tls"] }
+verhub-sdk = { version = "0.2.13", default-features = false, features = ["native-tls"] }
 
 [profile.release]
 opt-level = "z"

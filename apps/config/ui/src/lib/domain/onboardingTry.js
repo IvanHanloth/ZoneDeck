@@ -52,6 +52,17 @@ export function comboKeys(combo) {
     .filter(Boolean);
 }
 
+/**
+ * 按下热键会连这个引导窗口一起藏时，要提前说明的那句话的文案键；不会一起藏为 null。
+ * 托盘图标也跟着消失时另说一句，免得用户去托盘里找。
+ */
+export function selfHideNotice(setting) {
+  if (!setting?.hide_config_after_hide) return null;
+  return setting.tray_enabled !== false && setting.hide_icon_after_hide
+    ? "onboarding.try.selfHideTray"
+    : "onboarding.try.selfHide";
+}
+
 /** 是否开着「双击鼠标中键」触发隐藏（不带修饰键），开着才提这一句。 */
 export function middleDoubleClick(setting) {
   if (!setting || setting.mouse_enabled === false) return false;

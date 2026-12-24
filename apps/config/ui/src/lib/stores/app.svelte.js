@@ -68,6 +68,8 @@ export const app = $state({
   announcements: [],
   /** 启动时弹出的未读公告；null 表示没有新公告。 */
   pendingAnnouncement: null,
+  /** 等着展示的快速调查 [{ id, title, description, questions }]，先到先展示。 */
+  surveys: [],
   /** 出错报告 { message, detail }；有值即弹出错误框。 */
   errorReport: null,
   /** 数据目录 { dir, program_dir, kind }。 */
