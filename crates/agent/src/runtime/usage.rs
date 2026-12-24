@@ -36,6 +36,13 @@ impl AgentState {
         self.usage.add(action, 1);
         self.usage.add(by, 1);
     }
+
+    /// 记一次「触发了隐藏却什么都没藏」。空闲到点时没有窗口开着很平常，不算。
+    pub(super) fn count_empty_hide(&self, trigger: Trigger) {
+        if trigger != Trigger::Idle && trigger_key(trigger).is_some() {
+            self.usage.add("hide_empty", 1);
+        }
+    }
 }
 
 #[cfg(test)]

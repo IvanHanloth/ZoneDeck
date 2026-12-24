@@ -327,6 +327,25 @@ pub struct HidePlan {
     pub trim: bool,
 }
 
+impl HidePlan {
+    /// 真正从桌面上藏起来的窗口数。带 [`Restore::Skip`] 的本来就看不见（或被白名单
+    /// 声明忽略隐藏），只为记账留着，不算；整个程序的规则会带上一大批这样的窗口。
+    pub fn hidden_count(&self) -> usize {
+        self.fresh
+            .iter()
+            .filter(|t| t.restore != Restore::Skip)
+            .count()
+    }
+
+    /// 这次隐藏有没有实际效果，口径同 [`DormantState::is_hiding`]。
+    pub fn has_effect(&self) -> bool {
+        self.hidden_count() > 0
+            || !self.mute.is_empty()
+            || !self.freeze.is_empty()
+            || !self.efficiency.is_empty()
+    }
+}
+
 /// 收集一个暂停目标；PID 已经在列表里就跳过。
 fn push_pause(list: &mut Vec<PauseTarget>, pid: u32, path: &str) {
     if pid == 0 || list.iter().any(|t| t.pid == pid) {

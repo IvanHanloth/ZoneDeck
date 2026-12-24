@@ -98,6 +98,16 @@ export function successorOf(decks, id) {
   return [...decks.slice(i + 1), ...decks.slice(0, Math.max(i, 0))].find((d) => !d.guard) ?? null;
 }
 
+/**
+ * 隐藏热键是否注定藏不到窗口：当前工作区没有绑定、不捎带前台窗口，也没有跟随隐藏热键且
+ * 绑了窗口的窗口组。口径同后端 `Config::main_hide_unbound`；`scope` 为当前工作区的生效配置。
+ */
+export function mainHideUnbound(active, scope, sets) {
+  const bound = (g) => !!(g?.window_rules?.length || g?.process_rules?.length);
+  if (!active || bound(active) || scope?.hide_current) return false;
+  return !(sets ?? []).some((s) => s.follow_main_hide && bound(s));
+}
+
 /** 用当前窗口替换绑定时将移除的窗口规则数与进程规则数。 */
 export function replaceSummary(deck) {
   return {

@@ -58,7 +58,7 @@ Upgrading doesn't change the values you had, so a few settings differ from a fre
 
 | Setting | Upgraded from v3 | Fresh installation |
 | --- | --- | --- |
-| **Also hide the settings window** | Keeps its value; on by default in v3 | Off |
+| **Also hide the tray icon** | Keeps its value; off by default in v3 | On |
 | **Add new windows to this workspace** for the default workspace | Off | On |
 | **Notify when switching workspaces** | Same as your old **Notify when showing windows** | Off |
 | Mouse buttons | Keep their values | Double-clicking the middle button hides |

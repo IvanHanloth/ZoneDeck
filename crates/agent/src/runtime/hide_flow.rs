@@ -141,19 +141,42 @@ impl AgentState {
     /// 再把此刻显示着的「跟随主隐藏」窗口组一并藏起来。
     pub(super) fn apply_hide(&mut self, trigger: Trigger) {
         self.cancel_auth("隐藏窗口");
+        let already_hidden = self.main_hidden();
         let windows = self.controller.enumerate();
         let plan = self.apply_hide_sparing(trigger, &windows, &Spared::default(), &[]);
         let followed = self.hide_main_followers(trigger);
         self.note_held_by_sets(&windows);
-        if followed || !plan.fresh.is_empty() {
+        if followed || plan.has_effect() {
             self.count_action("hide", trigger);
-            self.usage.add("windows_hidden", plan.fresh.len() as u64);
+            self.usage.add("windows_hidden", plan.hidden_count() as u64);
+        } else if !already_hidden {
+            self.count_empty_hide(trigger);
         }
+        self.hint_nothing_bound(trigger);
         // 规则什么都没藏、只藏了窗口组时，通知由这里补上（从 v3.2.0 升级来的用户就是这样）。
         if followed && plan.fresh.is_empty() && self.config.notifications.on_hide {
             self.notify(Msg::HiddenTitle, Msg::HiddenBody);
         }
         self.sync_tray();
+    }
+
+    /// 一个窗口都没绑定时按下隐藏，除了配置窗口什么都不会变，用户会以为热键坏了：
+    /// 弹一次通知说明原因。每次运行只提示一次；空闲与屏幕四角可能是无意触发，
+    /// 配置界面有自己的反馈，都不提示。
+    fn hint_nothing_bound(&mut self, trigger: Trigger) {
+        let deliberate = matches!(
+            trigger,
+            Trigger::Hotkey
+                | Trigger::MouseButton
+                | Trigger::TrayClick
+                | Trigger::TrayMenu
+                | Trigger::FloatWindow
+        );
+        if self.nothing_bound_hinted || !deliberate || !self.config.main_hide_unbound() {
+            return;
+        }
+        self.nothing_bound_hinted = true;
+        self.notify(Msg::NothingBoundTitle, Msg::NothingBoundBody);
     }
 
     /// 主隐藏状态：隐藏热键藏着东西，或有跟随主隐藏的窗口组被它一并藏着。

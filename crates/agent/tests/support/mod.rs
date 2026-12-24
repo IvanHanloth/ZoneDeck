@@ -59,6 +59,7 @@ pub fn quiet_config() -> Config {
     config.hotkey.hide_hotkey.clear();
     config.hotkey.close_hotkey.clear();
     config.setting.hide_current = false;
+    config.setting.hide_icon_after_hide = false;
     config.setting.hide_config_after_hide = false;
     config.setting.hide_app_tray_icons = false;
     config.setting.mute_after_hide = false;

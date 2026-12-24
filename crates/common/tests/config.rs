@@ -3,6 +3,7 @@
 //! 只用公开 API，故放集成测试目录；文件 IO 的边角另见 `config_file_io.rs`。
 
 use zonedeck_common::APP_CONFIG_VERSION;
+use zonedeck_common::Deck;
 use zonedeck_common::config::*;
 use zonedeck_common::i18n::Lang;
 use zonedeck_common::model::{ProcessRule, WhitelistRule, WindowInfo, WindowRule};
@@ -487,9 +488,54 @@ fn tray_clicks_default_bindings() {
     assert_eq!(d.right, TRAY_ACTION_MENU, "右键默认出菜单");
     assert!(Setting::default().tray_enabled, "托盘图标默认显示");
     assert!(
-        !Setting::default().hide_config_after_hide,
-        "配置窗口默认不跟着一起藏：新手引导期间按隐藏热键不能把引导藏掉"
+        Setting::default().hide_config_after_hide && Setting::default().hide_icon_after_hide,
+        "隐藏时默认连 ZoneDeck 自己的窗口与托盘图标一起藏"
     );
+}
+
+/// v3.2.0 的配置升级上来：用户手动开过的「包含预览版」、「隐藏时」两项都保持原值。
+#[test]
+fn upgrading_from_v3_keeps_the_preview_channel_and_hiding_choices() {
+    for on in [true, false] {
+        let raw = serde_json::json!({
+            "version": "v3.0.0.0",
+            "setting": {"hide_icon_after_hide": on, "hide_config_after_hide": on},
+            "verhub": {"include_preview": on, "seen_announcement_id": "a1", "analytics": true},
+            "process_rules": [{"process": "WeChat.exe", "path": "C:\\WeChat.exe"}],
+        });
+        let upgraded = Config::from_json(&raw.to_string()).unwrap();
+        // 核心把迁移后的配置写回磁盘，下次启动再读一遍。
+        let again = Config::from_json(&upgraded.to_json().unwrap()).unwrap();
+        for c in [&upgraded, &again] {
+            assert_eq!(c.verhub.include_preview, on);
+            assert_eq!(c.global_scope.hide_icon_after_hide, on);
+            assert_eq!(c.setting.hide_config_after_hide, on);
+        }
+    }
+}
+
+#[test]
+fn main_hide_is_unbound_only_without_rules_foreground_or_following_sets() {
+    let mut c = Config::default();
+    assert!(c.main_hide_unbound(), "全新安装还没绑定窗口");
+
+    c.setting.hide_current = true;
+    assert!(!c.main_hide_unbound(), "会藏前台窗口");
+    c.setting.hide_current = false;
+
+    let rule = WindowRule::from_regex("^x$".to_string());
+    c.window_rules = vec![rule.clone()];
+    assert!(!c.main_hide_unbound());
+    c.window_rules.clear();
+
+    c.sets = vec![Deck {
+        window_rules: vec![rule],
+        ..Deck::default()
+    }];
+    c.sets[0].follow_main_hide = false;
+    assert!(c.main_hide_unbound(), "不跟随主隐藏的窗口组不算");
+    c.sets[0].follow_main_hide = true;
+    assert!(!c.main_hide_unbound());
 }
 
 #[test]
@@ -679,12 +725,13 @@ fn explicit_power_scope_wins_over_legacy_flag() {
     assert_eq!(c.setting.power_scope, POWER_SCOPE_IMAGE);
 }
 
-/// 「什么都没配」的配置文件：除 mouse 全关、前台窗口与配置窗口照旧跟着藏外，其余同默认值。
+/// 「什么都没配」的配置文件：除 mouse 全关、前台窗口照旧跟着藏、托盘图标照旧留着外，
+/// 其余同默认值。
 fn setting_from_old_file() -> Setting {
     Setting {
         mouse: MouseSetting::all_off(),
         hide_current: true,
-        hide_config_after_hide: true,
+        hide_icon_after_hide: false,
         ..Setting::default()
     }
 }
