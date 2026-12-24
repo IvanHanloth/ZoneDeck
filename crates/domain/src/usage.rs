@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use zonedeck_common::log_warn;
+use zonedeck_common::{APP_VERSION, log_warn};
 
 /// 账本文件名（与 config.json 同目录）。
 pub const USAGE_FILE_NAME: &str = "usage.json";
@@ -30,6 +30,9 @@ pub const KEEP_DAYS: usize = 60;
 /// 落盘节流：连续操作合并成一次写盘。
 const SAVE_THROTTLE: Duration = Duration::from_secs(5);
 
+/// 当天核心在运行的标记，值恒为 1。
+const RUNNING: &str = "running";
+
 /// 一天里各计数项的累计值，键是计数项名。
 pub type DayCounters = BTreeMap<String, u64>;
 
@@ -40,6 +43,9 @@ pub struct UsageLog {
     pub schema: u32,
     #[serde(default)]
     pub days: BTreeMap<String, DayCounters>,
+    /// 日期 → 当天记数的程序版本；当天升级过的取升级后的。旧版本写的账本没有这一项。
+    #[serde(default)]
+    pub versions: BTreeMap<String, String>,
 }
 
 /// 带节流落盘的账本仓库，核心持有。
@@ -95,6 +101,24 @@ impl UsageStore {
         self.add_on(&today(), key, n);
     }
 
+    /// 记下核心今天在运行；一天只记一次，可以放心地频繁调用。
+    /// 电脑长期只睡眠不重启时 `starts` 不会增加，得靠它分辨「没用」与「没开」。
+    pub fn mark_running(&self) {
+        self.mark_running_on(&today());
+    }
+
+    fn mark_running_on(&self, day: &str) {
+        let marked = self
+            .lock()
+            .log
+            .days
+            .get(day)
+            .is_some_and(|counters| counters.contains_key(RUNNING));
+        if !marked {
+            self.add_on(day, RUNNING, 1);
+        }
+    }
+
     fn add_on(&self, day: &str, key: &str, n: u64) {
         let mut inner = self.lock();
         if !inner.enabled || n == 0 {
@@ -102,8 +126,14 @@ impl UsageStore {
         }
         let counters = inner.log.days.entry(day.to_string()).or_default();
         *counters.entry(key.to_string()).or_default() += n;
+        inner
+            .log
+            .versions
+            .insert(day.to_string(), APP_VERSION.to_string());
         while inner.log.days.len() > KEEP_DAYS {
-            inner.log.days.pop_first();
+            if let Some((oldest, _)) = inner.log.days.pop_first() {
+                inner.log.versions.remove(&oldest);
+            }
         }
         inner.dirty = true;
         if inner.last_save.is_none_or(|t| t.elapsed() >= SAVE_THROTTLE) {
@@ -315,6 +345,33 @@ mod tests {
         let log = store.snapshot();
         assert_eq!(log.days.len(), KEEP_DAYS);
         assert_eq!(log.days.keys().next().unwrap(), &day_string(20_005));
+        assert!(
+            log.days.keys().eq(log.versions.keys()),
+            "版本随日期一起清理"
+        );
+    }
+
+    #[test]
+    fn a_running_day_is_marked_once() {
+        let store = UsageStore::load(temp_file(), true);
+        store.mark_running_on("2026-12-12");
+        store.mark_running_on("2026-12-12");
+        store.mark_running_on("2026-12-13");
+        let log = store.snapshot();
+        assert_eq!(log.days["2026-12-12"][RUNNING], 1);
+        assert_eq!(log.days["2026-12-13"][RUNNING], 1);
+    }
+
+    #[test]
+    fn days_written_by_an_older_version_have_no_version() {
+        let path = temp_file();
+        std::fs::write(&path, r#"{"schema":1,"days":{"2026-12-11":{"hide":2}}}"#).unwrap();
+        let store = UsageStore::load(path, true);
+        store.add_on("2026-12-12", "hide", 1);
+        let log = store.snapshot();
+        assert_eq!(log.days["2026-12-11"]["hide"], 2, "旧账本照常读取");
+        assert_eq!(log.versions.get("2026-12-11"), None);
+        assert_eq!(log.versions["2026-12-12"], APP_VERSION);
     }
 
     #[test]

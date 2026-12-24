@@ -234,7 +234,10 @@ impl AgentState {
             return;
         };
         let id = id.clone();
-        match self.controller.on_dormant_show(state, hwnd) {
+        let ours = state.took_off_desktop(hwnd);
+        let outcome = self.controller.on_dormant_show(state, hwnd);
+        self.count_reappeared(ours, outcome);
+        match outcome {
             ExternalShow::Rehidden => {
                 logging::debug(&format!(
                     "工作区 {id} 寄存的窗口(hwnd={hwnd})被程序自我显示，已压成最小化继续隐藏"

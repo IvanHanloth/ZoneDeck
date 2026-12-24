@@ -40,14 +40,34 @@ fn only_windows_taken_off_the_desktop_are_counted() {
         background.iter().all(|w| !w.is_visible()),
         "本来就不可见的不该弹出来"
     );
+
+    // 隐藏后程序自己把窗口显示出来：我们藏的那个记一笔，本来就不可见的不算。
+    agent.send(Command::Hide);
+    wait_until("窗口应再次隐藏", || !shown.is_visible());
+    background[0].show();
+    shown.show();
+    wait_until("自我显示的窗口应被压回去", || {
+        !shown.is_visible()
+    });
     agent.quit();
 
     let log = std::fs::read_to_string(dir.path().join(USAGE_FILE_NAME)).unwrap();
     let log: UsageLog = serde_json::from_str(&log).unwrap();
     let total = |key: &str| log.days.values().filter_map(|d| d.get(key)).sum::<u64>();
-    assert_eq!(total("hide"), 1);
-    assert_eq!(total("windows_hidden"), 1, "不可见的窗口不计入");
+    assert_eq!(total("hide"), 2);
+    assert_eq!(total("windows_hidden"), 2, "不可见的窗口不计入");
     assert_eq!(total("hide_empty"), 1);
+    assert_eq!(total("hide_empty_unbound"), 1);
+    assert_eq!(total("windows_rehidden"), 1);
+    assert_eq!(total("windows_reappeared"), 0);
+    // 测试跨过零点时会有两天，每天各标一次。
+    assert!(
+        log.days
+            .values()
+            .all(|d| d.get("running").is_none_or(|n| *n == 1))
+    );
+    assert!(total("running") >= 1);
+    assert!(log.days.keys().eq(log.versions.keys()));
 
     shown.close();
     for w in background {

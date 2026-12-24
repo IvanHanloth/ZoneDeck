@@ -270,7 +270,11 @@ impl AgentState {
                 self.forget_adoption(hwnd);
             }
             EVENT_OBJECT_SHOW => {
-                match self.controller.on_external_show(hwnd) {
+                self.usage.mark_running();
+                let ours = self.controller.took_off_desktop(hwnd);
+                let outcome = self.controller.on_external_show(hwnd);
+                self.count_reappeared(ours, outcome);
+                match outcome {
                     ExternalShow::Released => {
                         self.persist_recovery();
                         self.sync_tray();

@@ -35,6 +35,8 @@ const { PRIVACY_VERSION, markPrivacySeen, privacyNoticeDue, reportOnboarding, se
   "../stores/telemetry.svelte.js"
 );
 
+const { finishOnboarding, markTried, openOnboarding } = await import("../stores/onboarding.svelte.js");
+
 const tracked = (event) =>
   calls.filter((c) => c.cmd === "analytics_track" && c.args?.event === event);
 
@@ -367,9 +369,51 @@ describe("清单变动与新功能的快照", () => {
     for (const secret of ["机密项目", "aa", "bb"]) expect(text).not.toContain(`"${secret}"`);
   });
 
+  it("快照报当前工作区的隐藏热键是否藏不到窗口", () => {
+    const cfg = config();
+    cfg.decks = [group({ id: "a" })];
+    cfg.active_deck = "a";
+    cfg.sets = [];
+    cfg.global_scope = { hide_current: false };
+    expect(featureProps(cfg).hide_unbound).toBe(true);
+    cfg.decks[0].overrides = { hide_current: true };
+    expect(featureProps(cfg).hide_unbound).toBe(false);
+    cfg.decks[0].overrides = {};
+    cfg.decks[0].window_rules = [{ title: "x" }];
+    expect(featureProps(cfg).hide_unbound).toBe(false);
+  });
+
   it("快照的属性个数在后端上限之内", () => {
     const max = Number(readFileSync(RUST, "utf8").match(/const PROPS_MAX: usize = (\d+);/)[1]);
     expect(Object.keys(featureProps(config())).length).toBeLessThanOrEqual(max);
+  });
+});
+
+describe("引导结果里的绑定与试按", () => {
+  const finish = (rules, phases) => {
+    calls.length = 0;
+    app.config = {
+      verhub: { analytics: true },
+      onboarding: { pending: "fresh" },
+      setting: { hide_config_after_hide: true },
+      active_deck: "a",
+      decks: [{ id: "a", window_rules: [], process_rules: rules }],
+      sets: [],
+    };
+    openOnboarding("fresh");
+    phases.forEach(markTried);
+    finishOnboarding();
+    return tracked("onboarding_done")[0].args.props;
+  };
+
+  it("没绑也没试", () => {
+    expect(finish([], ["waiting"])).toMatchObject({ bound: false, tried: "none", hide_config_window: true });
+  });
+
+  it("恢复成功之后再按不会抹掉，下一次引导从头记", () => {
+    const rules = [{ process: "a.exe" }];
+    expect(finish(rules, ["hidden", "restored", "hidden"])).toMatchObject({ bound: true, tried: "restored" });
+    expect(finish(rules, ["hidden"])).toMatchObject({ tried: "hidden" });
   });
 });
 

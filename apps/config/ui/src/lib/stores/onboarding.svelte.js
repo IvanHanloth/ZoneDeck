@@ -9,14 +9,23 @@ import {
   pendingVariant,
   prevStep,
 } from "../domain/onboarding.js";
+import {HIDDEN, RESTORED} from "../domain/onboardingTry.js";
 import {tick} from "svelte";
 import {app, goTab} from "./app.svelte.js";
 import {scheduleSave} from "./save.svelte.js";
+import {activeDeckId, deckById, deckRules} from "./decks.svelte.js";
 import {reportOnboarding} from "./telemetry.svelte.js";
 
 /** 本次引导打开的时刻，与是不是用户从「关于」页重新打开的；只用于统计。 */
 let openedAt = 0;
 let reopened = false;
+/** 试按热键到过的最远阶段：none 没按 / hidden 藏起过 / restored 又恢复了；只用于统计。 */
+let tried = "none";
+
+/** 「试一试」每推进一个阶段记一次；只进不退，回头再按不会把成功抹掉。 */
+export function markTried(phase) {
+  if (phase === RESTORED || (phase === HIDDEN && tried === "none")) tried = phase;
+}
 
 export const onboarding = $state({
   /** 引导是否开着；开着时 App 用引导外壳替换主界面。 */
@@ -40,6 +49,7 @@ export function openOnboarding(variant = "fresh") {
   onboarding.open = true;
   openedAt = Date.now();
   reopened = !pendingVariant(app.config);
+  tried = "none";
 }
 
 /** 配置里有待走的引导就打开它；loadAll 之后调用一次。 */
@@ -71,6 +81,12 @@ export function back() {
   onboarding.step = step;
 }
 
+/** 引导结束时当前工作区绑没绑东西。 */
+function activeDeckBound() {
+  const rules = deckRules(deckById(activeDeckId()));
+  return rules.windows.length + rules.processes.length > 0;
+}
+
 /**
  * 走完或跳过引导：记下已完成并立即保存，关掉引导回到工作区列表。
  * 匿名统计的征询此后才会弹出（它在引导开着时不显示）。
@@ -84,6 +100,9 @@ export function finishOnboarding() {
       steps: onboarding.history.length + 1,
       seconds: Math.round((Date.now() - openedAt) / 1000),
       reopened,
+      bound: activeDeckBound(),
+      tried,
+      hide_config_window: !!app.config?.setting?.hide_config_after_hide,
     });
   }
   if (app.config) {

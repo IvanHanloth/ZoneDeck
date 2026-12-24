@@ -439,6 +439,13 @@ pub enum ExternalShow {
     Released,
 }
 
+/// 记录里有这个窗口，且它不是本来就不可见或声明忽略隐藏的。
+fn took_off_desktop(hidden: &[Target], hwnd: i64) -> bool {
+    hidden
+        .iter()
+        .any(|t| t.hwnd == hwnd && t.restore != Restore::Skip)
+}
+
 /// 一个工作区休眠期间寄存的全部记录：隐藏 / 冻结 / 静音 / 效率模式，
 /// 外加本轮暂停过的媒体。切回该工作区时原样装回，见 [`HideController::detach`]。
 ///
@@ -475,6 +482,11 @@ impl DormantState {
     /// 这份寄存记录里有没有这个窗口。
     pub fn tracks_window(&self, hwnd: i64) -> bool {
         self.snapshot.hidden.iter().any(|t| t.hwnd == hwnd)
+    }
+
+    /// 这个窗口是否真由隐藏从桌面上拿走，口径同 [`HidePlan::hidden_count`]。
+    pub fn took_off_desktop(&self, hwnd: i64) -> bool {
+        took_off_desktop(&self.snapshot.hidden, hwnd)
     }
 
     /// 寄存着的隐藏、冻结、静音与效率模式记录。
@@ -634,6 +646,11 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
     pub fn tracks_window(&self, hwnd: i64) -> bool {
         self.hidden.iter().any(|t| t.hwnd == hwnd)
+    }
+
+    /// 这个窗口是否真由隐藏从桌面上拿走，口径同 [`HidePlan::hidden_count`]。
+    pub fn took_off_desktop(&self, hwnd: i64) -> bool {
+        took_off_desktop(&self.hidden, hwnd)
     }
 
     /// 移除句柄对应的隐藏记录，返回是否有记录被移除。

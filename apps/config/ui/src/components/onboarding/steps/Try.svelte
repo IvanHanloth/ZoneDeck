@@ -13,7 +13,7 @@
   import IconRegex from "~icons/lucide/regex";
   import StepFrame from "../StepFrame.svelte";
   import HotkeyRecorder from "../../widgets/HotkeyRecorder.svelte";
-  import {back, next} from "../../../lib/stores/onboarding.svelte.js";
+  import {back, markTried, next} from "../../../lib/stores/onboarding.svelte.js";
   import {t} from "../../../lib/stores/i18n.svelte.js";
   import {app} from "../../../lib/stores/app.svelte.js";
   import {refreshStatus, startCore} from "../../../lib/stores/core.svelte.js";
@@ -64,7 +64,9 @@
   // 核心回报的隐藏状态推进阶段。
   $effect(() => {
     const hidden = !!app.status?.hidden;
-    phase = nextPhase(untrack(() => phase), hidden);
+    const reached = nextPhase(untrack(() => phase), hidden);
+    phase = reached;
+    markTried(reached);
   });
 
   // 换了热键就从头再等。
