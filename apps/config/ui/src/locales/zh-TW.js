@@ -730,6 +730,16 @@ export default {
   "announce.pinned": "置頂",
   "announce.gotIt": "知道了",
 
+  "survey.optional": "選填",
+  "survey.yes": "是",
+  "survey.no": "否",
+  "survey.maxSelections": "最多選 {n} 項",
+  "survey.privacy": "請不要填寫姓名、聯絡方式等個人資訊。",
+  "survey.skip": "略過",
+  "survey.submit": "送出",
+  "survey.thanks": "已收到，謝謝！",
+  "survey.failed": "送出失敗：{err}",
+
   "consent.title": "ZoneDeck 匿名使用統計",
   "consent.heading": "在使用過程中幫助 ZoneDeck 變得更好！",
   "consent.intro": "是否願意分享匿名的功能使用情況？資料會依照隱私權聲明進行匿名化處理。選「不參與」不影響任何功能，之後也可以在「通用設定 → 隱私」裡隨時變更。",

@@ -35,7 +35,7 @@ apps/config/ui/
 │   │   ├── stores/         App state ($state), one file per topic
 │   │   ├── ui/             The navigation list, theme, window material, Markdown rendering, keyboard handling for dialogs and lists, input correction
 │   │   ├── ipc/            Tauri bridge; mock.js supplies data only for the browser preview
-│   │   └── services/       verhub (updates / announcements / feedback), analytics (anonymous statistics), links (privacy statement and other links)
+│   │   └── services/       verhub (updates / announcements / feedback / surveys), analytics (anonymous statistics), links (privacy statement and other links)
 │   └── locales/            Three-language string catalogs (zh-CN.js / en.js / zh-TW.js)
 ├── vite.config.js
 └── svelte.config.js
@@ -50,7 +50,7 @@ apps/config/ui/
 | `widgets/`, Custom settings | `OverrideBadge`, `OverrideRevert`, `OverriddenBy` |
 | `widgets/`, other | `GuardCard` (access password), `GuardMark` (lock mark), `WhitelistList`, `PowerStatsCard`, `Markdown` |
 | `modals/`, workspaces | `DeckManager` (manage), `PinnedWindows` (pinned windows), `GuardSetup`, `GuardVerify`, `BroadRegex`, `RestoreWindows` |
-| `modals/`, updates and feedback | `Update`, `Changelog`, `Announcement`, `AnnouncementList`, `Feedback`, `ErrorReport` |
+| `modals/`, updates and feedback | `Update`, `Changelog`, `Announcement`, `AnnouncementList`, `Feedback`, `Survey`, `ErrorReport` |
 | `modals/`, notices | `AnalyticsConsent`, `PrivacyNotice`, `DataNotice` (where the portable edition keeps its data), `License` |
 | `fluent/` | `SettingsGroup`, `SettingsCard`, `SettingsExpander`, `ToggleSwitch`, `CheckBox`, `ComboBox`, `TextBox`, `SegmentedControl`, `Flyout`, `ListboxFlyout`, `ContentDialog`, `InfoBar` |
 
@@ -60,8 +60,8 @@ apps/config/ui/
 | --- | --- |
 | `domain/`, workspaces | `decks`, `bindings`, `grouping`, `temporary`, `guard`, `scope`, `scopeView`, `gestures` |
 | `domain/`, input | `hotkey`, `capture` (exclusive use of the keyboard), `recorder` (the recording state machine), `regexcheck` |
-| `domain/`, other | `autosave`, `coreSync`, `search`, `powerstats`, `onboarding` and the per-step `onboarding*` modules |
-| `stores/` | `app`, `core`, `decks`, `editing`, `override`, `save`, `guard`, `temporary`, `windows`, `onboarding`, `i18n`, `keylabels`, `toast`, `updates`, `telemetry`, `session`, `backdrop` |
+| `domain/`, other | `autosave`, `coreSync`, `search`, `powerstats`, `survey`, `onboarding` and the per-step `onboarding*` modules |
+| `stores/` | `app`, `core`, `decks`, `editing`, `override`, `save`, `guard`, `temporary`, `windows`, `onboarding`, `i18n`, `keylabels`, `toast`, `updates`, `surveys`, `telemetry`, `session`, `backdrop` |
 
 ## Two navigation levels
 

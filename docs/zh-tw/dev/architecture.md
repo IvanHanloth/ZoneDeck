@@ -177,6 +177,7 @@ ZoneDeck/
     │                     config / guard / windows / power / hotkeys / system / verhub / analytics
     │       verhub.rs     Verhub 用戶端（版本 / 公告 / 意見回饋 / 記錄 / 專案連結，基於 verhub-sdk）
     │       analytics.rs  匿名使用統計（事件名與屬性都有白名單，未授權前不收集不寫入磁碟）
+    │       surveys.rs    快速調查（把 SDK 判定該彈出的調查轉交介面，再交回答案）
     │       report.rs     回報核心記錄的用量（隨介面啟動，或以 report 參數無視窗執行）
     ├── ui/         前端原始碼（Vite + Svelte 5），結構見「前端與設定介面」
     └── dist/       前端建置產物（gitignore；由 ui/ 經 vite build 產生）
@@ -204,7 +205,7 @@ ZoneDeck/
 | `usage.json` | 匿名用量計數，僅在同意匿名統計後存在 | 核心 |
 | `usage_sent.json` | 用量回報進度 | 設定程式 |
 | `verhub_cache.json` | 專案連結快取 | 設定程式 |
-| `verhub_analytics.json` | 匿名統計的識別碼與待送佇列 | 設定程式 |
+| `verhub_analytics.json` | 匿名統計的識別碼與待送佇列，以及快速調查的清單、顯示記錄與待補發答卷 | 設定程式 |
 
 安裝版與可攜版分開對待：
 
@@ -406,6 +407,16 @@ agent 執行緒本身**不**提優先權：它做的是列舉／凍結／寫入�
 3. **撤回**：關閉匿名使用統計後停止計數，並刪除 `usage.json`。
 
 設定介面自身的事件由 `analytics.rs` 傳送，事件名與屬性都須在白名單 `EVENTS` 中登記。收集的內容見[隱私權聲明](/zh-tw/privacy)。
+
+### 快速調查
+
+題目、投放對象與彈出時機都在 Verhub 後台設定，新增調查不用發版。`verhub-sdk` 判斷何時該彈，程式只負責畫介面：
+
+1. 介面讀完設定後呼叫 `verhub_listen_surveys` 登記回呼，切換語言時再呼叫一次。
+2. 該顯示時 `surveys.rs` 留下調查實例，把題目經 `survey` 事件傳給介面。含有本版本不認識的必答題型時不顯示，只記一條警告。
+3. 介面在 `stores/surveys.svelte.js` 排隊，等新手引導、徵詢對話框與其他對話框都關閉後由 `modals/Survey.svelte` 顯示，再用 `verhub_submit_survey` 或 `verhub_dismiss_survey` 交回結果。
+
+沒同意匿名統計時不請求也不彈出，撤回後本機的調查記錄一併刪除。以事件觸發的調查，事件名須在 `EVENTS` 中；`usage_daily` 只在介面啟動時回報，不適合用作觸發條件。
 
 ## 記錄分級與去識別化
 

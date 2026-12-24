@@ -768,6 +768,9 @@ export function mockInvoke(cmd, args) {
     case "analytics_flush":
     case "verhub_submit_feedback":
     case "verhub_upload_log":
+    case "verhub_listen_surveys":
+    case "verhub_submit_survey":
+    case "verhub_dismiss_survey":
     case "open_external":
     return null;
     case "log_dates":

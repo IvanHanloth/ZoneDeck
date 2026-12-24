@@ -185,6 +185,7 @@ ZoneDeck/
     │       verhub.rs     Verhub client (versions / announcements / feedback / logs / project links, via verhub-sdk)
     │       analytics.rs  Anonymous usage statistics (event names and properties are allow-listed;
     │                     nothing is collected or written before consent)
+    │       surveys.rs    Quick surveys (hands surveys the SDK deems due to the UI, and returns the answers)
     │       report.rs     Uploads the usage recorded by the core (when the settings window starts, or
     │                     without a window when run with the report argument)
     ├── ui/         Frontend source (Vite + Svelte 5); structure in "Frontend & settings UI"
@@ -213,7 +214,7 @@ All data lives together in one **data folder**, resolved by `crates/common/src/p
 | `usage.json` | Anonymous usage counts; exists only after the user agrees to anonymous statistics | Core |
 | `usage_sent.json` | Progress of usage uploads | Settings app |
 | `verhub_cache.json` | Cached project links | Settings app |
-| `verhub_analytics.json` | Identifier and send queue for anonymous statistics | Settings app |
+| `verhub_analytics.json` | Identifier and send queue for anonymous statistics, plus the survey list, display history and undelivered answers | Settings app |
 
 Installed and portable copies are treated differently:
 
@@ -417,6 +418,16 @@ The core never goes online, so recording and uploading usage is split between th
 3. **Withdrawing**: turning off anonymous usage statistics stops the counting and deletes `usage.json`.
 
 Events from the settings window itself are sent by `analytics.rs`; event names and properties must be registered in the `EVENTS` allow-list. For what is collected, see the [Privacy Statement](/en/privacy).
+
+### Quick surveys
+
+Questions, audience and timing are all set in the Verhub admin console, so a new survey needs no release. `verhub-sdk` decides when one is due; the app only draws it:
+
+1. Once the configuration is loaded, the UI calls `verhub_listen_surveys` to register the callback, and calls it again when the language changes.
+2. When a survey is due, `surveys.rs` keeps the survey instance and sends the questions to the UI in a `survey` event. A survey with a required question of a type this version does not know is not shown; only a warning is logged.
+3. The UI queues it in `stores/surveys.svelte.js` and shows it in `modals/Survey.svelte` once onboarding, the consent dialogs and any other dialog are closed, then returns the result through `verhub_submit_survey` or `verhub_dismiss_survey`.
+
+Without consent to anonymous statistics nothing is requested or shown, and withdrawing consent deletes the local survey records. For surveys triggered by an event, the event name must be in `EVENTS`; `usage_daily` is only reported when the UI starts, so it is not a suitable trigger.
 
 ## Log levels and redaction
 

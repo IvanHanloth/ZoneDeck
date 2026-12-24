@@ -8,6 +8,7 @@ mod commands;
 mod core_proc;
 mod paths;
 mod report;
+mod surveys;
 mod verhub;
 
 use tauri::{Emitter, Manager};
@@ -124,6 +125,9 @@ pub fn run() {
             commands::verhub::verhub_feedback_options,
             commands::verhub::verhub_submit_feedback,
             commands::verhub::verhub_upload_log,
+            commands::verhub::verhub_listen_surveys,
+            commands::verhub::verhub_submit_survey,
+            commands::verhub::verhub_dismiss_survey,
             commands::system::current_session_log,
             commands::analytics::analytics_track,
             commands::analytics::analytics_set_consent,

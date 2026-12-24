@@ -25,6 +25,9 @@ const VALUE_MAX: usize = 64;
 const PROPS_MAX: usize = 64;
 
 /// 允许上报的事件。界面只能报这张表里的名字，新增采集项必须先在这里登记。
+///
+/// 表外另有 SDK 自动记的 `survey_shown` / `survey_dismissed` / `survey_submitted`，
+/// 只带调查的 id 与 key，见 [`crate::surveys`]。
 pub const EVENTS: &[&str] = &[
     // 启动时的功能采用快照：哪些功能开着、规则与白名单各几条、热键设成了什么。
     // 「多少人在用某个功能」只能靠它算，变更事件算出来的是改动次数。
@@ -83,7 +86,10 @@ pub fn apply_consent(granted: Option<bool>) {
             client.public().grant_consent();
         }
         // 撤回会顺带清空队列与匿名标识，只留下「已拒绝」这个事实。
-        Some(false) => client.public().revoke_consent(),
+        Some(false) => {
+            client.public().revoke_consent();
+            crate::surveys::clear();
+        }
         None => (),
     }
 }

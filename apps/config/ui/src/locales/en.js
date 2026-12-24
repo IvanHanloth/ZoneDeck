@@ -734,6 +734,16 @@ export default {
   "announce.pinned": "Pinned",
   "announce.gotIt": "Got it",
 
+  "survey.optional": "Optional",
+  "survey.yes": "Yes",
+  "survey.no": "No",
+  "survey.maxSelections": "Choose up to {n}",
+  "survey.privacy": "Please do not include personal details such as your name or contact information.",
+  "survey.skip": "Skip",
+  "survey.submit": "Submit",
+  "survey.thanks": "Received. Thank you!",
+  "survey.failed": "Failed to submit: {err}",
+
   "consent.title": "ZoneDeck anonymous usage statistics",
   "consent.heading": "Help make ZoneDeck better as you use it!",
   "consent.intro": "Would you like to share anonymous usage statistics? The data is anonymized as described in our privacy statement. Declining changes nothing about how ZoneDeck works, and you can change your choice any time under General → Privacy.",

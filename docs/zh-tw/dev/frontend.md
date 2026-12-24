@@ -35,7 +35,7 @@ apps/config/ui/
 │   │   ├── stores/         應用程式狀態（$state），按主題分檔案
 │   │   ├── ui/             導覽清單、佈景主題、視窗材質、Markdown 算繪、對話方塊與清單的鍵盤處理、輸入修正
 │   │   ├── ipc/            Tauri 橋接；mock.js 只在瀏覽器預覽時提供資料
-│   │   └── services/       verhub（更新／公告／意見回饋）、analytics（匿名統計）、links（隱私權聲明等連結）
+│   │   └── services/       verhub（更新／公告／意見回饋／調查）、analytics（匿名統計）、links（隱私權聲明等連結）
 │   └── locales/            三語文案 catalog（zh-CN.js / en.js / zh-TW.js）
 ├── vite.config.js
 └── svelte.config.js
@@ -50,7 +50,7 @@ apps/config/ui/
 | `widgets/` 單獨設定 | `OverrideBadge`、`OverrideRevert`、`OverriddenBy` |
 | `widgets/` 其他 | `GuardCard`（存取密碼）、`GuardMark`（鎖標記）、`WhitelistList`、`PowerStatsCard`、`Markdown` |
 | `modals/` 工作區 | `DeckManager`（管理）、`PinnedWindows`（常駐視窗）、`GuardSetup`、`GuardVerify`、`BroadRegex`、`RestoreWindows` |
-| `modals/` 更新與意見回饋 | `Update`、`Changelog`、`Announcement`、`AnnouncementList`、`Feedback`、`ErrorReport` |
+| `modals/` 更新與意見回饋 | `Update`、`Changelog`、`Announcement`、`AnnouncementList`、`Feedback`、`Survey`、`ErrorReport` |
 | `modals/` 聲明 | `AnalyticsConsent`、`PrivacyNotice`、`DataNotice`（可攜版資料位置）、`License` |
 | `fluent/` | `SettingsGroup`、`SettingsCard`、`SettingsExpander`、`ToggleSwitch`、`CheckBox`、`ComboBox`、`TextBox`、`SegmentedControl`、`Flyout`、`ListboxFlyout`、`ContentDialog`、`InfoBar` |
 
@@ -60,8 +60,8 @@ apps/config/ui/
 | --- | --- |
 | `domain/` 工作區 | `decks`、`bindings`、`grouping`、`temporary`、`guard`、`scope`、`scopeView`、`gestures` |
 | `domain/` 輸入 | `hotkey`、`capture`（獨佔鍵盤）、`recorder`（錄製狀態機）、`regexcheck` |
-| `domain/` 其他 | `autosave`、`coreSync`、`search`、`powerstats`、`onboarding` 及各步驟的 `onboarding*` |
-| `stores/` | `app`、`core`、`decks`、`editing`、`override`、`save`、`guard`、`temporary`、`windows`、`onboarding`、`i18n`、`keylabels`、`toast`、`updates`、`telemetry`、`session`、`backdrop` |
+| `domain/` 其他 | `autosave`、`coreSync`、`search`、`powerstats`、`survey`、`onboarding` 及各步驟的 `onboarding*` |
+| `stores/` | `app`、`core`、`decks`、`editing`、`override`、`save`、`guard`、`temporary`、`windows`、`onboarding`、`i18n`、`keylabels`、`toast`、`updates`、`surveys`、`telemetry`、`session`、`backdrop` |
 
 ## 兩層導覽
 
