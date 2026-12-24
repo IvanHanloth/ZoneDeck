@@ -93,6 +93,8 @@ else
     Copy-Item "target\release\zonedeck-config.exe" (Join-Path $portableDir "config.exe")
     # LICENSE 带上 .txt 后缀：Windows 上双击才有默认打开方式；安装包的许可协议页也复用这份
     Copy-Item "LICENSE" (Join-Path $portableDir "LICENSE.txt")
+    # 版权声明，以及早期 MIT 版本代码须保留的许可声明
+    Copy-Item "NOTICE.txt" (Join-Path $portableDir "NOTICE.txt")
     # 三语 README 全带上：便携版没有安装向导，README 是唯一的随包说明，
     # 其中「清理残留数据」一节交代了程序在用户目录下留了什么。
     Copy-Item "README.md" (Join-Path $portableDir "README.md")

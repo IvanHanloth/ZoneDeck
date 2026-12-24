@@ -68,7 +68,6 @@
   <p class="copyright">
     Copyright © 2022-{year}
     <button class="link" onclick={() => openExternalOrToast(authorUrl)}>{authorName}</button>
-    All Rights Reserved.
   </p>
 </div>
 

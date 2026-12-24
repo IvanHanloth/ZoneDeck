@@ -1,7 +1,8 @@
 <script>
   // 开源协议全文。
   import ContentDialog from "../fluent/ContentDialog.svelte";
-  import { MIT_LICENSE } from "../../lib/ui/license.js";
+  // 直接取仓库根目录的 LICENSE，避免两份正文各自漂移。
+  import LICENSE_TEXT from "../../../../../../LICENSE?raw";
   import { t } from "../../lib/stores/i18n.svelte.js";
 
   let { open = $bindable(false) } = $props();
@@ -9,7 +10,7 @@
 
 <ContentDialog title={t("about.licenseCard")} bind:open>
   <p class="hint">{t("about.licenseHint")}</p>
-  <pre class="license">{MIT_LICENSE}</pre>
+  <pre class="license">{LICENSE_TEXT}</pre>
 
   {#snippet footer()}
     <button class="btn primary" type="button" data-autofocus onclick={() => (open = false)}>
