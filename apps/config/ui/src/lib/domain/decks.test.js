@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
+import { mainHideUnbound,
     capturable,
   cascadeStyle,
   deckName,
@@ -342,5 +342,23 @@ describe("legacy window group name", () => {
     expect(fallbackName({id: "set-legacy", order: 0}, t, "set")).toBe("sets.legacyName");
     expect(fallbackName({id: "set-legacy", order: 0}, t, "workspace")).toBe("home.unnamed#1");
     expect(deckName({id: "set-legacy", name: "聊天"}, t, "set")).toBe("聊天");
+  });
+});
+
+describe("mainHideUnbound", () => {
+  const empty = { window_rules: [], process_rules: [] };
+  const bound = { window_rules: [{ title: "x" }], process_rules: [] };
+
+  it("没有绑定、不藏前台窗口、没有跟随的窗口组时为真", () => {
+    expect(mainHideUnbound(empty, { hide_current: false }, [])).toBe(true);
+    expect(mainHideUnbound(empty, {}, [{ ...bound, follow_main_hide: false }])).toBe(true);
+    expect(mainHideUnbound(empty, {}, [{ ...empty, follow_main_hide: true }])).toBe(true);
+  });
+
+  it("有任何一样能藏的就为假", () => {
+    expect(mainHideUnbound(bound, {}, [])).toBe(false);
+    expect(mainHideUnbound(empty, { hide_current: true }, [])).toBe(false);
+    expect(mainHideUnbound(empty, {}, [{ ...bound, follow_main_hide: true }])).toBe(false);
+    expect(mainHideUnbound(null, {}, [])).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 # ZoneDeck Privacy Statement
 
-**Last updated: 13 December 2026**
+**Last updated: 23 December 2026**
 
 Your privacy matters to us. This privacy statement explains what data ZoneDeck (the "app") processes, how it processes
 that data, and what it is used for. The app is developed and maintained by an individual developer, **Ivan Hanloth**,
@@ -46,12 +46,14 @@ The data we collect and send comprises:
       whether it runs as administrator; and how many workspaces, window groups, binding rules, whitelist entries, pinned
       windows and access passwords you have.
 
-    * **Usage counts**: how many times a day you hide, show, switch workspaces, capture windows and so on, and what
-      triggered it; how many access password checks passed, failed or were cancelled; and the number of hotkey conflicts
-      and recoveries after an unexpected exit.
+    * **Usage counts**: the dates on which the app was running; how many times a day you hide, show, switch workspaces,
+      capture windows and so on, and what triggered it; how many access password checks passed, failed or were
+      cancelled; and how many times hiding was triggered with no window to hide, a hidden window reappeared by itself,
+      hotkeys conflicted, or the app recovered after an unexpected exit.
 
     * **Interface usage**: which pages of the settings window you open; whether you finished or skipped the onboarding
-      guide, the step you stopped at and the time it took; and actions such as checking for updates, using the window
+      guide, the step you stopped at, the time it took, and whether you bound any windows or tried the hide hotkey in it;
+      and actions such as checking for updates, using the window
       recovery tool, and starting or restarting the background service.
 
     **The statistics never include the names of your workspaces or window groups, the contents of your rules, or any

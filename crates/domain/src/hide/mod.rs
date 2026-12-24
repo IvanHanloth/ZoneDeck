@@ -327,6 +327,25 @@ pub struct HidePlan {
     pub trim: bool,
 }
 
+impl HidePlan {
+    /// 真正从桌面上藏起来的窗口数。带 [`Restore::Skip`] 的本来就看不见（或被白名单
+    /// 声明忽略隐藏），只为记账留着，不算；整个程序的规则会带上一大批这样的窗口。
+    pub fn hidden_count(&self) -> usize {
+        self.fresh
+            .iter()
+            .filter(|t| t.restore != Restore::Skip)
+            .count()
+    }
+
+    /// 这次隐藏有没有实际效果，口径同 [`DormantState::is_hiding`]。
+    pub fn has_effect(&self) -> bool {
+        self.hidden_count() > 0
+            || !self.mute.is_empty()
+            || !self.freeze.is_empty()
+            || !self.efficiency.is_empty()
+    }
+}
+
 /// 收集一个暂停目标；PID 已经在列表里就跳过。
 fn push_pause(list: &mut Vec<PauseTarget>, pid: u32, path: &str) {
     if pid == 0 || list.iter().any(|t| t.pid == pid) {
@@ -420,6 +439,13 @@ pub enum ExternalShow {
     Released,
 }
 
+/// 记录里有这个窗口，且它不是本来就不可见或声明忽略隐藏的。
+fn took_off_desktop(hidden: &[Target], hwnd: i64) -> bool {
+    hidden
+        .iter()
+        .any(|t| t.hwnd == hwnd && t.restore != Restore::Skip)
+}
+
 /// 一个工作区休眠期间寄存的全部记录：隐藏 / 冻结 / 静音 / 效率模式，
 /// 外加本轮暂停过的媒体。切回该工作区时原样装回，见 [`HideController::detach`]。
 ///
@@ -456,6 +482,11 @@ impl DormantState {
     /// 这份寄存记录里有没有这个窗口。
     pub fn tracks_window(&self, hwnd: i64) -> bool {
         self.snapshot.hidden.iter().any(|t| t.hwnd == hwnd)
+    }
+
+    /// 这个窗口是否真由隐藏从桌面上拿走，口径同 [`HidePlan::hidden_count`]。
+    pub fn took_off_desktop(&self, hwnd: i64) -> bool {
+        took_off_desktop(&self.snapshot.hidden, hwnd)
     }
 
     /// 寄存着的隐藏、冻结、静音与效率模式记录。
@@ -615,6 +646,11 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
     pub fn tracks_window(&self, hwnd: i64) -> bool {
         self.hidden.iter().any(|t| t.hwnd == hwnd)
+    }
+
+    /// 这个窗口是否真由隐藏从桌面上拿走，口径同 [`HidePlan::hidden_count`]。
+    pub fn took_off_desktop(&self, hwnd: i64) -> bool {
+        took_off_desktop(&self.hidden, hwnd)
     }
 
     /// 移除句柄对应的隐藏记录，返回是否有记录被移除。

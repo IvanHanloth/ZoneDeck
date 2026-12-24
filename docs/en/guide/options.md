@@ -148,7 +148,7 @@ The first two settings below decide what happens to ZoneDeck itself when windows
 
 ### Also hide the tray icon
 
-Off by default. When on, ZoneDeck's tray icon disappears along with the windows and returns when they are restored. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon).
+On by default on a fresh installation; keeps its value when you upgrade from v3. When on, ZoneDeck's tray icon disappears along with the windows and returns when they are restored. Requires [Show the tray icon](/en/guide/notifications#show-the-tray-icon).
 
 ::: warning Remember the hotkey that restores your windows
 Once the icon is gone, you can't click it to restore your windows. If you forget the hotkey, run ZoneDeck again to open the settings window and look it up on the Hotkeys page.
@@ -158,9 +158,9 @@ To keep the icon from ever appearing, turn off [Show the tray icon](/en/guide/no
 
 ### Also hide the settings window
 
-If the ZoneDeck settings window is open when windows are hidden, hides it too and shows it again when they are restored. Off by default on a fresh installation; keeps its value when you upgrade from v3.
+If the ZoneDeck settings window is open when windows are hidden, hides it too and shows it again when they are restored. On by default on a fresh installation, where the setup guide also lets you change it; keeps its value when you upgrade from v3.
 
-- While it is hidden, click **Settings** in the tray menu or run ZoneDeck again to bring it back.
+- While it is hidden, run ZoneDeck again to bring it back. If the tray icon is still there, **Settings** in the tray menu works too.
 - It isn't hidden when you switch workspaces.
 
 ### Hide other apps' tray icons

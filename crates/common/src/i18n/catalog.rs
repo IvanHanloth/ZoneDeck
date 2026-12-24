@@ -19,6 +19,8 @@ pub enum Msg {
     // 正文不得为空，`szInfo` 为空时 Shell_NotifyIcon 不弹气泡。
     HiddenTitle,
     HiddenBody,
+    NothingBoundTitle,
+    NothingBoundBody,
     ShownTitle,
     ShownBody,
     ConfigExeMissingTitle,
@@ -131,6 +133,8 @@ impl Msg {
             Msg::MenuQuit => "退出",
             Msg::HiddenTitle => "已隐藏窗口",
             Msg::HiddenBody => "按隐藏 / 显示热键即可恢复",
+            Msg::NothingBoundTitle => "没有可隐藏的窗口",
+            Msg::NothingBoundBody => "当前工作区还没有绑定窗口，请打开 ZoneDeck 添加",
             Msg::ShownTitle => "已恢复显示窗口",
             Msg::ShownBody => "隐藏的窗口已重新出现在桌面上",
             Msg::ConfigExeMissingTitle => "未找到配置程序",
@@ -248,6 +252,10 @@ impl Msg {
             Msg::MenuQuit => "Exit",
             Msg::HiddenTitle => "Windows hidden",
             Msg::HiddenBody => "Press the hide / show hotkey to bring them back",
+            Msg::NothingBoundTitle => "No windows to hide",
+            Msg::NothingBoundBody => {
+                "The current workspace has no bound windows yet. Open ZoneDeck to add some"
+            }
             Msg::ShownTitle => "Windows restored",
             Msg::ShownBody => "The hidden windows are back on your desktop",
             Msg::ConfigExeMissingTitle => "Settings app not found",
@@ -379,6 +387,8 @@ impl Msg {
             Msg::MenuQuit => "結束",
             Msg::HiddenTitle => "已隱藏視窗",
             Msg::HiddenBody => "按隱藏 / 顯示快速鍵即可復原",
+            Msg::NothingBoundTitle => "沒有可隱藏的視窗",
+            Msg::NothingBoundBody => "目前工作區還沒有綁定視窗，請開啟 ZoneDeck 新增",
             Msg::ShownTitle => "已復原顯示視窗",
             Msg::ShownBody => "隱藏的視窗已重新出現在桌面上",
             Msg::ConfigExeMissingTitle => "找不到設定程式",

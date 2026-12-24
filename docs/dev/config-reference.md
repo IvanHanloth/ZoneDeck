@@ -141,8 +141,8 @@ ZoneDeck 的配置保存在 `config.json` 中，便携版存在程序目录，�
 | `resume_media_after_show` | bool | `false` | ✓ | [恢复时继续播放](/guide/hiding)：依附于 `send_before_hide`，是否续播在隐藏那一刻定下 |
 | `minimize_before_hide` | bool | `false` | ✓ | [隐藏前先最小化窗口](/guide/hiding) |
 | `hide_current` | bool | `false`（文件里没有这个键时为 `true`） | ✓ | [同时隐藏前台窗口](/guide/hiding)；切换工作区时不生效 |
-| `hide_icon_after_hide` | bool | `false` | ✓ | [同时隐藏托盘图标](/guide/options#同时隐藏托盘图标)：取当前工作区的生效值；窗口组没有这一项 |
-| `hide_config_after_hide` | bool | `false`（文件里没有这个键时为 `true`） | ✓ | [同时隐藏配置窗口](/guide/options#同时隐藏配置窗口)：只对触发那一刻可见的配置窗口生效；切换工作区时不生效；窗口组没有这一项 |
+| `hide_icon_after_hide` | bool | `true`（文件里没有这个键时为 `false`） | ✓ | [同时隐藏托盘图标](/guide/options#同时隐藏托盘图标)：取当前工作区的生效值；窗口组没有这一项 |
+| `hide_config_after_hide` | bool | `true` | ✓ | [同时隐藏配置窗口](/guide/options#同时隐藏配置窗口)：只对触发那一刻可见的配置窗口生效；切换工作区时不生效；窗口组没有这一项 |
 | `hide_app_tray_icons` | bool | `true` | ✓ | [同时隐藏程序的托盘图标](/guide/hiding#同时隐藏程序的托盘图标)：程序的窗口全部隐藏时藏起它的图标；窗口组同样适用 |
 | `tray_enabled` | bool | `true` | | [显示托盘图标](/guide/notifications#显示托盘图标)；为假时图标一直不显示，气泡与角标一并失效 |
 | `tray_clicks` | object | 见下 | | [托盘图标点击行为](/guide/notifications#托盘图标点击行为) |

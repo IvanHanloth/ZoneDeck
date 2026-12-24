@@ -22,7 +22,7 @@ It appears in two places:
 | General | [Resume playback on restore](#pause-playback-as-well) | Off | Yes |
 | General | [Minimize windows before hiding](#minimize-windows-before-hiding) | Off | Yes |
 | General | [Also hide the apps' tray icons](#also-hide-the-apps-tray-icons) | On | Yes |
-| ZoneDeck itself | [Also hide the tray icon, Also hide the settings window](#zonedeck-itself) | Off | No |
+| ZoneDeck itself | [Also hide the tray icon, Also hide the settings window](#zonedeck-itself) | On | No |
 
 A window group handles only the windows bound to it, so it doesn't have **Also hide the foreground window** or the **ZoneDeck itself** settings.
 

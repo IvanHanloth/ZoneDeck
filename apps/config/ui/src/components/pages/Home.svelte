@@ -18,6 +18,7 @@
   import DeckPreview from "../widgets/DeckPreview.svelte";
   import GuardMark from "../widgets/GuardMark.svelte";
   import ContentDialog from "../fluent/ContentDialog.svelte";
+  import InfoBar from "../fluent/InfoBar.svelte";
   import Flyout from "../fluent/Flyout.svelte";
   import TextBox from "../fluent/TextBox.svelte";
   import HotkeyRecorder from "../widgets/HotkeyRecorder.svelte";
@@ -36,12 +37,13 @@
     effectiveScope,
     ensureDecks,
     rulesCoveredByHiddenSets,
+    sets,
     switchDeck,
   } from "../../lib/stores/decks.svelte.js";
   import {setEditingDeck} from "../../lib/stores/editing.svelte.js";
   import {refreshWindows} from "../../lib/stores/windows.svelte.js";
   import {pinnedWindows, refreshTemporary, temporaryOf} from "../../lib/stores/temporary.svelte.js";
-  import {capturable, nextDeckName} from "../../lib/domain/decks.js";
+  import {capturable, mainHideUnbound, nextDeckName} from "../../lib/domain/decks.js";
   import {overriddenCount} from "../../lib/domain/scopeView.js";
   import {moveActive} from "../../lib/ui/listbox.js";
   import {closeOnFocusOut} from "../../lib/ui/modal.js";
@@ -70,6 +72,10 @@
   const list = $derived(decks());
   const count = $derived(list.length);
   const current = $derived(list[selected] ?? null);
+
+  /** 启用的工作区；按隐藏热键藏不到任何窗口时要提醒去绑定。 */
+  const active = $derived(deckById(activeDeckId()));
+  const unbound = $derived(mainHideUnbound(active, effectiveScope(active), sets()));
 
   // 列表缩短（删除）后聚焦位置回夹到合法范围。
   $effect(() => {
@@ -222,6 +228,17 @@
     </button>
   </div>
 
+  {#if unbound}
+    <div class="unbound">
+      <InfoBar severity="warning" title={t("home.unboundTitle")}>
+        <div class="unbound-row">
+          <span>{t("home.unboundDesc", { name: deckName(active) })}</span>
+          <button class="mini" onclick={() => openDeck(active, "binding")}>{t("home.unboundAction")}</button>
+        </div>
+      </InfoBar>
+    </div>
+  {/if}
+
   <section aria-label={t("home.deckAria")} class="stage">
     <button
       class="arrow left"
@@ -370,6 +387,20 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+  }
+
+  .unbound {
+    flex: none;
+    margin-top: 12px;
+  }
+  .unbound-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .unbound-row .mini {
+    flex: none;
   }
 
   .menu {

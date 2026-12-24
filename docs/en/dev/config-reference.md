@@ -141,8 +141,8 @@ The 23 fields marked ✓ can be customized per workspace: their top-level values
 | `resume_media_after_show` | bool | `false` | ✓ | [Resume playback on restore](/en/guide/hiding): depends on `send_before_hide`; whether to resume is decided at the moment of hiding |
 | `minimize_before_hide` | bool | `false` | ✓ | [Minimize windows before hiding](/en/guide/hiding) |
 | `hide_current` | bool | `false` (`true` when the key is missing from the file) | ✓ | [Also hide the foreground window](/en/guide/hiding); does not apply when switching workspaces |
-| `hide_icon_after_hide` | bool | `false` | ✓ | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon): uses the current workspace's effective value; window groups do not have this item |
-| `hide_config_after_hide` | bool | `false` (`true` when the key is missing from the file) | ✓ | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): applies only if the settings window is visible at the moment of triggering; does not apply when switching workspaces; window groups do not have this item |
+| `hide_icon_after_hide` | bool | `true` (`false` when the key is missing from the file) | ✓ | [Also hide the tray icon](/en/guide/options#also-hide-the-tray-icon): uses the current workspace's effective value; window groups do not have this item |
+| `hide_config_after_hide` | bool | `true` | ✓ | [Also hide the settings window](/en/guide/options#also-hide-the-settings-window): applies only if the settings window is visible at the moment of triggering; does not apply when switching workspaces; window groups do not have this item |
 | `hide_app_tray_icons` | bool | `true` | ✓ | [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons): hides an app's icon when all of its windows are hidden; applies to window groups as well |
 | `tray_enabled` | bool | `true` | | [Show the tray icon](/en/guide/notifications#show-the-tray-icon); when false, the icon is never shown, and balloons and badges do not work either |
 | `tray_clicks` | object | See below | | [Tray icon click actions](/en/guide/notifications#tray-icon-click-actions) |

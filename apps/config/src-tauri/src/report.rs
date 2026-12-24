@@ -62,7 +62,12 @@ async fn report() -> usize {
 
     analytics::apply_consent(Some(true));
     for (day, counters) in &days {
-        analytics::track_usage(props(day, counters)).await;
+        analytics::track_usage(props(
+            day,
+            log.versions.get(*day).map(String::as_str),
+            counters,
+        ))
+        .await;
     }
     // 进队列即算交出：队列是落盘的，这次没发出去的下次启动会补发，事件自带幂等键。
     // 进度写不下去的话下次会重报这几天，宁可不标记也不能在没入队时标记，故放在入队之后。
@@ -76,11 +81,12 @@ async fn report() -> usize {
     days.len()
 }
 
-/// 一天的属性：日期、程序版本，加上账本里的各项计数。
-fn props(day: &str, counters: &DayCounters) -> Value {
+/// 一天的属性：日期、当天记数的程序版本，加上账本里的各项计数。
+/// 旧版本写的账本没记版本，报 `unknown`，不能拿此刻的版本顶替：这些天多半是升级前用的。
+fn props(day: &str, version: Option<&str>, counters: &DayCounters) -> Value {
     let mut map = Map::new();
     map.insert("day".into(), Value::from(day));
-    map.insert("version".into(), Value::from(zonedeck_common::APP_VERSION));
+    map.insert("version".into(), Value::from(version.unwrap_or("unknown")));
     for (key, count) in counters {
         map.insert(key.clone(), Value::from(*count));
     }
@@ -94,11 +100,12 @@ mod tests {
     #[test]
     fn props_carry_the_day_the_version_and_plain_counts() {
         let counters = DayCounters::from([("hide".to_string(), 3), ("by_hotkey".to_string(), 2)]);
-        let value = props("2026-12-11", &counters);
+        let value = props("2026-12-11", Some("4.0.0"), &counters);
         assert_eq!(value["day"], "2026-12-11");
-        assert_eq!(value["version"], zonedeck_common::APP_VERSION);
+        assert_eq!(value["version"], "4.0.0");
         assert_eq!(value["hide"], 3);
         assert_eq!(value["by_hotkey"], 2);
         assert_eq!(value.as_object().unwrap().len(), 4);
+        assert_eq!(props("2026-12-11", None, &counters)["version"], "unknown");
     }
 }
