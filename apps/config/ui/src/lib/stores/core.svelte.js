@@ -138,7 +138,12 @@ export async function restartCore(elevated) {
   try {
     const { ok, value: accepted } = await leaveCore("restart_core", { elevated });
     if (!ok) return;
-    if (accepted === false) return toast(t("state.elevationCancelled"), true);
+    if (accepted === false) {
+      // 旧核心已经退出，后端改以普通权限把它拉了回来。
+      toast(t("state.elevationCancelledRestarted"), true);
+      setTimeout(refreshStatus, 1500);
+      return;
+    }
     analytics.track("core_action", { action: "restart", elevated });
     toast(t(elevated ? "state.coreRestartingAdmin" : "state.coreRestarting"));
     setTimeout(refreshStatus, 1500);

@@ -798,6 +798,7 @@ export default {
   "state.configSchemaNewer":
     "The configuration file comes from a newer version of ZoneDeck. Settings this version does not recognize will be lost the next time it is saved. See the details for where the backup was kept.",
   "state.elevationCancelled": "Elevation canceled",
+  "state.elevationCancelledRestarted": "Administrator access was not granted, so the background service was restarted without it",
   "state.coreStartingAdmin": "The background service is starting as administrator…",
   "state.coreStarting": "The background service is starting…",
   "state.coreStartFailed": "The background service failed to start, so hotkeys and mouse triggers will not work. Start it again from the status bar, or view the logs to see why.",

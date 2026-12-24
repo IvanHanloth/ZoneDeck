@@ -793,6 +793,7 @@ export default {
   "state.configSchemaNewer":
     "設定檔來自更高版本的 ZoneDeck，本版本不認識的設定項會在下次儲存時遺失；留底檔案見詳細資訊。",
   "state.elevationCancelled": "已取消提升權限",
+  "state.elevationCancelledRestarted": "未取得系統管理員權限，背景服務已改以一般權限重新啟動",
   "state.coreStartingAdmin": "背景服務正在以系統管理員身分啟動…",
   "state.coreStarting": "背景服務正在啟動…",
   "state.coreStartFailed": "背景服務啟動失敗，快速鍵與滑鼠觸發都不會生效。可在狀態列重新啟動，或檢視記錄了解原因。",

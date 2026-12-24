@@ -316,17 +316,32 @@ fn request_quit() -> Result<(), String> {
     }
 }
 
+/// 提权启动；没成（多半是用户拒绝或没理会 UAC）就改用普通权限启动。返回是否提权成功。
+/// 走到这里时旧核心已经退出，不拉回来的话热键全部失效。
+fn elevate_or_fall_back(
+    elevate: impl FnOnce() -> bool,
+    start_normal: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    if elevate() {
+        return Ok(true);
+    }
+    start_normal().map(|()| false)
+}
+
 /// 重启核心：先请求旧核心退出释放互斥，再以指定权限重新启动。旧核心没退出就不拉起新的。
+/// 返回 `false` 表示提权没成，核心已改以普通权限启动。
 #[tauri::command]
 pub async fn restart_core(elevated: bool) -> Result<bool, String> {
     let exe = core_exe_path()?;
     blocking(move || {
         request_quit()?;
         std::thread::sleep(Duration::from_millis(400));
+        // 带 `elevated` 参数的核心会等旧实例释放互斥，也不会再去触发提权任务。
+        let start_normal = || spawn_core_detached(&exe, Some("elevated"));
         if elevated {
-            Ok(launch_core_elevated(&exe, "elevated"))
+            elevate_or_fall_back(|| launch_core_elevated(&exe, "elevated"), start_normal)
         } else {
-            spawn_core_detached(&exe, Some("elevated")).map(|_| true)
+            start_normal().map(|()| true)
         }
     })
     .await
@@ -392,6 +407,22 @@ mod tests {
             })),
             CoreReply::Failed("忙".into())
         );
+    }
+
+    #[test]
+    fn a_declined_elevation_brings_the_core_back_unelevated() {
+        let mut started = 0;
+        let mut start = |result| {
+            started += 1;
+            result
+        };
+        assert_eq!(elevate_or_fall_back(|| false, || start(Ok(()))), Ok(false));
+        assert_eq!(
+            elevate_or_fall_back(|| false, || start(Err("x".into()))),
+            Err("x".into())
+        );
+        assert_eq!(elevate_or_fall_back(|| true, || start(Ok(()))), Ok(true));
+        assert_eq!(started, 2, "提权成功时不该再起一个普通权限的核心");
     }
 
     /// 依次喂进一串询问结果，返回第一个结论。

@@ -795,6 +795,7 @@ export default {
   "state.configSchemaNewer":
     "配置文件来自更高版本的 ZoneDeck，本版本不认识的设置项会在下次保存时丢失；留底文件见详细信息。",
   "state.elevationCancelled": "已取消提权",
+  "state.elevationCancelledRestarted": "未取得管理员权限，后台服务已改以普通权限重新启动",
   "state.coreStartingAdmin": "后台服务正在以管理员身份启动…",
   "state.coreStarting": "后台服务正在启动…",
   "state.coreStartFailed": "后台服务启动失败，热键与鼠标触发都不会生效。可在状态栏重新启动，或查看日志了解原因。",
