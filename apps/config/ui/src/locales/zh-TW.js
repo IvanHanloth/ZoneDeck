@@ -688,8 +688,8 @@ export default {
   "about.issueThanks": "意見回饋已送出，將自動轉換為 Issue，謝謝！",
   "about.feedbackFailed": "送出意見回饋失敗：{err}",
   "about.licenseCard": "開放原始碼授權",
-  "about.licenseDesc": "MIT 授權條款",
-  "about.licenseHint": "本專案基於 MIT 授權條款開放原始碼：",
+  "about.licenseDesc": "GPL-3.0 授權條款",
+  "about.licenseHint": "本專案基於 GNU 通用公共授權條款第 3 版（GPL-3.0）開放原始碼，不提供任何擔保。原始碼見專案儲存庫。",
 
   "changelog.title": "更新日誌",
   "changelog.current": "目前版本",

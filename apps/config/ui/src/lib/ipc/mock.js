@@ -689,7 +689,7 @@ export function mockInvoke(cmd, args) {
       author: "Ivan Hanloth",
       email: "ivan@hanloth.com",
       blog: "https://blog.ivan-hanloth.cn/",
-      license: "MIT",
+      license: "GPL-3.0-only",
     };
     case "verhub_project_links":
     return {

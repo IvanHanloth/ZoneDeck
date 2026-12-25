@@ -129,6 +129,9 @@ Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
 [Files]
 Source: "{#SourceDir}\{#CoreExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\{#ConfigExe}"; DestDir: "{app}"; Flags: ignoreversion
+; GPL 要求随程序附上许可全文
+Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "static\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; 安装版标记：程序据它把数据存到 %APPDATA%\ZoneDeck 而非安装目录（见 crates/common/src/paths.rs）。
 ; 不放在便携文件夹 dist\ZoneDeck 里，故直接从脚本目录取——便携版有了它就不便携了。

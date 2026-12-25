@@ -690,8 +690,8 @@ export default {
   "about.issueThanks": "反馈已提交，将自动转换为 Issue，谢谢！",
   "about.feedbackFailed": "提交反馈失败：{err}",
   "about.licenseCard": "开源协议",
-  "about.licenseDesc": "MIT 协议",
-  "about.licenseHint": "本项目基于 MIT 协议开源：",
+  "about.licenseDesc": "GPL-3.0 协议",
+  "about.licenseHint": "本项目基于 GNU 通用公共许可证第 3 版（GPL-3.0）开源，不提供任何担保。源代码见项目仓库。",
 
   "changelog.title": "更新日志",
   "changelog.current": "当前版本",

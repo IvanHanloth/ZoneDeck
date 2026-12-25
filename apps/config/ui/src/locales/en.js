@@ -691,8 +691,8 @@ export default {
   "about.issueThanks": "Feedback submitted — it will be converted into an issue. Thank you!",
   "about.feedbackFailed": "Could not submit feedback: {err}",
   "about.licenseCard": "License",
-  "about.licenseDesc": "MIT license",
-  "about.licenseHint": "This project is open source under the MIT license:",
+  "about.licenseDesc": "GPL-3.0 license",
+  "about.licenseHint": "This project is open source under the GNU General Public License, version 3 (GPL-3.0), and comes with no warranty. The source code is in the project repository.",
 
   "changelog.title": "Release notes",
   "changelog.current": "Current version",

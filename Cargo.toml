@@ -10,10 +10,10 @@ members = [
 ]
 
 [workspace.package]
-version = "4.0.0-beta.1"
+version = "4.0.0-beta.2"
 edition = "2024"
 authors = ["IvanHanloth"]
-license = "MIT"
+license = "GPL-3.0-only"
 repository = "https://github.com/IvanHanloth/ZoneDeck"
 
 [workspace.dependencies]
