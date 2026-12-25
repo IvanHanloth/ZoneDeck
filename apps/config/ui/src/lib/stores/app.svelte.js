@@ -33,6 +33,8 @@ export const app = $state({
   autostart: false,
   /** 当前自启注册方式："task"｜"registry"｜null。 */
   autostartMethod: null,
+  /** 登录时是否以管理员身份启动；null 表示没开自启或读不出来。 */
+  autostartElevated: null,
   /** 免确认提权任务的状态："ready"｜"stale"｜"missing"；null 表示还没查过。 */
   alwaysAdmin: null,
   info: null,

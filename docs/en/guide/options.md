@@ -22,7 +22,9 @@ ZoneDeck prefers to register a **scheduled task** and falls back to a **registry
 | Start as administrator | Supported | Not supported |
 | Restart automatically after an abnormal exit | Supported, see [crash protection](/en/guide/recovery#automatic-restart-after-a-crash) | Not supported |
 
-Expand the row to find **Start as administrator**, which is off by default. When on, the background service starts as administrator when you sign in, without a User Account Control (UAC) prompt. If the method shown after turning it on is "Registry", the highest-privilege scheduled task couldn't be registered: click **Restart as administrator** below, then turn **Start with Windows** off and on again. Do the same if you are told that changing it needs administrator rights; your existing startup entry keeps working.
+Expand the row to find **Start as administrator**, which is off by default. Turning it on shows one User Account Control (UAC) prompt; after that, the background service starts as administrator when you sign in, without further prompts. It works only for administrator accounts. If you decline the prompt, your existing startup entry keeps working. Turning it off may show another prompt.
+
+In older versions this switch could fail silently, leaving it on while startup actually used standard privileges. The settings window tells you when that is the case; click **Approve again** to fix it.
 
 Starting automatically at sign-in never opens the settings window, not even on the first start after an update.
 

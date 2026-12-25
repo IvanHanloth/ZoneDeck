@@ -75,6 +75,8 @@ Uninstall ZoneDeck under **Apps** in Windows settings. The uninstaller closes Zo
 - **Yes**: keeps your settings (`config.json`) and power stats (`stats.json`) so you can use them again after reinstalling.
 - **No**: deletes it along with `%APPDATA%\ZoneDeck`.
 
+If you have turned on **Always run as administrator** or **Start as administrator**, a UAC prompt may appear once while uninstalling, to delete their scheduled tasks. Choose **Yes**. If you choose **No**, the tasks stay on your computer and you are told how to delete them by hand.
+
 ### Removing the portable edition
 
 1. Click **Exit** in the tray menu.

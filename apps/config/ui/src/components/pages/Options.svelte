@@ -24,6 +24,7 @@
   import {openOnboarding} from "../../lib/stores/onboarding.svelte.js";
   import {app, openLogViewer, openRestoreTool} from "../../lib/stores/app.svelte.js";
 import {
+  autostartNeedsApproval,
   refreshAlwaysAdmin,
   restartCore,
   setAlwaysAdmin,
@@ -122,8 +123,22 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
 
   // 权限开关变更后，若自启已开则按新权限重注册；没注册成就把开关拨回去。
   async function onAutostartAdminChange(admin) {
-    if (app.autostart && !(await setAutostart(true, admin))) s.autostart_admin = !admin;
+    if (app.autostart && !(await changeAutostart(true, admin))) s.autostart_admin = !admin;
   }
+
+  // 改动自启可能要等用户确认 UAC，期间不接受新的改动。
+  let changingAutostart = $state(false);
+
+  async function changeAutostart(enabled, admin) {
+    changingAutostart = true;
+    try {
+      return await setAutostart(enabled, admin);
+    } finally {
+      changingAutostart = false;
+    }
+  }
+
+  const autostartStale = $derived(!changingAutostart && autostartNeedsApproval());
 
   // 「以管理员身份自启」需先开启开机自启。
   const autostartOff = $derived(!app.autostart);
@@ -154,7 +169,8 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
       {/if}
       <ToggleSwitch
         bind:checked={app.autostart}
-        onchange={(e) => setAutostart(e.target.checked, s.autostart_admin)}
+        disabled={changingAutostart}
+        onchange={(e) => changeAutostart(e.target.checked, s.autostart_admin)}
       />
     {/snippet}
 
@@ -163,12 +179,17 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
       icon={IconShield}
       label={t("options.autostartAdmin")}
       disabled={autostartOff}
-      description={t("options.autostartAdminDesc")}
+      description={t(autostartStale ? "options.autostartAdminStale" : "options.autostartAdminDesc")}
     >
       {#snippet control()}
+        {#if autostartStale}
+          <button class="btn" onclick={() => changeAutostart(true, true)}>
+            {t("options.reauthorize")}
+          </button>
+        {/if}
         <ToggleSwitch
           bind:checked={s.autostart_admin}
-          disabled={autostartOff}
+          disabled={autostartOff || changingAutostart}
           title={autostartOff ? t("options.needAutostartFirst") : ""}
           onchange={(e) => onAutostartAdminChange(e.target.checked)}
         />

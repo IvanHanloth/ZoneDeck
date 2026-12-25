@@ -37,16 +37,21 @@ fn warn_legacy_core_running() {
     }
 }
 
-/// 一次性模式 `admin-task register|unregister`：配置程序经 UAC 提权调用，
-/// 注册或删除免确认提权任务。返回进程退出码；不是这个模式时返回 `None`。
+/// 一次性模式 `admin-task <动作>`：配置程序经 UAC 提权调用，
+/// 注册或删除免确认提权任务，或改动需要管理员权限的开机自启。返回进程退出码；不是这个模式时返回 `None`。
 fn run_admin_task_mode(args: &[String]) -> Option<i32> {
     use zonedeck_platform::autostart::{
-        ADMIN_TASK_ARG, ADMIN_TASK_REGISTER, ADMIN_TASK_UNREGISTER, ElevatedTask,
+        ADMIN_TASK_ARG, ADMIN_TASK_REGISTER, ADMIN_TASK_UNREGISTER, Autostart, ElevatedTask,
+        run_admin_autostart,
     };
-    let action = args
-        .iter()
-        .position(|a| a == ADMIN_TASK_ARG)
-        .and_then(|i| args.get(i + 1))?;
+    let at = args.iter().position(|a| a == ADMIN_TASK_ARG)?;
+    let action = args.get(at + 1)?;
+    let requester = args.get(at + 2).map_or("", String::as_str);
+    if let Ok(auto) = Autostart::standard()
+        && let Some(code) = run_admin_autostart(&auto, action, requester)
+    {
+        return Some(code as i32);
+    }
     let Ok(task) = ElevatedTask::standard() else {
         return Some(1);
     };
@@ -116,7 +121,7 @@ fn main() {
     let config_path = data_dir.join(paths::CONFIG_FILE_NAME);
 
     // 配置只解析一次：这里取日志参数，随后原样交给 agent::run。
-    let startup = StartupConfig::load(&config_path);
+    let mut startup = StartupConfig::load(&config_path);
     let retention_days = startup.config.setting.log_retention_days;
     let log_level = logging::Level::from_config(&startup.config.setting.log_level);
     logging::init(
@@ -188,9 +193,15 @@ fn main() {
         && !elevated_restart
         && !smoke
         && !zonedeck_platform::process::elevation::is_elevated()
-        && hand_over_to_elevated()
     {
-        return;
+        // 提权任务的参数是固定的，接管的实例无从得知这是登录时启动；
+        // 先把更新后的版本记下，它就不会弹出配置界面。
+        if at_login {
+            startup.record_version(&config_path);
+        }
+        if hand_over_to_elevated() {
+            return;
+        }
     }
 
     let mut options = AgentOptions::standard(config_path);

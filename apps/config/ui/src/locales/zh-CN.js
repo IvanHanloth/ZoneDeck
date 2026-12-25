@@ -583,7 +583,8 @@ export default {
   "options.methodTask": "计划任务",
   "options.methodRegistry": "注册表",
   "options.autostartAdmin": "以管理员身份自启",
-  "options.autostartAdminDesc": "以最高权限的计划任务自启，开机即可使用增强冻结等功能。仅计划任务方式下生效。",
+  "options.autostartAdminDesc": "登录时直接以管理员身份启动，开机即可使用增强冻结等功能。开启时需确认一次管理员授权。",
+  "options.autostartAdminStale": "开机自启目前是普通权限，没有以管理员身份启动，请重新授权。",
   "options.needAutostartFirst": "需先开启「开机自启」",
   "options.corePrivilege": "后台服务权限",
   "options.corePrivilegeDesc": "增强冻结等功能需要管理员权限。",
@@ -795,6 +796,7 @@ export default {
   "state.configSchemaNewer":
     "配置文件来自更高版本的 ZoneDeck，本版本不认识的设置项会在下次保存时丢失；留底文件见详细信息。",
   "state.elevationCancelled": "已取消提权",
+  "state.elevationCancelledRestarted": "未取得管理员权限，后台服务已改以普通权限重新启动",
   "state.coreStartingAdmin": "后台服务正在以管理员身份启动…",
   "state.coreStarting": "后台服务正在启动…",
   "state.coreStartFailed": "后台服务启动失败，热键与鼠标触发都不会生效。可在状态栏重新启动，或查看日志了解原因。",

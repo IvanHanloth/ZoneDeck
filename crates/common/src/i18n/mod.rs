@@ -209,7 +209,7 @@ mod tests {
     }
 
     /// 全部文案键；新增 Msg 变体后必须同步登记。
-    const ALL_MSGS: [Msg; 94] = [
+    const ALL_MSGS: [Msg; 96] = [
         Msg::MenuSettings,
         Msg::MenuShowWindows,
         Msg::MenuHideWindows,
@@ -240,6 +240,7 @@ mod tests {
         Msg::AutostartOnRegistry,
         Msg::AutostartFailTitle,
         Msg::AutostartFailBody,
+        Msg::AutostartOffNeedsAdmin,
         Msg::StartTitle,
         Msg::StartBody,
         Msg::QuitTitle,
@@ -288,6 +289,7 @@ mod tests {
         Msg::ErrResumePartial,
         Msg::ErrUrlSchemeNotAllowed,
         Msg::ErrElevatedTaskRejected,
+        Msg::ErrAutostartOtherAccount,
         Msg::ErrFeedbackEmpty,
         Msg::ErrFeedbackContactRequired,
         Msg::ErrKeyCaptureFailed,

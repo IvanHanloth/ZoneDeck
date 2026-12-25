@@ -198,6 +198,22 @@ impl StartupConfig {
             },
         }
     }
+
+    /// 更新后首次启动时，把当前版本记进配置，之后的启动不再当作刚更新而弹出配置界面。
+    /// 没有配置、读取失败或带有待告知的说明时不动，留给 [`run`] 照常处理。
+    pub fn record_version(&mut self, path: &Path) {
+        if self.missing
+            || self.read_error.is_some()
+            || self.note.is_some()
+            || self.config.app_version == zonedeck_common::APP_VERSION
+        {
+            return;
+        }
+        self.config.app_version = zonedeck_common::APP_VERSION.to_string();
+        if let Err(e) = self.config.save(path) {
+            log_warn!("写入程序版本到配置失败: {} — {e}", path.display());
+        }
+    }
 }
 
 pub struct AgentOptions {
@@ -701,6 +717,12 @@ fn repair_autostart(admin: bool) {
             log_warn!("开机自启项指向的程序已不存在，重新注册失败，登录时不会自动启动: {e}");
         }
     }
+    // 旧版本切换失败也报成功，会留下「开关开着、实际是普通权限」。提权要用户点头，这里只记下来。
+    if admin && auto.runs_as_admin() == Some(false) {
+        log_warn!(
+            "已开启「以管理员身份自启」，但自启项是普通权限；请在配置界面的「通用设置」里重新授权"
+        );
+    }
 }
 
 pub fn run(mut options: AgentOptions) {
@@ -1042,6 +1064,31 @@ mod tests {
             !keep_settings_closed(false, false),
             "用户自己启动的照常弹出"
         );
+    }
+
+    #[test]
+    fn recording_the_version_keeps_the_next_instance_quiet() {
+        let dir = std::env::temp_dir().join(format!("zonedeck-version-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+
+        let mut first_run = StartupConfig::load(&path);
+        first_run.record_version(&path);
+        assert!(!path.exists(), "还没设置过的，照常走首次启动");
+
+        let old = Config {
+            app_version: "0.0.1".to_string(),
+            ..Config::default()
+        };
+        old.save(&path).unwrap();
+        StartupConfig::load(&path).record_version(&path);
+        let next = StartupConfig::load(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!should_open_settings(
+            next.missing,
+            &next.config.app_version,
+            zonedeck_common::APP_VERSION
+        ));
     }
 
     #[test]
