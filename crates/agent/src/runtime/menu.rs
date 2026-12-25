@@ -65,18 +65,24 @@ pub(super) fn toggle_autostart(state: &AgentState) {
     };
     let admin = state.config.setting.autostart_admin;
     let (title, message) = if auto.status().is_some() {
-        auto.disable();
-        logging::debug("托盘菜单：已关闭开机自启");
-        (Msg::AutostartOffTitle, Msg::AutostartOffBody)
+        if auto.disable() {
+            logging::debug("托盘菜单：已关闭开机自启");
+            (Msg::AutostartOffTitle, Msg::AutostartOffBody)
+        } else {
+            log_warn!("托盘菜单关闭开机自启失败，删除自启任务需要管理员权限");
+            (Msg::AutostartFailTitle, Msg::AutostartOffNeedsAdmin)
+        }
     } else {
-        match auto.enable(admin) {
+        match auto.enable_or_standard(admin) {
             Ok(method) => {
                 logging::debug(&format!(
                     "托盘菜单：已开启开机自启，方式为{}（管理员权限={admin}）",
                     autostart_method_name(method)
                 ));
                 match method {
-                    zonedeck_platform::autostart::Method::TaskScheduler if admin => {
+                    zonedeck_platform::autostart::Method::TaskScheduler
+                        if auto.runs_as_admin() == Some(true) =>
+                    {
                         (Msg::AutostartOnTitle, Msg::AutostartOnTaskAdmin)
                     }
                     zonedeck_platform::autostart::Method::TaskScheduler => {

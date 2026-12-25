@@ -12,15 +12,42 @@ use zonedeck_platform::i18n::{self, Msg};
 
 use crate::core_proc::notify_core;
 
+/// 改动开机自启。先交给核心办；核心权限不够时（注册管理员自启，或改动管理员注册的任务）
+/// 再经 UAC 由核心的一次性模式完成。返回 `false` 表示用户拒绝了 UAC。
 #[tauri::command]
-pub async fn set_autostart(enabled: bool, admin: bool) -> Result<(), String> {
-    blocking(
-        move || match notify_core(&Command::SetAutostart { enabled, admin }) {
-            Ok(Response::Error { message }) => Err(message),
-            Ok(_) => Ok(()),
-            Err(e) => Err(e),
-        },
-    )
+pub async fn set_autostart(enabled: bool, admin: bool) -> Result<bool, String> {
+    blocking(move || {
+        use zonedeck_platform::autostart::{
+            ADMIN_EXIT_OTHER_ACCOUNT, Autostart, admin_autostart_args,
+        };
+        use zonedeck_platform::process::elevation::run_as_admin_wait;
+        let exe = exe_dir().join(CORE_EXE);
+        let auto = Autostart::for_exe(exe.clone());
+        let failure = match notify_core(&Command::SetAutostart { enabled, admin })? {
+            Response::Error { message } => Some(message),
+            _ if auto.is_set_to(enabled, admin) => return Ok(true),
+            _ => None,
+        };
+        // 开普通自启却没成，原先也不是管理员自启：不是权限问题，提权也没用。
+        if enabled
+            && !admin
+            && auto.runs_as_admin() != Some(true)
+            && let Some(message) = failure
+        {
+            return Err(message);
+        }
+        match run_as_admin_wait(&exe, &admin_autostart_args(enabled, admin)) {
+            None => Ok(false),
+            Some(0) if auto.is_set_to(enabled, admin) => Ok(true),
+            Some(ADMIN_EXIT_OTHER_ACCOUNT) => {
+                Err(i18n::t(Msg::ErrAutostartOtherAccount).to_string())
+            }
+            Some(code) => Err(i18n::tf(
+                Msg::ErrElevatedTaskRejected,
+                &[("code", &code.to_string())],
+            )),
+        }
+    })
     .await
 }
 
@@ -30,6 +57,8 @@ pub(crate) struct AutostartStatus {
     enabled: bool,
     /// `"task"` = 计划任务，`"registry"` = 注册表，`None` = 未注册。
     method: Option<&'static str>,
+    /// 登录时是否以管理员身份启动；未注册或读不出来时为 `None`。
+    admin: Option<bool>,
 }
 
 #[tauri::command]
@@ -37,8 +66,8 @@ pub async fn autostart_status() -> AutostartStatus {
     blocking(|| {
         use zonedeck_platform::autostart::Method;
         // 用核心 exe 路径查询。
-        let status =
-            zonedeck_platform::autostart::Autostart::for_exe(exe_dir().join(CORE_EXE)).status();
+        let auto = zonedeck_platform::autostart::Autostart::for_exe(exe_dir().join(CORE_EXE));
+        let status = auto.status();
         let method = match status {
             Some(Method::TaskScheduler) => Some("task"),
             Some(Method::Registry) => Some("registry"),
@@ -47,6 +76,7 @@ pub async fn autostart_status() -> AutostartStatus {
         AutostartStatus {
             enabled: status.is_some(),
             method,
+            admin: auto.runs_as_admin(),
         }
     })
     .await
