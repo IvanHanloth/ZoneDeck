@@ -39,9 +39,7 @@ pub enum AutostartError {
     NoExePath,
     #[error("计划任务与注册表方式均失败（可能被安全软件拦截或需要管理员权限）")]
     AllMethodsFailed,
-    #[error(
-        "已有的自启任务需要管理员权限才能改动，原来的自启设置保持不变。请先以管理员身份重启后台服务再试"
-    )]
+    #[error("改动这项自启设置需要管理员权限，原来的设置保持不变。请先以管理员身份重启后台服务再试")]
     NeedsAdmin,
 }
 
@@ -84,13 +82,29 @@ impl Autostart {
             .map(|_| Method::Registry)
     }
 
+    /// 登录时是否以管理员身份拉起本程序。没开自启、或读不出任务内容时为 `None`。
+    pub fn runs_as_admin(&self) -> Option<bool> {
+        match query_task(&self.task_name) {
+            TaskQuery::Found(task) if task.launches(&self.exe_path) => Some(task.highest),
+            TaskQuery::Unreadable => None,
+            TaskQuery::Found(_) | TaskQuery::Missing => self.status().map(|_| false),
+        }
+    }
+
+    /// 实际的自启状态是否就是想要的。权限读不出来时只看开没开。
+    pub fn is_set_to(&self, enabled: bool, admin: bool) -> bool {
+        self.status().is_some() == enabled
+            && (!enabled || self.runs_as_admin().is_none_or(|actual| actual == admin))
+    }
+
     fn registry_entry(&self) -> Option<LaunchTarget> {
         registry_read(&self.run_subkey, &self.reg_value_name)
             .and_then(|value| LaunchTarget::parse(&value))
     }
 
     /// 开启自启：`admin=true` 注册最高权限计划任务，`false` 用普通权限。
-    /// 计划任务失败时回退注册表启动项（始终普通权限）。
+    /// 普通权限的计划任务注册失败时回退注册表启动项；启动项给不了管理员权限，
+    /// 所以 `admin=true` 不回退，返回 [`AutostartError::NeedsAdmin`]，现有设置不变。
     pub fn enable(&self, admin: bool) -> Result<Method, AutostartError> {
         let exe = self
             .exe_path
@@ -123,6 +137,10 @@ impl Autostart {
             TaskQuery::Found(_) | TaskQuery::Missing => {}
         }
 
+        if admin {
+            return Err(AutostartError::NeedsAdmin);
+        }
+
         if registry_write(
             &self.run_subkey,
             &self.reg_value_name,
@@ -132,6 +150,17 @@ impl Autostart {
         }
 
         Err(AutostartError::AllMethodsFailed)
+    }
+
+    /// 同 [`Self::enable`]，但拿不到管理员权限时改用普通权限，保证登录时至少能启动。
+    /// 供无法弹 UAC 的场合使用（托盘菜单、启动时的修复与迁移）。
+    pub fn enable_or_standard(&self, admin: bool) -> Result<Method, AutostartError> {
+        match self.enable(admin) {
+            Err(AutostartError::NeedsAdmin) if admin && self.status().is_none() => {
+                self.enable(false)
+            }
+            result => result,
+        }
     }
 
     /// 启动时核对已有的自启项，该修的就地修好；没开自启则什么也不做。
@@ -182,17 +211,17 @@ impl Autostart {
         if task.is_some() && !stale_task || covered || !(stale_task || needs_entry_fix) {
             return Repair::NotNeeded;
         }
-        match self.enable(admin) {
+        match self.enable_or_standard(admin) {
             Ok(_) => Repair::Done,
             Err(e) => Repair::Failed(e),
         }
     }
 
-    pub fn disable(&self) {
-        if task_exists(&self.task_name) {
-            task_delete(&self.task_name);
-        }
+    /// 关闭自启；返回是否确实关掉了。管理员注册的任务普通权限删不掉。
+    pub fn disable(&self) -> bool {
+        let task_gone = !task_exists(&self.task_name) || task_delete(&self.task_name);
         registry_delete(&self.run_subkey, &self.reg_value_name);
+        task_gone
     }
 }
 
@@ -381,6 +410,45 @@ pub const ELEVATED_ARG: &str = "elevated";
 pub const ADMIN_TASK_ARG: &str = "admin-task";
 pub const ADMIN_TASK_REGISTER: &str = "register";
 pub const ADMIN_TASK_UNREGISTER: &str = "unregister";
+/// 同一个一次性模式，改的是开机自启。后面跟发起者的账户名，见 [`run_admin_autostart`]。
+pub const ADMIN_AUTOSTART_ON_ADMIN: &str = "autostart-admin";
+pub const ADMIN_AUTOSTART_ON: &str = "autostart-standard";
+pub const ADMIN_AUTOSTART_OFF: &str = "autostart-off";
+/// 退出码：UAC 里换了另一个账户授权。自启任务按账户注册，不能替那个账户开。
+pub const ADMIN_EXIT_OTHER_ACCOUNT: u32 = 2;
+
+/// 拼出经 UAC 改动自启时的命令行参数。
+pub fn admin_autostart_args(enabled: bool, admin: bool) -> String {
+    let action = match (enabled, admin) {
+        (true, true) => ADMIN_AUTOSTART_ON_ADMIN,
+        (true, false) => ADMIN_AUTOSTART_ON,
+        (false, _) => ADMIN_AUTOSTART_OFF,
+    };
+    let user = current_user().unwrap_or_default();
+    format!("{ADMIN_TASK_ARG} {action} \"{user}\"")
+}
+
+/// 一次性模式里改动自启的部分，返回退出码；`action` 不是自启动作时返回 `None`。
+pub fn run_admin_autostart(auto: &Autostart, action: &str, requester: &str) -> Option<u32> {
+    let (enabled, admin) = match action {
+        ADMIN_AUTOSTART_ON_ADMIN => (true, true),
+        ADMIN_AUTOSTART_ON => (true, false),
+        ADMIN_AUTOSTART_OFF => (false, false),
+        _ => return None,
+    };
+    let same_account =
+        current_user().is_some_and(|user| user.to_lowercase() == requester.to_lowercase());
+    if !same_account {
+        return Some(ADMIN_EXIT_OTHER_ACCOUNT);
+    }
+    let ok = if enabled {
+        auto.enable(admin).is_ok()
+    } else {
+        auto.disable()
+    };
+    Some(if ok { 0 } else { 1 })
+}
+
 /// 记下提权任务指向哪个 exe，供普通权限下判断任务是否已过期（程序挪了位置）。
 /// 只是提示：真正被执行的路径写在任务里，改这个值提不了权。
 const ELEVATED_MARKER_VALUE: &str = "ElevatedTaskExe";
@@ -531,7 +599,7 @@ pub fn migrate_legacy(admin: bool) -> LegacyMigration {
         Err(e) => return LegacyMigration::Failed(e),
     };
     if auto.status().is_none()
-        && let Err(e) = auto.enable(admin)
+        && let Err(e) = auto.enable_or_standard(admin)
     {
         return LegacyMigration::Failed(e);
     }
@@ -906,8 +974,72 @@ mod tests {
             "enable 后 status 应报告相同方式"
         );
 
-        auto.disable();
+        assert_eq!(auto.runs_as_admin(), Some(false));
+        assert!(auto.is_set_to(true, false));
+        assert!(!auto.is_set_to(true, true), "普通权限的自启不算管理员自启");
+
+        assert!(auto.disable());
         assert_eq!(auto.status(), None, "disable 后 status 应为 None");
+        assert_eq!(auto.runs_as_admin(), None);
+        assert!(auto.is_set_to(false, true));
+    }
+
+    /// 只有启动项时打开管理员自启：启动项给不了管理员权限，不能报成功。
+    #[test]
+    fn admin_autostart_never_settles_for_a_registry_entry() {
+        let name = "ZoneDeckTest_AdminNoFallback";
+        let reg = "AdminNoFallback";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new(reg);
+        let auto = autostart(name, reg);
+        let entry = format!("\"{}\" {AUTOSTART_ARG}", auto.exe_path.display());
+        registry_write(TEST_SUBKEY, reg, &entry);
+        match auto.enable(true) {
+            // 以管理员身份跑测试时注册得成。
+            Ok(_) => assert!(auto.is_set_to(true, true)),
+            Err(e) => {
+                assert!(matches!(e, AutostartError::NeedsAdmin), "{e}");
+                assert_eq!(auto.status(), Some(Method::Registry), "原来的自启还在");
+                assert!(!auto.is_set_to(true, true));
+            }
+        }
+    }
+
+    #[test]
+    fn without_admin_rights_autostart_still_gets_registered() {
+        let name = "ZoneDeckTest_OrStandard";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new("OrStandard");
+        let auto = autostart(name, "OrStandard");
+        assert!(auto.enable_or_standard(true).is_ok());
+        assert!(auto.status().is_some());
+    }
+
+    #[test]
+    fn admin_mode_refuses_to_act_for_another_account() {
+        let name = "ZoneDeckTest_OtherAccount";
+        let _task = TaskCleanup::new(name);
+        let _reg = RegCleanup::new("OtherAccount");
+        let auto = autostart(name, "OtherAccount");
+        assert_eq!(
+            run_admin_autostart(&auto, ADMIN_AUTOSTART_ON, r"ELSEWHERE\someone"),
+            Some(ADMIN_EXIT_OTHER_ACCOUNT)
+        );
+        assert_eq!(auto.status(), None);
+        assert_eq!(run_admin_autostart(&auto, ADMIN_TASK_REGISTER, ""), None);
+
+        let user = current_user().expect("测试环境应能取到当前用户");
+        assert_eq!(
+            run_admin_autostart(&auto, ADMIN_AUTOSTART_ON, &user),
+            Some(0)
+        );
+        assert!(auto.is_set_to(true, false));
+        assert_eq!(
+            run_admin_autostart(&auto, ADMIN_AUTOSTART_OFF, &user),
+            Some(0)
+        );
+        assert_eq!(auto.status(), None);
+        assert!(admin_autostart_args(true, true).ends_with(&format!("autostart-admin \"{user}\"")));
     }
 
     /// 注册一个指向 `exe` 的任务；`args` 为空则模拟旧版本留下的任务。

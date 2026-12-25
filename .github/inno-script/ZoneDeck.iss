@@ -99,6 +99,9 @@ english.KeepConfigPrompt=Do you want to keep your settings file (config.json)?%n
 chinesesimplified.AppStillRunning=ZoneDeck 仍在运行，无法替换程序文件。%n%n请先从托盘图标菜单退出 ZoneDeck（它以管理员身份运行时，需在提权提示中选择“是”才能自动结束），然后重新运行安装程序。
 chinesetraditional.AppStillRunning=ZoneDeck 仍在執行，無法取代程式檔案。%n%n請先從系統匣圖示選單結束 ZoneDeck（它以系統管理員身分執行時，需在權限提示中選擇「是」才能自動結束），然後重新執行安裝程式。
 english.AppStillRunning=ZoneDeck is still running, so its program files cannot be replaced.%n%nPlease exit ZoneDeck from its tray icon menu (when it runs as administrator, choose "Yes" at the elevation prompt to have it closed automatically), then run Setup again.
+chinesesimplified.TasksRemain=ZoneDeck 的计划任务需要管理员权限才能删除，现在仍留在系统里。%n%n请打开 Windows 的“任务计划程序”，在“任务计划程序库”中删除以下任务，以免其他程序借它们取得管理员权限：%n%n%1
+chinesetraditional.TasksRemain=ZoneDeck 的排程工作需要系統管理員權限才能刪除，現在仍留在系統裡。%n%n請開啟 Windows 的「工作排程器」，在「工作排程器程式庫」中刪除以下工作，以免其他程式藉由它們取得系統管理員權限：%n%n%1
+english.TasksRemain=Deleting ZoneDeck's scheduled tasks needs administrator rights, so they are still on this computer.%n%nTo keep other programs from using them to gain administrator rights, open Windows Task Scheduler and delete these tasks from the Task Scheduler Library:%n%n%1
 chinesesimplified.SettingsShortcut=设置
 chinesetraditional.SettingsShortcut=設定
 english.SettingsShortcut=Settings
@@ -365,17 +368,22 @@ begin
   RegDeleteValue(HKEY_CURRENT_USER, RunSubkey, LegacyRunValueName);
 end;
 
+// 计划任务是否存在。普通权限也查得到本账户的管理员任务，只是删不掉。
+function TaskExists(Name: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), '/Query /TN "' + Name + '"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 // 旧品牌的自启注册（计划任务或 Run 值）是否存在。
 function LegacyAutostartPresent: Boolean;
 var
-  ResultCode: Integer;
   Value: string;
 begin
-  Result := RegQueryStringValue(HKEY_CURRENT_USER, RunSubkey, LegacyRunValueName, Value);
-  if Result then Exit;
-  Result := Exec(ExpandConstant('{sys}\schtasks.exe'),
-    '/Query /TN "' + LegacyAutostartTaskName + '"', '',
-    SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+  Result := RegQueryStringValue(HKEY_CURRENT_USER, RunSubkey, LegacyRunValueName, Value) or
+    TaskExists(LegacyAutostartTaskName);
 end;
 
 // 清理自启残留：先删计划任务，否则任务里的失败自动重启（看门狗）会在卸载途中
@@ -398,6 +406,60 @@ begin
   // 未被核心消费的迁移标记一并清掉（装完从未运行核心就卸载的情形）。
   RegDeleteValue(HKEY_CURRENT_USER, MigrationMarkerSubkey, MigrationMarkerValue);
   RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, MigrationMarkerSubkey);
+end;
+
+// 还没删掉的计划任务，每行一个；都删掉了则为空串。
+function RemainingTasks: String;
+begin
+  Result := '';
+  if TaskExists(AutostartTaskName) then
+    Result := Result + AutostartTaskName + #13#10;
+  if TaskExists(ElevatedTaskName) then
+    Result := Result + ElevatedTaskName + #13#10;
+  if TaskExists(LegacyAutostartTaskName) then
+    Result := Result + LegacyAutostartTaskName + #13#10;
+end;
+
+// 卸载时摘掉自启并结束进程。管理员注册的任务、管理员身份的核心，普通权限都动不了；
+// 只要剩下一样，就经 UAC 一并处理，只弹这一次。任务必须删干净：程序文件夹可能是普通权限
+// 可写的，留下最高权限的任务，别的程序放一个同名 exe 进去就能拿到管理员权限。
+procedure RemoveAutostartAndCloseApps;
+var
+  ErrorCode: Integer;
+  AppsClosed: Boolean;
+  Tasks, SchTasks: String;
+begin
+  RemoveAutostart;
+  KillRunningApps;
+  AppsClosed := WaitAppsExited(3000);
+  Tasks := RemainingTasks;
+  if AppsClosed and (Tasks = '') then
+    Exit;
+
+  if not IsAdmin then
+  begin
+    Log('普通权限删不掉计划任务或结束不了 ZoneDeck，请求提权后重试');
+    SchTasks := '"' + ExpandConstant('{sys}\schtasks.exe') + '" /Delete /F /TN ';
+    // 先删任务再结束进程，否则任务的失败自动重启会把核心重新拉起。
+    // cmd /S 只去掉最外层的一对引号，里面的原样执行。
+    if ShellExec('runas', ExpandConstant('{sys}\cmd.exe'),
+         '/D /S /C "' + SchTasks + AutostartTaskName +
+         ' & ' + SchTasks + ElevatedTaskName +
+         ' & ' + SchTasks + LegacyAutostartTaskName +
+         ' & "' + ExpandConstant('{sys}\taskkill.exe') +
+         '" /F /IM "{#CoreExe}" /IM "{#LegacyCoreExe}" /IM "{#ConfigExe}""', '',
+         SW_HIDE, ewWaitUntilTerminated, ErrorCode) then
+      WaitAppsExited(3000)
+    else
+      Log('提权被拒绝或失败：' + SysErrorMessage(ErrorCode));
+    Tasks := RemainingTasks;
+  end;
+
+  if Tasks = '' then
+    Exit;
+  Log('以下计划任务未能删除：' + Tasks);
+  if not UninstallSilent then
+    MsgBox(FmtMessage(CustomMessage('TasksRemain'), [Tasks]), mbError, MB_OK);
 end;
 
 // 安装前结束正在运行的核心（无窗口进程，CloseApplications 无法关闭它），并摘掉
@@ -467,9 +529,8 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    RemoveAutostart;
     // 卸载无法中途停下，关不掉时由 Inno 照常提示文件被占用。
-    CloseRunningApps;
+    RemoveAutostartAndCloseApps;
     Exit;
   end;
 

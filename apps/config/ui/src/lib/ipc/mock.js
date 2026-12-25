@@ -520,6 +520,7 @@ function activeAutoHide(config) {
 
 /** mock 下的开机自启状态（有状态，供预览联动 UI）。 */
 let mockAutostart = false;
+let mockAutostartAdmin = false;
 let mockAlwaysAdmin = false;
 /** mock 下的能效统计；重置按钮在预览里也能看出效果。 */
 let mockPowerStats = {
@@ -543,7 +544,7 @@ export function mockInvoke(cmd, args) {
     case "window_icons":
     return {};
     case "autostart_status":
-    return { enabled: mockAutostart, method: mockAutostart ? "task" : null };
+    return { enabled: mockAutostart, method: mockAutostart ? "task" : null, admin: mockAutostart ? mockAutostartAdmin : null };
     case "always_admin_status":
     return mockAlwaysAdmin ? "ready" : "missing";
     case "set_always_admin":
@@ -671,7 +672,8 @@ export function mockInvoke(cmd, args) {
     return "solid";
     case "set_autostart":
     mockAutostart = !!args?.enabled;
-    return null;
+    mockAutostartAdmin = !!args?.admin;
+    return true;
     case "show_windows":
     case "hide_windows":
     case "show_all_windows":

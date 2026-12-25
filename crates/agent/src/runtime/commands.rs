@@ -298,10 +298,15 @@ pub(super) fn set_autostart(enabled: bool, admin: bool) -> Response {
                 }
             }
         }
-    } else {
-        auto.disable();
+    } else if auto.disable() {
         logging::debug("已关闭开机自启");
         Response::Ok
+    } else {
+        let e = zonedeck_platform::autostart::AutostartError::NeedsAdmin;
+        log_warn!("关闭开机自启失败，登录时仍会自动启动: {e}");
+        Response::Error {
+            message: e.to_string(),
+        }
     }
 }
 

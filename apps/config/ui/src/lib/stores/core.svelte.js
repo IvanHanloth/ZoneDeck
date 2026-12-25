@@ -69,6 +69,31 @@ export async function refreshAutostart() {
   const v = await invoke("autostart_status");
   app.autostart = !!v?.enabled;
   app.autostartMethod = v?.method ?? null;
+  app.autostartElevated = v?.admin ?? null;
+}
+
+/**
+ * 「以管理员身份自启」开着，实际注册的却是普通权限（旧版本切换失败时会留下）。
+ * 「始终以管理员身份运行」可用时，核心启动后会自己换成管理员，不算问题。
+ */
+export function autostartNeedsApproval() {
+  const s = app.config?.setting;
+  return (
+    !!s?.autostart_admin &&
+    app.autostart &&
+    app.autostartElevated === false &&
+    !(s.always_admin && app.alwaysAdmin === "ready")
+  );
+}
+
+/** 打开配置界面时提醒一次权限不符的自启，点「重新授权」当场修好。 */
+export async function remindAutostartApproval() {
+  if (app.config?.setting?.always_admin) await refreshAlwaysAdmin();
+  if (!autostartNeedsApproval()) return;
+  toast(t("options.autostartAdminStale"), {
+    error: true,
+    action: { label: t("options.reauthorize"), run: () => setAutostart(true, true) },
+  });
 }
 
 export async function startCore(elevated) {
@@ -138,7 +163,12 @@ export async function restartCore(elevated) {
   try {
     const { ok, value: accepted } = await leaveCore("restart_core", { elevated });
     if (!ok) return;
-    if (accepted === false) return toast(t("state.elevationCancelled"), true);
+    if (accepted === false) {
+      // 旧核心已经退出，后端改以普通权限把它拉了回来。
+      toast(t("state.elevationCancelledRestarted"), true);
+      setTimeout(refreshStatus, 1500);
+      return;
+    }
     analytics.track("core_action", { action: "restart", elevated });
     toast(t(elevated ? "state.coreRestartingAdmin" : "state.coreRestarting"));
     setTimeout(refreshStatus, 1500);
@@ -161,7 +191,12 @@ export async function quitCore() {
 
 export async function setAutostart(enabled, admin) {
   try {
-    await invoke("set_autostart", { enabled, admin });
+    const accepted = await invoke("set_autostart", { enabled, admin });
+    if (accepted === false) {
+      toast(t("state.elevationCancelled"), true);
+      await refreshAutostart().catch(() => {});
+      return false;
+    }
     app.autostart = enabled;
     // 计划任务可能回退到注册表。
     await refreshAutostart();

@@ -11,7 +11,7 @@ import {app, reportError} from "./app.svelte.js";
 import {toast} from "./toast.svelte.js";
 import {resetTrackingBaseline} from "./save.svelte.js";
 import {refreshWindows} from "./windows.svelte.js";
-import {refreshAutostart} from "./core.svelte.js";
+import {refreshAutostart, remindAutostartApproval} from "./core.svelte.js";
 import {loadProjectLinks} from "./updates.svelte.js";
 
 export async function loadAll() {
@@ -49,4 +49,5 @@ export async function loadAll() {
   const results = await Promise.allSettled(tasks);
   const failed = results.find((r) => r.status === "rejected");
   if (failed) toast(t("state.partialLoadFailed", { reason: failed.reason }), true);
+  else remindAutostartApproval();
 }

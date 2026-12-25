@@ -581,7 +581,8 @@ export default {
   "options.methodTask": "排程工作",
   "options.methodRegistry": "登錄檔",
   "options.autostartAdmin": "以系統管理員身分自動啟動",
-  "options.autostartAdminDesc": "以最高權限的排程工作自動啟動，開機即可使用增強凍結等功能。僅排程工作方式下生效。",
+  "options.autostartAdminDesc": "登入時直接以系統管理員身分啟動，開機即可使用增強凍結等功能。開啟時需確認一次系統管理員授權。",
+  "options.autostartAdminStale": "開機自動啟動目前是一般權限，沒有以系統管理員身分啟動，請重新授權。",
   "options.needAutostartFirst": "需先開啟「開機自動啟動」",
   "options.corePrivilege": "背景服務權限",
   "options.corePrivilegeDesc": "增強凍結等功能需要系統管理員權限。",
@@ -793,6 +794,7 @@ export default {
   "state.configSchemaNewer":
     "設定檔來自更高版本的 ZoneDeck，本版本不認識的設定項會在下次儲存時遺失；留底檔案見詳細資訊。",
   "state.elevationCancelled": "已取消提升權限",
+  "state.elevationCancelledRestarted": "未取得系統管理員權限，背景服務已改以一般權限重新啟動",
   "state.coreStartingAdmin": "背景服務正在以系統管理員身分啟動…",
   "state.coreStarting": "背景服務正在啟動…",
   "state.coreStartFailed": "背景服務啟動失敗，快速鍵與滑鼠觸發都不會生效。可在狀態列重新啟動，或檢視記錄了解原因。",

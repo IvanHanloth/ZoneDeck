@@ -39,6 +39,7 @@ pub enum Msg {
     AutostartOnRegistry,
     AutostartFailTitle,
     AutostartFailBody,
+    AutostartOffNeedsAdmin,
     StartTitle,
     StartBody,
     QuitTitle,
@@ -92,6 +93,7 @@ pub enum Msg {
     ErrResumePartial,
     ErrUrlSchemeNotAllowed,
     ErrElevatedTaskRejected,
+    ErrAutostartOtherAccount,
     ErrFeedbackEmpty,
     ErrFeedbackContactRequired,
     ErrKeyCaptureFailed,
@@ -157,6 +159,9 @@ impl Msg {
             Msg::AutostartOnRegistry => "已写入注册表启动项",
             Msg::AutostartFailTitle => "开机自启设置失败",
             Msg::AutostartFailBody => "计划任务与注册表方式均失败",
+            Msg::AutostartOffNeedsAdmin => {
+                "关闭管理员自启需要管理员权限，请到配置界面的「通用设置」里关闭"
+            }
             Msg::StartTitle => "后台服务已启动",
             Msg::StartBody => "热键与鼠标触发已开始监听",
             Msg::QuitTitle => "后台服务已退出",
@@ -218,6 +223,9 @@ impl Msg {
             Msg::ErrUrlSchemeNotAllowed => "只允许打开 https/mailto/ms-settings 链接",
             Msg::ErrElevatedTaskRejected => {
                 "系统没能写入提权计划任务（退出码 {code}），多半是被安全软件拦截（如 360、火绒）。请在安全软件中放行 ZoneDeck 后重试"
+            }
+            Msg::ErrAutostartOtherAccount => {
+                "授权用的是另一个账户，自启设置没有改动。只有管理员账户可以开启「以管理员身份自启」"
             }
             Msg::ErrFeedbackEmpty => "请先填写反馈内容",
             Msg::ErrFeedbackContactRequired => "转换为 Issue 需要留下 GitHub 账号",
@@ -282,6 +290,9 @@ impl Msg {
             Msg::AutostartOnRegistry => "Registry startup entry written",
             Msg::AutostartFailTitle => "Could not configure startup",
             Msg::AutostartFailBody => "Both the scheduled task and the registry method failed",
+            Msg::AutostartOffNeedsAdmin => {
+                "Turning off startup as administrator needs administrator rights. Turn it off under General in the settings window"
+            }
             Msg::StartTitle => "Background service running",
             Msg::StartBody => "Hotkey and mouse triggers are now being watched",
             Msg::QuitTitle => "Background service stopped",
@@ -345,6 +356,9 @@ impl Msg {
             Msg::ErrUrlSchemeNotAllowed => "Only https/mailto/ms-settings links may be opened",
             Msg::ErrElevatedTaskRejected => {
                 "Windows could not save the elevation task (exit code {code}), most likely because security software blocked it. Allow ZoneDeck in your security software and try again"
+            }
+            Msg::ErrAutostartOtherAccount => {
+                "A different account was used to approve this, so the startup setting was not changed. Only administrator accounts can start ZoneDeck as administrator"
             }
             Msg::ErrFeedbackEmpty => "Please write your feedback first",
             Msg::ErrFeedbackContactRequired => {
@@ -411,6 +425,9 @@ impl Msg {
             Msg::AutostartOnRegistry => "已寫入登錄檔啟動項目",
             Msg::AutostartFailTitle => "開機自動啟動設定失敗",
             Msg::AutostartFailBody => "排程工作與登錄檔方式均失敗",
+            Msg::AutostartOffNeedsAdmin => {
+                "關閉以系統管理員身分自動啟動需要系統管理員權限，請到設定介面的「通用設定」裡關閉"
+            }
             Msg::StartTitle => "背景服務已啟動",
             Msg::StartBody => "快速鍵與滑鼠觸發已開始監聽",
             Msg::QuitTitle => "背景服務已結束",
@@ -472,6 +489,9 @@ impl Msg {
             Msg::ErrUrlSchemeNotAllowed => "僅允許開啟 https/mailto/ms-settings 連結",
             Msg::ErrElevatedTaskRejected => {
                 "系統未能寫入提權排程工作（結束代碼 {code}），多半是被安全軟體攔截（如 360、火絨）。請在安全軟體中放行 ZoneDeck 後重試"
+            }
+            Msg::ErrAutostartOtherAccount => {
+                "授權用的是另一個帳戶，自動啟動設定沒有變更。只有系統管理員帳戶可以開啟「以系統管理員身分自動啟動」"
             }
             Msg::ErrFeedbackEmpty => "請先填寫意見回饋內容",
             Msg::ErrFeedbackContactRequired => "轉換為 Issue 需要留下 GitHub 帳號",
