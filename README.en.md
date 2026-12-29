@@ -47,7 +47,8 @@ ZoneDeck (formerly Boss-Key) is a free and open-source desktop workspace manager
 - **Workspaces**: keep the windows for work, games and meetings in sets of their own. Switching puts one set away and shows the next.
 - **Window groups**: sets of windows that are shown or hidden on their own, unaffected by workspace switches.
 - **Several triggers**: keyboard hotkeys, mouse buttons, screen corners and idle auto-hide.
-- **Extra actions**: mute, pause playback and hide the programs' tray icons when hiding.
+- **Hide other programs' tray icons**: once a program's windows are hidden, the tray icon it created disappears too, and comes back when you restore.
+- **Extra actions**: mute and pause playback when hiding.
 - **Save resources**: freeze programs, lower their power use or release memory while they are hidden.
 - **Access password**: protect workspaces and window groups with a password that must be verified before they are shown.
 

@@ -1,6 +1,6 @@
 ---
 title: Hiding options
-description: Choose what else ZoneDeck does when it hides windows, from muting and pausing playback to minimizing and hiding tray icons, and learn which windows need administrator rights.
+description: Choose what else ZoneDeck does when it hides windows, from muting and pausing playback to minimizing and hiding the tray icons of other programs, and learn which windows need administrator rights.
 ---
 
 # Hiding options
@@ -60,7 +60,7 @@ Minimizes windows before hiding them, which reduces background load for some gam
 
 ### Also hide the apps' tray icons
 
-Once all windows of a program are hidden, hides its tray icon as well, and brings it back when the windows are restored.
+ZoneDeck can hide **tray icons created by other programs**, not only its own. Once all windows of a program are hidden, its tray icon is hidden as well, and comes back when the windows are restored. This is on by default and works as soon as a window is bound; there is nothing to set up for each icon.
 
 - The icon stays while the program still has a window on the desktop. Programs that [skip hiding](/en/guide/whitelist#the-three-switches) in the whitelist are not affected either.
 - Icons of programs with the same name are handled together. System icons such as volume and network are never hidden.

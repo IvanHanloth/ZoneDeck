@@ -463,6 +463,34 @@ html.zd-snap {
   background: #eef4f1;
 }
 
+/* 任务栏，只画右侧的托盘。 */
+.zd-taskbar {
+  position: absolute;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  height: 11%;
+  padding: 0 3%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2.4%;
+  background: rgba(236, 253, 245, 0.9);
+}
+.zd-taskbar svg {
+  height: 52%;
+  aspect-ratio: 1;
+  fill: none;
+  stroke: #022c22;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.45s, transform 0.45s;
+}
+.zd-taskbar svg.is-gone {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
 /* ---------- 首屏：牌堆 ---------- */
 
 .zd-hero .zd-wrap {

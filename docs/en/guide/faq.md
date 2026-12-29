@@ -7,6 +7,14 @@ description: Answers to common ZoneDeck questions, including its relation to Bos
 
 ## About ZoneDeck
 
+### What is ZoneDeck?
+
+ZoneDeck is a desktop workspace manager for Windows, formerly called Boss-Key. One hotkey hides and mutes the windows you have chosen, along with other programs' tray icons, and another press brings them back. You can also sort windows into workspaces and switch between them with one key.
+
+### Is ZoneDeck free?
+
+Yes. ZoneDeck is open source under the MIT License and every feature is free. Download it from [GitHub Releases](https://github.com/IvanHanloth/ZoneDeck/releases); see [Installation & editions](/en/guide/installation).
+
 ### How are Boss-Key and ZoneDeck related?
 
 They are the same program. Boss-Key was renamed to ZoneDeck in v3.1. The author and repository are the same, and all its features are still there. See [Boss-Key is now ZoneDeck](/en/boss-key).
@@ -26,6 +34,12 @@ Opening the settings window checks online for updates and announcements. Anonymo
 If the program runs into an error, a log is sent only if you click **Report to the developer**. Logs contain no window titles but may contain program names. You can expand and review the log before sending it. See the [privacy statement](/en/privacy).
 
 ## Hiding and restoring
+
+### Can it hide other programs' tray icons?
+
+Yes. ZoneDeck can hide tray icons created by other programs. Once all windows of a program are hidden, its icon disappears from the taskbar corner too, and comes back when the windows are restored. This is on by default and works on Windows 10 and Windows 11, though the icons of some programs may not be recognized. See [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
+
+To keep an icon from ever showing, see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
 
 ### Nothing happens when I press the hotkey
 
@@ -64,10 +78,6 @@ It can't be recovered. For what you can do, see [Access password › Forgotten p
 ### Will restoring pop up programs I closed to the tray?
 
 No. ZoneDeck restores only the windows it has hidden itself. Windows that a program has put into the tray are not affected.
-
-### Can it hide other programs' tray icons?
-
-Yes. [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons) is on by default, so the icons disappear along with the windows. To keep an icon from ever showing, see [Hide other apps' tray icons](/en/guide/options#hide-other-apps-tray-icons).
 
 ### The enhanced freezing switch is grayed out
 

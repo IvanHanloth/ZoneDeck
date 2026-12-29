@@ -4,7 +4,7 @@
 # 其余页面不受影响。
 title: ZoneDeck (formerly Boss-Key) - window workspaces for Windows
 titleTemplate: false
-description: "ZoneDeck, formerly Boss-Key, is a free and open-source window manager for Windows: hide, mute and freeze windows with one hotkey, and switch between sets of windows with workspaces."
+description: "ZoneDeck, formerly Boss-Key, is a free and open-source window manager for Windows: hide windows and other apps' tray icons with one hotkey, mute and freeze them, and switch between sets of windows with workspaces."
 layout: page
 navbar: false
 footer: false
