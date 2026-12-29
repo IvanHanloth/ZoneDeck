@@ -14,6 +14,7 @@ docs/
 ├── .vitepress/
 │   ├── config.mts        Site configuration (three locales: navigation, sidebar, theme)
 │   ├── seo.ts            Canonical URL, hreflang, social cards and structured data for every page
+│   ├── geo.ts            llms.txt and Markdown copies for AI search
 │   └── theme/            Custom theme (component strings follow useData().lang)
 ├── public/               Static assets (images / icons, referenced from the root path; shared by all three languages)
 ├── index.md              Simplified Chinese home page (content lives in theme/components/home/)
@@ -79,6 +80,22 @@ Archiving relies on git tags; if they are missing, run `git fetch --tags` first.
 - The canonical URL and hreflang are generated for each page by `seo.ts`; there is no need to write them by hand.
 - The project was originally called Boss-Key. The old name appears in the home page title, on `/boss-key` and in `alternateName` in the structured data; do not remove it when changing any of these.
 - GitHub Pages does not support server-side redirects. When renaming a page, leave a redirect page at the old path; see `docs/promote/Boss-Key.md` for how to write one.
+
+## AI search
+
+At the end of the build, `geo.ts` generates the following from the doc sources. Nothing here is written by hand or committed:
+
+| Address | Content |
+| --- | --- |
+| `/llms.txt` | Site index: a feature summary, plus the title, description and link of every page |
+| `/llms-full.txt` | The full user guide |
+| `/guide/faq.md` and so on | A single page as Markdown: the page path plus `.md`, or `index.md` for a section's home page |
+
+The first two files also exist under `/en/` and `/zh-tw/`. Pages and their order come from the sidebar, and the summary comes from the first second-level heading of the [Introduction](/en/guide/), so a new page is included once it is in the sidebar.
+
+- Each third-level heading on the FAQ page becomes a question and answer in the structured data. Phrase the heading the way users would search for it, and answer it in the first sentence.
+- When a major feature is added or removed, update `FEATURES` in `seo.ts`.
+- `pnpm docs:dev` does not generate these files; use `pnpm docs:build` to see them.
 
 ## Local preview
 

@@ -167,7 +167,7 @@ If the ZoneDeck settings window is open when windows are hidden, hides it too an
 
 ### Hide other apps' tray icons
 
-ZoneDeck handles a program's icon only while its windows are hidden. See [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
+When ZoneDeck hides a program's windows, it hides the program's tray icon too, and brings it back when you restore. See [Also hide the apps' tray icons](/en/guide/hiding#also-hide-the-apps-tray-icons).
 
 To keep a program's icon off the taskbar **all the time**, use the settings built into Windows:
 

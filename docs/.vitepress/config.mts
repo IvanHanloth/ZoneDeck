@@ -1,6 +1,7 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import { getReleases } from './utils/releases'
-import { SITE, seoHead } from './seo'
+import { SITE, writeGeoFiles } from './geo'
+import { seoHead } from './seo'
 
 const REPO = 'https://github.com/IvanHanloth/ZoneDeck'
 
@@ -202,6 +203,8 @@ export default defineConfig(async () => {
       transformItems: (items) => items.filter((item) => !item.url.includes('promote/')),
     },
     transformHead: seoHead,
+    // 生成 llms.txt 与每页的 Markdown 副本，见 geo.ts。
+    buildEnd: writeGeoFiles,
 
     head: [
       ['link', { rel: 'icon', href: '/static/logo.svg', type: 'image/svg+xml' }],

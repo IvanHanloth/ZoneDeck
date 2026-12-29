@@ -56,9 +56,9 @@ const zhCN: HomeCopy = {
   },
   hide: {
     title: ['一键收起', '不留痕迹'],
-    text: '窗口隐藏的同时，声音静音、视频暂停。再按一次，全部恢复。',
+    text: '窗口连同其他程序的托盘图标一起消失，声音静音、视频暂停。再按一次，全部恢复。',
     keyLabel: '按 Ctrl + Q 隐藏或显示窗口',
-    effects: ['隐藏窗口', '静音', '暂停播放', '隐藏托盘图标'],
+    effects: ['隐藏窗口', '隐藏其他程序的托盘图标', '静音', '暂停播放'],
   },
   triggers: {
     title: '超多姿势，随时触发',
@@ -98,6 +98,7 @@ const zhCN: HomeCopy = {
     items: [
       ['多工作区', '不同场景，热键直达'],
       ['窗口组', '独立开关，随心显示'],
+      ['隐藏托盘图标', '其他程序的托盘图标也能藏'],
       ['访问密码', '切换或显示前，先验证密码'],
       ['一键隐藏', '多个窗口、多个进程一起隐藏'],
       ['隐藏时静音', '收起的窗口立即静音'],
@@ -105,7 +106,6 @@ const zhCN: HomeCopy = {
       ['进程冻结', '收起后不再占用 CPU'],
       ['正则匹配', '按标题、进程名或路径绑定'],
       ['白名单', '指定的窗口跳过隐藏'],
-      ['隐藏托盘图标', '程序的托盘图标一并隐藏'],
       ['切换提示', '切换时可在屏幕中央显示提示'],
       ['崩溃恢复', '多级防护预防窗口丢失'],
       ['开机自启', '登录 Windows 后自动待命'],
@@ -160,9 +160,9 @@ const zhTW: HomeCopy = {
   },
   hide: {
     title: ['一鍵收起', '不留痕跡'],
-    text: '視窗隱藏的同時，聲音靜音、影片暫停。再按一次，全部復原。',
+    text: '視窗連同其他程式的通知區域圖示一起消失，聲音靜音、影片暫停。再按一次，全部復原。',
     keyLabel: '按 Ctrl + Q 隱藏或顯示視窗',
-    effects: ['隱藏視窗', '靜音', '暫停播放', '隱藏通知區域圖示'],
+    effects: ['隱藏視窗', '隱藏其他程式的通知區域圖示', '靜音', '暫停播放'],
   },
   triggers: {
     title: '超多姿勢，隨時觸發',
@@ -202,6 +202,7 @@ const zhTW: HomeCopy = {
     items: [
       ['多工作區', '不同情境，快速鍵直達'],
       ['視窗組', '獨立開關，隨心顯示'],
+      ['隱藏通知區域圖示', '其他程式的圖示也能一起藏'],
       ['存取密碼', '切換或顯示前，先驗證密碼'],
       ['一鍵隱藏', '多個視窗、多個處理程序一起隱藏'],
       ['隱藏時靜音', '收起的視窗立即靜音'],
@@ -209,7 +210,6 @@ const zhTW: HomeCopy = {
       ['處理程序凍結', '收起後不再佔用 CPU'],
       ['正規表示式', '按標題、處理程序名稱或路徑綁定'],
       ['白名單', '指定的視窗跳過隱藏'],
-      ['隱藏通知區域圖示', '程式的通知區域圖示一併隱藏'],
       ['切換提示', '切換時可在螢幕中央顯示提示'],
       ['當機復原', '多級防護預防視窗遺失'],
       ['開機自動啟動', '登入 Windows 後自動待命'],
@@ -264,9 +264,9 @@ const en: HomeCopy = {
   },
   hide: {
     title: ['One key hides it all.', 'No trace left.'],
-    text: 'Windows hide, sound mutes and video pauses together. Press again and everything comes back.',
+    text: "Windows and other apps' tray icons disappear, sound mutes and video pauses. Press again and everything comes back.",
     keyLabel: 'Press Ctrl + Q to hide or show the windows',
-    effects: ['Hide windows', 'Mute', 'Pause playback', 'Hide tray icons'],
+    effects: ['Hide windows', "Hide other apps' tray icons", 'Mute', 'Pause playback'],
   },
   triggers: {
     title: 'Trigger it any way you like',
@@ -306,6 +306,7 @@ const en: HomeCopy = {
     items: [
       ['Workspaces', 'One per scenario, each with its own hotkey'],
       ['Window groups', 'Independent switches, shown when you want'],
+      ['Hide tray icons', "Other apps' tray icons hide with their windows"],
       ['Access password', 'Asks before opening a workspace or group'],
       ['One-key hide', 'Hide many windows and processes at once'],
       ['Mute when hidden', 'Hidden windows go silent at once'],
@@ -313,7 +314,6 @@ const en: HomeCopy = {
       ['Process freezing', 'Hidden apps stop using the CPU'],
       ['Regex matching', 'Bind by title, process name or path'],
       ['Whitelist', 'Chosen windows are never hidden'],
-      ['Hide tray icons', "An app's tray icon hides with it"],
       ['Switch notice', 'Optional on-screen notice when switching'],
       ['Crash recovery', 'Layers of protection against lost windows'],
       ['Start with Windows', 'Ready as soon as you sign in'],

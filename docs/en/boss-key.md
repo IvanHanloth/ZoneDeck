@@ -35,7 +35,7 @@ Your settings can come with you. See [Upgrading from Boss-Key v2 or v3.0](/en/gu
 
 ## Is the boss key still there?
 
-Yes. Bind your windows, then press `Ctrl + Q` to hide them and press it again to bring them back. See [Binding windows & programs](/en/guide/binding). Hiding can also mute, pause playback or freeze processes, and you can trigger it with mouse buttons, screen corners or idle time. See [Hotkeys, mouse & idle](/en/guide/hotkeys).
+Yes. Bind your windows, then press `Ctrl + Q` to hide them and press it again to bring them back. See [Binding windows & programs](/en/guide/binding). Hiding can also mute, pause playback, freeze processes and, since 4.0, hide other programs' tray icons. You can trigger it with mouse buttons, screen corners or idle time. See [Hotkeys, mouse & idle](/en/guide/hotkeys).
 
 ## Official addresses
 

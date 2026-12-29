@@ -47,7 +47,8 @@ ZoneDeck（原名 Boss-Key 老板键）是一款免费开源的 Windows 桌面�
 - **工作区**：把工作、游戏、会议的窗口各放一组，切换时收起上一组、放出下一组。
 - **窗口组**：独立显示或隐藏的一组窗口，不受工作区切换影响。
 - **多种触发方式**：键盘热键、鼠标按键、屏幕四角、空闲自动隐藏。
-- **附加动作**：隐藏时静音、暂停播放、隐藏程序的托盘图标。
+- **隐藏其他程序的托盘图标**：窗口隐藏后，程序自己创建的托盘图标也一起消失，恢复时还原。
+- **附加动作**：隐藏时静音、暂停播放。
 - **节省资源**：隐藏期间冻结程序、降低功耗或释放内存。
 - **访问密码**：工作区与窗口组可以设密码，验证后才能显示。
 
@@ -107,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File cleanup.ps1
 
 ## 许可
 
-基于 [GPL-3.0 许可](/LICENSE)发布。v4.0.0-beta.2 及更早版本以 MIT 许可发布，相关声明见 [NOTICE.txt](/NOTICE.txt)。
+从 4.0 起，ZoneDeck 按照 [GPL-3.0 许可](/LICENSE)分发，版权声明见 [NOTICE.txt](/NOTICE.txt)。
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">

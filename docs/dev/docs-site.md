@@ -14,6 +14,7 @@ docs/
 ├── .vitepress/
 │   ├── config.mts        站点配置（三语 locales：导航、侧边栏、主题）
 │   ├── seo.ts            每页的 canonical、hreflang、社交卡片与结构化数据
+│   ├── geo.ts            给 AI 搜索读的 llms.txt 与 Markdown 副本
 │   └── theme/            自定义主题（组件文案随 useData().lang 切换）
 ├── public/               静态资源（图片 / 图标，按根路径引用；三语共用）
 ├── index.md              简体中文首页（内容在 theme/components/home/）
@@ -79,6 +80,22 @@ v3 由 `scripts/docs-archive/build.mjs` 单独构建后放进主站产物的 `v3
 - canonical、hreflang 由 `seo.ts` 按页面自动生成，不用手写。
 - 项目原名 Boss-Key。旧名写在首页标题、`/boss-key` 与结构化数据的 `alternateName` 里，改动这几处时不要删掉。
 - GitHub Pages 不支持服务端跳转。页面改名时在旧路径留一个跳转页，写法见 `docs/promote/Boss-Key.md`。
+
+## AI 搜索
+
+构建结束时，`geo.ts` 从文档源文件生成以下内容，不用手写，也不提交：
+
+| 地址 | 内容 |
+| --- | --- |
+| `/llms.txt` | 站点索引：功能摘要，以及每页的标题、说明与链接 |
+| `/llms-full.txt` | 使用文档全文 |
+| `/guide/faq.md` 等 | 单页 Markdown，地址为页面路径加 `.md`，栏目首页为 `index.md` |
+
+英文与繁体中文的前两个文件在 `/en/`、`/zh-tw/` 下。页面与顺序取自侧边栏，功能摘要取自[简介](/guide/)的第一个二级标题，新增页面加进侧边栏即会收录。
+
+- 常见问题页的每个三级标题会成为结构化数据里的一问一答。标题写成用户会搜的问法，正文第一句直接给出答案。
+- 增减主要功能时，同步更新 `seo.ts` 的 `FEATURES`。
+- `pnpm docs:dev` 不生成这些文件，用 `pnpm docs:build` 查看。
 
 ## 本地预览
 
