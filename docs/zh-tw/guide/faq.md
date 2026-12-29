@@ -13,7 +13,7 @@ ZoneDeck 是一款 Windows 桌面工作區管理工具，原名 Boss-Key（老�
 
 ### ZoneDeck 收費嗎
 
-不收費。ZoneDeck 以 MIT 授權條款開源，全部功能免費，從 [GitHub Releases](https://github.com/IvanHanloth/ZoneDeck/releases) 下載，見[安裝與版本選擇](/zh-tw/guide/installation)。
+不收費。ZoneDeck 從 4.0 起依照 GPL-3.0 授權條款開源，全部功能免費，從 [GitHub Releases](https://github.com/IvanHanloth/ZoneDeck/releases) 下載，見[安裝與版本選擇](/zh-tw/guide/installation)。
 
 ### Boss-Key 和 ZoneDeck 是什麼關係
 

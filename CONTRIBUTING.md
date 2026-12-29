@@ -42,7 +42,7 @@
 
 ## 许可证
 
-本项目依据 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0）发布。早期版本的许可证声明见 [NOTICE.txt](NOTICE.txt)。
+从 4.0 起，本项目依据 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0）分发。版权声明见 [NOTICE.txt](NOTICE.txt)。
 
 ---
 
@@ -78,4 +78,4 @@ When introducing third-party code, assets or other content, state its source, ri
 
 ## License
 
-This project is released under the [GNU General Public License, version 3](LICENSE) (GPL-3.0). License notices for earlier versions are provided in [NOTICE.txt](NOTICE.txt).
+Starting with 4.0, this project is distributed under the [GNU General Public License, version 3](LICENSE) (GPL-3.0). Copyright notices are provided in [NOTICE.txt](NOTICE.txt).

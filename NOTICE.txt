@@ -15,9 +15,7 @@ Source code: https://github.com/IvanHanloth/ZoneDeck
 
 ------------------------------------------------------------------------
 
-Versions up to and including v4.0.0-beta.2 were released under the MIT
-License. Portions of this program that come from those versions, including
-contributions made under that license, carry the following notice:
+Portions of this program carry the following notice:
 
 MIT License
 

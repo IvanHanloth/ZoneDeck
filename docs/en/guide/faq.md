@@ -13,7 +13,7 @@ ZoneDeck is a desktop workspace manager for Windows, formerly called Boss-Key. O
 
 ### Is ZoneDeck free?
 
-Yes. ZoneDeck is open source under the MIT License and every feature is free. Download it from [GitHub Releases](https://github.com/IvanHanloth/ZoneDeck/releases); see [Installation & editions](/en/guide/installation).
+Yes. Starting with 4.0, ZoneDeck is open source under the GPL-3.0 license, and every feature is free. Download it from [GitHub Releases](https://github.com/IvanHanloth/ZoneDeck/releases); see [Installation & editions](/en/guide/installation).
 
 ### How are Boss-Key and ZoneDeck related?
 

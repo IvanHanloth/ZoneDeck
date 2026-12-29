@@ -108,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File cleanup.ps1
 
 ## 许可
 
-基于 [GPL-3.0 许可](/LICENSE)发布。v4.0.0-beta.2 及更早版本以 MIT 许可发布，相关声明见 [NOTICE.txt](/NOTICE.txt)。
+从 4.0 起，ZoneDeck 按照 [GPL-3.0 许可](/LICENSE)分发，版权声明见 [NOTICE.txt](/NOTICE.txt)。
 
 <p align="center">
 <img src="/docs/public/static/logo.svg" width="50px" alt="ZoneDeck logo">
