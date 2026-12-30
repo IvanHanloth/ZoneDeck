@@ -27,7 +27,7 @@ pub struct Target {
     /// 恢复时该怎么对待这个窗口，见 [`Restore`]。
     #[serde(default)]
     pub restore: Restore,
-    /// 隐藏前的普通形态位置；恢复时照它摆回去。
+    /// 隐藏前的位置；藏着期间被挪动过的，恢复时照它摆回去。
     /// `None` 表示没取到（或是旧版恢复文件），此时只恢复显示形态、不动位置。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<Placement>,
@@ -393,6 +393,23 @@ fn is_config_target(t: &Target, windows: &[WindowInfo]) -> bool {
 fn still_where_we_left_it<W: WindowManager>(wm: &W, parked: &HashSet<i64>, t: &Target) -> bool {
     !wm.is_visible(t.hwnd)
         || (parked.contains(&t.hwnd) && wm.restore_mode(t.hwnd) == Restore::Minimized)
+}
+
+/// 藏着期间被挪动过的窗口摆回记录的位置；须在显示之前调用，否则会看到窗口跳一下。
+///
+/// 没挪动过的一律不碰：贴靠与最大化的窗口实际不在普通形态的位置上，照记录重摆一次
+/// 反而会把它们搬走，副屏上的可能就此跑到主屏。
+fn put_back_if_moved<W: WindowManager>(wm: &W, t: &Target) {
+    let Some(recorded) = t.placement else {
+        return;
+    };
+    if wm
+        .placement(t.hwnd)
+        .is_some_and(|now| now.same_spot(&recorded))
+    {
+        return;
+    }
+    wm.set_placement(t.hwnd, recorded);
 }
 
 /// [`HideController::adopt_from`] 的执行结果。
@@ -767,7 +784,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             } else {
                 Restore::Show
             };
-            // 位置要在动它之前取，最小化之后 rcNormalPosition 就说明不了问题了。
+            // 位置要在动它之前取，最小化之后就取不到实际外框了。
             if t.restore != Restore::Skip && t.placement.is_none() {
                 t.placement = self.wm.placement(t.hwnd);
             }
@@ -1057,10 +1074,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
                     outcome.foreign += 1;
                     continue;
                 }
-                // 先摆回位置再显示：显示出来之后再挪会看到窗口跳一下。
-                if let Some(p) = t.placement {
-                    self.wm.set_placement(t.hwnd, p);
-                }
+                put_back_if_moved(&self.wm, t);
                 self.wm.restore(t.hwnd, t.restore);
                 outcome.shown += 1;
             } else {
@@ -1316,9 +1330,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             if !ours {
                 continue;
             }
-            if let Some(p) = t.placement {
-                self.wm.set_placement(t.hwnd, p);
-            }
+            put_back_if_moved(&self.wm, t);
             self.wm.restore(t.hwnd, t.restore);
             shown += 1;
         }

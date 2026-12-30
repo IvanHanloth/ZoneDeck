@@ -32,19 +32,48 @@ impl Restore {
     }
 }
 
-/// 窗口的「普通形态」位置与大小，取自 `WINDOWPLACEMENT::rcNormalPosition`。
-///
-/// 记的是普通形态而非当前外框：最大化 / 最小化的窗口外框说明不了它还原后该多大。
-/// 坐标为工作区坐标，跨显示器与缩放变化下由系统自行夹回屏内。
+/// 窗口外框，屏幕坐标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub struct Placement {
+pub struct Frame {
     pub left: i32,
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
 }
 
+/// 窗口的位置与大小。
+///
+/// 四条边是「普通形态」的矩形，取自 `WINDOWPLACEMENT::rcNormalPosition`，工作区坐标，
+/// 最小化的窗口靠它才说得清还原后该多大。贴靠与最大化的窗口实际并不在那儿，
+/// 甚至可能不在同一台显示器上，窗口此刻的真实外框另记在 `frame`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Placement {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    /// 记录时窗口的实际外框；窗口最小化着（外框没有意义）或旧版恢复文件里没有时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Frame>,
+    /// 记录时外框所在显示器的工作区；显示器拔掉、改分辨率或挪任务栏后它会变，
+    /// 旧外框就不再适用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<Frame>,
+}
+
 impl Placement {
+    /// 窗口是否还在 `other` 记录的位置。两边都有实际外框就比外框与所在屏幕，
+    /// 否则比普通形态的矩形。
+    pub fn same_spot(&self, other: &Self) -> bool {
+        match (self.frame, other.frame) {
+            (Some(a), Some(b)) => a == b && self.work == other.work,
+            _ => {
+                (self.left, self.top, self.right, self.bottom)
+                    == (other.left, other.top, other.right, other.bottom)
+            }
+        }
+    }
+
     /// 空矩形说明没取到有效位置，恢复时不该照着摆。
     pub fn is_valid(&self) -> bool {
         self.right > self.left && self.bottom > self.top
@@ -88,8 +117,9 @@ pub trait WindowManager {
     fn window_title(&self, hwnd: i64) -> String;
     /// 进程创建时刻（Unix 毫秒），用于识别 PID 复用；查不到返回 0。
     fn process_start_time(&self, pid: u32) -> i64;
-    /// 窗口普通形态下的位置与大小；取不到时返回 `None`。
+    /// 窗口此刻的位置与大小；取不到时返回 `None`。
     fn placement(&self, hwnd: i64) -> Option<Placement>;
-    /// 把窗口摆回记录的位置，不改变它的显示形态、也不激活它。
+    /// 把被挪动过的窗口摆回记录的位置，不改变它的显示形态、也不激活它。
+    /// 没挪动过的不要调用：摆一次就会让贴靠的窗口脱离贴靠。
     fn set_placement(&self, hwnd: i64, placement: Placement);
 }

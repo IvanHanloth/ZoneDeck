@@ -6,6 +6,7 @@ use super::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use crate::ports::Frame;
 use zonedeck_common::{ProcessRule, WindowRule};
 
 fn win(title: &str, hwnd: i64, process: &str, path: &str) -> WindowInfo {
@@ -280,6 +281,7 @@ fn a_window_shown_by_someone_else_is_left_alone_on_restore() {
         top: 5,
         right: 405,
         bottom: 305,
+        ..Placement::default()
     };
     wm.set_placement(
         10,
@@ -288,6 +290,7 @@ fn a_window_shown_by_someone_else_is_left_alone_on_restore() {
             top: 100,
             right: 900,
             bottom: 700,
+            ..Placement::default()
         },
     );
     let mut controller = HideController::new(wm, MockEffects::default());
@@ -364,6 +367,7 @@ fn a_window_is_put_back_where_it_was() {
         top: 50,
         right: 900,
         bottom: 650,
+        ..Placement::default()
     };
     wm.set_placement(10, original);
     let mut controller = HideController::new(wm, MockEffects::default());
@@ -377,6 +381,7 @@ fn a_window_is_put_back_where_it_was() {
             top: 0,
             right: 300,
             bottom: 200,
+            ..Placement::default()
         },
     );
     controller.show();
@@ -386,6 +391,114 @@ fn a_window_is_put_back_where_it_was() {
         Some(original),
         "恢复时应摆回隐藏前的位置"
     );
+}
+
+/// 贴靠在副屏右半边的窗口：普通形态的矩形还停在主屏。
+fn snapped_on_second_screen() -> Placement {
+    Placement {
+        left: 100,
+        top: 100,
+        right: 900,
+        bottom: 700,
+        frame: Some(Frame {
+            left: 2880,
+            top: 0,
+            right: 3840,
+            bottom: 1040,
+        }),
+        work: Some(SECOND_SCREEN),
+    }
+}
+
+/// 副屏的工作区。
+const SECOND_SCREEN: Frame = Frame {
+    left: 1920,
+    top: 0,
+    right: 3840,
+    bottom: 1040,
+};
+
+/// 窗口没动，但那块屏幕的分辨率或任务栏变了：旧外框已不合适，须重新摆放。
+#[test]
+fn a_changed_screen_counts_as_moved() {
+    let mut controller = hiding_a_snapped_window();
+    let mut now = snapped_on_second_screen();
+    now.work = Some(Frame {
+        right: 3200,
+        ..SECOND_SCREEN
+    });
+    controller.wm.placements.borrow_mut().insert(10, now);
+    controller.show();
+    assert_eq!(*controller.wm.placed.borrow(), [10]);
+}
+
+/// 藏着一个贴靠窗口的控制器，隐藏之前的摆放动作已清零。
+fn hiding_a_snapped_window() -> HideController<MockWm, MockEffects> {
+    let mut config = Config {
+        window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+        ..Default::default()
+    };
+    let wm = MockWm::new(
+        vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+        0,
+    );
+    wm.set_placement(10, snapped_on_second_screen());
+    let mut controller = HideController::new(wm, MockEffects::default());
+    do_hide(&mut controller, &mut config);
+    controller.wm.placed.borrow_mut().clear();
+    controller
+}
+
+/// 没被挪动过的窗口不去摆它：重摆一次就会让副屏上贴靠的窗口跳到主屏。
+#[test]
+fn an_unmoved_window_is_never_repositioned() {
+    let mut controller = hiding_a_snapped_window();
+    assert_eq!(controller.show().shown, 1);
+    assert!(controller.wm.placed.borrow().is_empty(), "热键恢复");
+
+    let mut controller = hiding_a_snapped_window();
+    let stash = controller.detach();
+    assert_eq!(controller.attach(stash).shown, 1);
+    assert!(controller.wm.placed.borrow().is_empty(), "切回工作区");
+
+    let mut controller = hiding_a_snapped_window();
+    assert_eq!(controller.hand_over(&[10], &[500]), 1);
+    assert!(
+        controller.wm.placed.borrow().is_empty(),
+        "交给目标工作区放出来"
+    );
+}
+
+/// 藏着期间真被挪走的，照记录摆回去。
+#[test]
+fn a_moved_snapped_window_is_put_back() {
+    let mut controller = hiding_a_snapped_window();
+    let mut moved = snapped_on_second_screen();
+    moved.frame = Some(Frame {
+        left: 0,
+        top: 0,
+        right: 960,
+        bottom: 1040,
+    });
+    controller.wm.placements.borrow_mut().insert(10, moved);
+    controller.show();
+    assert_eq!(*controller.wm.placed.borrow(), [10]);
+    assert_eq!(
+        controller.wm.placement(10),
+        Some(snapped_on_second_screen())
+    );
+}
+
+/// 旧版恢复文件没记实际外框、或窗口此刻最小化着：改比普通形态的矩形。
+#[test]
+fn without_a_frame_the_normal_rect_decides() {
+    let recorded: Placement =
+        serde_json::from_str(r#"{"left":100,"top":100,"right":900,"bottom":700}"#).unwrap();
+    assert_eq!(recorded.frame, None);
+    assert!(snapped_on_second_screen().same_spot(&recorded));
+    let mut moved = snapped_on_second_screen();
+    moved.left = 0;
+    assert!(!moved.same_spot(&recorded));
 }
 
 /// 取不到位置的窗口照常恢复显示，只是不动它的位置。
@@ -940,6 +1053,8 @@ struct MockWm {
     shape: RefCell<HashMap<i64, Restore>>,
     /// 各窗口普通形态的位置；没有记录即取不到位置。
     placements: RefCell<HashMap<i64, Placement>>,
+    /// 被摆过位置的窗口，按调用顺序。
+    placed: RefCell<Vec<i64>>,
     /// 按调用顺序记下的 minimize / restore 动作。
     moves: RefCell<Vec<String>>,
     /// 附属窗口的归属：`窗口 -> 它的 owner`。
@@ -961,6 +1076,7 @@ impl MockWm {
             paths: RefCell::new(HashMap::new()),
             shape: RefCell::new(HashMap::new()),
             placements: RefCell::new(HashMap::new()),
+            placed: RefCell::new(Vec::new()),
             moves: RefCell::new(Vec::new()),
             owners: RefCell::new(HashMap::new()),
             released: RefCell::new(Vec::new()),
@@ -1031,6 +1147,7 @@ impl WindowManager for MockWm {
     }
 
     fn set_placement(&self, hwnd: i64, placement: Placement) {
+        self.placed.borrow_mut().push(hwnd);
         self.placements.borrow_mut().insert(hwnd, placement);
     }
 
