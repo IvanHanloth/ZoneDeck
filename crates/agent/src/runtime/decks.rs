@@ -7,12 +7,14 @@
 use zonedeck_common::config::DEFAULT_DECK_ID;
 use zonedeck_common::{Config, Deck, WindowInfo, log_warn};
 use zonedeck_domain::hide::{
-    ExternalShow, HidePlan, ShowOutcome, Target, TargetMode, resolve_targets_with,
+    DormantState, ExternalShow, HideController, HidePlan, ShowOutcome, Target, TargetMode,
+    resolve_targets_with,
 };
 use zonedeck_domain::ports::Restore;
 use zonedeck_platform::i18n::{self, Lang, Msg};
 use zonedeck_platform::logging;
 use zonedeck_platform::ui::osd::Osd;
+use zonedeck_platform::{AsyncEffects, WindowsWindowManager};
 
 use super::guard::{Gate, GuardedAction};
 use super::{AgentState, MENU_DECK_BASE, Trigger, menu};
@@ -218,24 +220,67 @@ impl AgentState {
         }
     }
 
+    /// 各抽屉里静音着、进程仍在运行的映像路径。已退出的不算：替它守着只会让同一程序
+    /// 回到桌面的实例一直没有声音。
+    pub(super) fn muted_in_drawers(&self) -> Vec<String> {
+        self.deck_stash
+            .values()
+            .chain(self.set_stash.values())
+            .flat_map(|s| self.controller.live_muted_paths(&s.snapshot().muted))
+            .collect()
+    }
+
+    /// 把一份抽屉拿在手上交给 `f` 处理，再放回原处；`f` 另拿到其余各处（当前工作区与
+    /// 别的抽屉）静音着的映像路径。
+    fn with_drawer<R>(
+        &mut self,
+        in_sets: bool,
+        id: &str,
+        f: impl FnOnce(
+            &mut HideController<WindowsWindowManager, AsyncEffects>,
+            &mut DormantState,
+            &[String],
+        ) -> R,
+    ) -> Option<R> {
+        let mut state = if in_sets {
+            self.set_stash.remove(id)
+        } else {
+            self.deck_stash.remove(id)
+        }?;
+        let mut elsewhere = self.muted_in_drawers();
+        let current = self.controller.snapshot().muted;
+        elsewhere.extend(self.controller.live_muted_paths(&current));
+        let result = f(&mut self.controller, &mut state, &elsewhere);
+        if in_sets {
+            self.set_stash.insert(id.to_string(), state);
+        } else {
+            self.deck_stash.insert(id.to_string(), state);
+        }
+        Some(result)
+    }
+
+    /// 寄存着这个窗口的抽屉，窗口组在前：`(是不是窗口组, id)`。
+    fn drawers_tracking(&self, hwnd: i64) -> Vec<(bool, String)> {
+        [(true, &self.set_stash), (false, &self.deck_stash)]
+            .into_iter()
+            .flat_map(|(in_sets, stash)| stash.iter().map(move |(id, s)| (in_sets, id, s)))
+            .filter(|(_, _, s)| s.tracks_window(hwnd))
+            .map(|(in_sets, id, _)| (in_sets, id.clone()))
+            .collect()
+    }
+
     /// 寄存在别的工作区里的窗口被重新显示：按宽限期规则压回去或移出寄存记录，
     /// 让抽屉里的记录与屏幕上的实际状态保持一致。
     pub(super) fn on_dormant_show(&mut self, hwnd: i64) {
-        let in_sets = self.set_stash.values().any(|s| s.tracks_window(hwnd));
-        let stash = if in_sets {
-            &mut self.set_stash
-        } else {
-            &mut self.deck_stash
-        };
-        let Some((id, state)) = stash
-            .iter_mut()
-            .find(|(_, state)| state.tracks_window(hwnd))
-        else {
+        let Some((in_sets, id)) = self.drawers_tracking(hwnd).into_iter().next() else {
             return;
         };
-        let id = id.clone();
-        let ours = state.took_off_desktop(hwnd);
-        let outcome = self.controller.on_dormant_show(state, hwnd);
+        let Some((ours, outcome)) = self.with_drawer(in_sets, &id, |c, state, elsewhere| {
+            let ours = state.took_off_desktop(hwnd);
+            (ours, c.on_dormant_show(state, hwnd, elsewhere))
+        }) else {
+            return;
+        };
         self.count_reappeared(ours, outcome);
         match outcome {
             ExternalShow::Rehidden => {
@@ -254,19 +299,19 @@ impl AgentState {
                 }
                 self.persist_recovery();
             }
-            ExternalShow::KeptMinimized | ExternalShow::NotTracked => {}
+            ExternalShow::KeptMinimized | ExternalShow::StillHidden | ExternalShow::NotTracked => {}
         }
     }
 
-    /// 窗口已销毁，从各工作区的寄存记录里移除；返回是否有记录被移除。
+    /// 窗口已销毁，从各工作区与窗口组的寄存记录里移除；返回是否有记录被移除。
     pub(super) fn forget_dormant_window(&mut self, hwnd: i64) -> bool {
         let mut forgot = false;
-        for state in self
-            .deck_stash
-            .values_mut()
-            .chain(self.set_stash.values_mut())
-        {
-            forgot |= self.controller.forget_dormant_window(state, hwnd);
+        for (in_sets, id) in self.drawers_tracking(hwnd) {
+            forgot |= self
+                .with_drawer(in_sets, &id, |c, state, elsewhere| {
+                    c.on_dormant_destroyed(state, hwnd, elsewhere)
+                })
+                .unwrap_or(false);
         }
         forgot
     }
