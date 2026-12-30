@@ -232,6 +232,7 @@ export default {
   "status.detecting": "Checking…",
   "status.coreRunning": "Background service running",
   "status.coreStopped": "Background service stopped",
+  "status.coreUnresponsive": "Background service not responding",
   "status.startCore": "Start background service",
   "status.startAdmin": "Start as administrator",
   "status.restartAdmin": "Restart as administrator",

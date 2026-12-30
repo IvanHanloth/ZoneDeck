@@ -232,6 +232,7 @@ export default {
   "status.detecting": "偵測中…",
   "status.coreRunning": "背景服務執行中",
   "status.coreStopped": "背景服務未執行",
+  "status.coreUnresponsive": "背景服務沒有回應",
   "status.startCore": "啟動背景服務",
   "status.startAdmin": "以系統管理員身分啟動",
   "status.restartAdmin": "以系統管理員身分重新啟動",

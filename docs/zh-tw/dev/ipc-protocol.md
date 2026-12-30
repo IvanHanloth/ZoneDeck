@@ -12,6 +12,7 @@ description: 設定介面與核心之間的具名管道協定：全部命令與�
 - 管道名稱：`\\.\pipe\zonedeck`。
 - 編碼：**一行一條 JSON**，以 `\n` 分隔。用戶端傳送一條 `Command`，伺服器端回一條 `Response`。
 - 用戶端封裝為 `PipeClient`：預設帶重試（25 次、40 ms 間隔）；`.fast()` 為**快速失敗**模式（只嘗試一次），用於狀態輪詢等不希望阻塞的情境。
+- 管道在兩次連線之間會短暫不存在，核心剛啟動時也還沒建好，連不上不等於核心沒在執行。設定介面查詢狀態時，連不上管道且單一執行個體 mutex（`CORE_MUTEX_NAME`）也沒有人持有，才判定核心未執行。
 - 管道只允許目前使用者存取；核心以系統管理員身分執行時，一般權限的設定介面仍可連線。
 - 命令由核心的訊息迴圈執行，超過 3 秒沒有結果時回 `Error`。
 
@@ -51,6 +52,7 @@ description: 設定介面與核心之間的具名管道協定：全部命令與�
 | `OpenSettings` | `{"cmd":"open_settings"}` | 開啟設定介面。核心已在執行時再次啟動 `ZoneDeck.exe`，新的處理程序發出這條命令後結束 |
 | `ResetPowerStats` | `{"cmd":"reset_power_stats"}` | 把能效統計歸零。核心執行時必須走這裡，否則它記憶體裡的舊值會覆寫回檔案 |
 | `Quit` | `{"cmd":"quit"}` | 結束核心。結束前復原全部隱藏的視窗 |
+| `YieldToElevated` | `{"cmd":"yield_to_elevated"}` | 讓位給較晚啟動的系統管理員執行個體：沒有隱藏任何視窗且自己是一般權限時答應並結束，回 `Yielding` |
 
 ## Response（核心 → 設定介面）
 
@@ -64,6 +66,7 @@ description: 設定介面與核心之間的具名管道協定：全部命令與�
 | `Status` | 見 [`Status` 的欄位](#status-的欄位) | 彙整狀態 |
 | `AuthRequired` | `{"type":"auth_required"}` | 動作尚未執行，核心正在等使用者輸入存取密碼，見[存取密碼](#存取密碼) |
 | `HiddenSets` | `{"type":"hidden_sets","ids":["set-1"]}` | 目前隱藏著的視窗組 |
+| `Yielding` | `{"type":"yielding","accepted":true}` | 是否答應讓位 |
 | `TemporaryWindows` | 見 [`TemporaryWindows` 的欄位](#temporarywindows-的欄位) | 各工作區的臨時視窗 |
 | `Error` | `{"type":"error","message":".."}` | 錯誤訊息 |
 

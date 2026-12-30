@@ -32,7 +32,7 @@
   import {editingDeck, editingKind} from "./lib/stores/editing.svelte.js";
   import { invoke, onAppEvent, win } from "./lib/ipc/index.js";
   import {app, openAboutTab, openRestoreTool} from "./lib/stores/app.svelte.js";
-import {refreshStatus, startCore, startStatusPolling} from "./lib/stores/core.svelte.js";
+import {ensureCoreRunning, startStatusPolling} from "./lib/stores/core.svelte.js";
 import {flushSave, hasUnsavedChanges, scheduleSave} from "./lib/stores/save.svelte.js";
 import {loadAll} from "./lib/stores/session.svelte.js";
 import {maybeOpenOnboarding, onboarding} from "./lib/stores/onboarding.svelte.js";
@@ -134,9 +134,7 @@ import {listenSurveys, receiveSurvey} from "./lib/stores/surveys.svelte.js";
     const stopSurveyEvent = onAppEvent("survey", (e) => receiveSurvey(e.payload));
 
     // 首次启动时若核心未运行则自动拉起。
-    refreshStatus().then(() => {
-      if (app.status.running === false) startCore(false);
-    });
+    ensureCoreRunning();
 
     // 跟踪最大化状态，控制圆角 / 缩放热区 / 还原按钮图标。
     win.isMaximized().then((m) => (app.maximized = m));

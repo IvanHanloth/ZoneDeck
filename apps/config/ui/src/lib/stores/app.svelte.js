@@ -19,7 +19,10 @@ export const app = $state({
   icons: {},
   /** 核心状态；running 为 null 表示首次检测尚未返回。 */
   status: {
+    /** 核心是否在运行；null 表示还没问到。 */
     running: null,
+    /** 核心在运行，但连着几次都没问出状态；其余字段是上一次的。 */
+    unresponsive: false,
     hidden: false,
     elevated: false,
     monitoring: true,

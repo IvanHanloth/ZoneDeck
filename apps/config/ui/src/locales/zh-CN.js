@@ -233,6 +233,7 @@ export default {
   "status.detecting": "检测中…",
   "status.coreRunning": "后台服务运行中",
   "status.coreStopped": "后台服务未运行",
+  "status.coreUnresponsive": "后台服务没有响应",
   "status.startCore": "启动后台服务",
   "status.startAdmin": "以管理员身份启动",
   "status.restartAdmin": "以管理员身份重启",

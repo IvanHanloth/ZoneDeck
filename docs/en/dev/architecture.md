@@ -79,8 +79,8 @@ There are two ways to elevate: restart the core as administrator from the settin
 #### Always run as administrator
 
 1. When it is turned on, the settings app runs `ZoneDeck.exe admin-task register` through UAC. This registers a scheduled task, `ZoneDeckElevated`, that has no trigger and runs with highest privileges, and records the program path in `ElevatedTaskExe` under `HKCU\Software\ZoneDeck`. Turning it off runs `admin-task unregister`.
-2. If a core started with standard privileges finds that `setting.always_admin` is true and the task is usable, it triggers the task and exits. The administrator instance started by the task waits up to 4 seconds for the previous instance to release the single-instance mutex.
-3. When the settings window starts or restarts the core, it goes through the task if the task is usable, and falls back to UAC otherwise.
+2. If a core started with standard privileges finds that `setting.always_admin` is true and the task is usable, it triggers the task and exits once the administrator instance reports in. If that does not happen within 8 seconds (for example, because security software blocked it), it keeps running with standard privileges; an administrator instance that arrives later asks it to exit, unless it is hiding windows, and then takes over. The administrator instance waits up to 25 seconds for the previous instance to release the single-instance mutex.
+3. When the settings window starts or restarts the core, it goes through the task if the task is usable. If it is not, or if the administrator instance does not report in after being triggered, it falls back to UAC.
 
 If the program is moved or the task is deleted, the approval is no longer valid: the core keeps running with standard privileges and logs a warning, and the settings page shows "Approve again".
 

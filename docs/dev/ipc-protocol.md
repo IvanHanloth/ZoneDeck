@@ -12,6 +12,7 @@ description: 配置界面与核心之间的命名管道协议：全部命令与�
 - 管道名：`\\.\pipe\zonedeck`。
 - 编码：**一行一条 JSON**，以 `\n` 分隔。客户端发送一条 `Command`，服务端回一条 `Response`。
 - 客户端封装为 `PipeClient`：默认带重试（25 次、40 ms 间隔）；`.fast()` 为**快速失败**模式（只尝试一次），用于状态轮询等不希望阻塞的场景。
+- 管道在两次连接之间会短暂不存在，核心刚启动时也还没建好，连不上不等于核心没在运行。配置界面查询状态时，连不上管道且单实例互斥体（`CORE_MUTEX_NAME`）也没人持有，才判定核心未运行。
 - 管道只允许当前用户访问；核心以管理员身份运行时，普通权限的配置界面仍可连接。
 - 命令由核心的消息循环执行，超过 3 秒没有结果时回 `Error`。
 
@@ -51,6 +52,7 @@ description: 配置界面与核心之间的命名管道协议：全部命令与�
 | `OpenSettings` | `{"cmd":"open_settings"}` | 打开配置界面。核心已在运行时再次启动 `ZoneDeck.exe`，新进程发出这条命令后退出 |
 | `ResetPowerStats` | `{"cmd":"reset_power_stats"}` | 把能效统计清零。核心运行时必须走这里，否则它内存里的旧值会覆盖回文件 |
 | `Quit` | `{"cmd":"quit"}` | 退出核心。退出前恢复全部隐藏的窗口 |
+| `YieldToElevated` | `{"cmd":"yield_to_elevated"}` | 让位给来晚的管理员实例：没有藏着任何窗口且自己是普通权限时答应并退出，回 `Yielding` |
 
 ## Response（核心 → 配置界面）
 
@@ -64,6 +66,7 @@ description: 配置界面与核心之间的命名管道协议：全部命令与�
 | `Status` | 见 [`Status` 的字段](#status-的字段) | 聚合状态 |
 | `AuthRequired` | `{"type":"auth_required"}` | 动作尚未执行，核心正在等用户输入访问密码，见[访问密码](#访问密码) |
 | `HiddenSets` | `{"type":"hidden_sets","ids":["set-1"]}` | 当前隐藏着的窗口组 |
+| `Yielding` | `{"type":"yielding","accepted":true}` | 是否答应让位 |
 | `TemporaryWindows` | 见 [`TemporaryWindows` 的字段](#temporarywindows-的字段) | 各工作区的临时窗口 |
 | `Error` | `{"type":"error","message":".."}` | 出错信息 |
 

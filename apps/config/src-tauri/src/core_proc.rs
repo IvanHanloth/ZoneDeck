@@ -6,7 +6,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
-use zonedeck_common::ipc::{Command, PipeClient, Response, TemporaryGroup};
+use zonedeck_common::ipc::{CORE_MUTEX_NAME, Command, PipeClient, Response, TemporaryGroup};
+use zonedeck_platform::single_instance::SingleInstance;
 
 use crate::blocking;
 use crate::paths::core_exe_path;
@@ -69,9 +70,11 @@ fn classify(reply: std::io::Result<Response>) -> CoreReply {
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct CoreStatus {
-    running: bool,
+    /// 核心是否在运行；`None` 表示它在，但没能给出状态（刚启动、正忙或拒绝访问），
+    /// 此时其余字段没有意义。
+    running: Option<bool>,
     hidden: bool,
     elevated: bool,
     /// 核心是否正在监听热键与鼠标。
@@ -88,9 +91,10 @@ pub(crate) struct CoreStatus {
     auth_pending: bool,
 }
 
-pub(crate) fn core_offline() -> CoreStatus {
+/// 只知道核心在不在、问不出状态时的回报。
+fn without_details(running: Option<bool>) -> CoreStatus {
     CoreStatus {
-        running: false,
+        running,
         hidden: false,
         elevated: false,
         monitoring: false,
@@ -102,14 +106,36 @@ pub(crate) fn core_offline() -> CoreStatus {
     }
 }
 
-/// 核心状态：单次管道往返 + 快速失败，核心未运行时立即返回。
+/// 核心在运行却连不上管道时，最多试这么多次；每次失败后客户端自会歇一小会儿。
+const STATUS_ATTEMPTS: u32 = 8;
+
+/// 核心状态。核心未运行时立即返回。
 #[tauri::command]
 pub async fn core_status() -> CoreStatus {
     blocking(|| {
-        match PipeClient::connect_default()
-            .fast()
-            .send(&Command::GetStatus)
-        {
+        read_status(
+            || {
+                PipeClient::connect_default()
+                    .fast()
+                    .send(&Command::GetStatus)
+            },
+            || SingleInstance::is_held(CORE_MUTEX_NAME),
+        )
+    })
+    .await
+}
+
+/// 问一次状态。管道连不上、互斥体也没人握着，才算核心没在运行；管道忙、超时都说明
+/// 它还在，不能报成离线——界面会据此再启动一个。
+///
+/// 管道全机共用而互斥体按登录会话隔离：被拒绝访问时管道可能属于另一个登录着的用户，
+/// 自己这边有没有核心同样以互斥体为准。
+fn read_status(
+    mut ask: impl FnMut() -> std::io::Result<Response>,
+    core_alive: impl Fn() -> bool,
+) -> CoreStatus {
+    for _ in 0..STATUS_ATTEMPTS {
+        match ask() {
             Ok(Response::Status {
                 hidden,
                 elevated,
@@ -119,21 +145,34 @@ pub async fn core_status() -> CoreStatus {
                 config_rev,
                 hidden_sets,
                 auth_pending,
-            }) => CoreStatus {
-                running: true,
-                hidden,
-                elevated,
-                monitoring,
-                auto_hide_enabled,
-                active_deck,
-                config_rev,
-                hidden_sets,
-                auth_pending,
+            }) => {
+                return CoreStatus {
+                    running: Some(true),
+                    hidden,
+                    elevated,
+                    monitoring,
+                    auto_hide_enabled,
+                    active_deck,
+                    config_rev,
+                    hidden_sets,
+                    auth_pending,
+                };
+            }
+            // 核心主线程没在时限内应答，再问也是干等。
+            Ok(_) => return without_details(None),
+            Err(e) => match e.kind() {
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                    if !core_alive() =>
+                {
+                    return without_details(Some(false));
+                }
+                std::io::ErrorKind::PermissionDenied => return without_details(None),
+                // 管道正忙，或恰好在两次连接之间：再试。
+                _ => {}
             },
-            _ => core_offline(),
         }
-    })
-    .await
+    }
+    without_details(None)
 }
 
 /// 切换窗口组的结果。`hidden_sets` 为此刻处于隐藏状态的窗口组 id，
@@ -193,7 +232,8 @@ pub async fn temporary_windows() -> Result<Vec<TemporaryGroup>, String> {
     .await
 }
 
-/// 以管理员身份拉起核心：免确认提权任务可用就触发它（不弹 UAC），否则走 UAC。
+/// 以管理员身份拉起核心：免确认提权任务可用就触发它（不弹 UAC），任务不可用或没能把核心
+/// 拉起来就走 UAC。
 /// 返回值表示是否已发起——用户拒绝 UAC 时为 `false`。
 fn launch_core_elevated(exe: &Path, args: &str) -> bool {
     use zonedeck_platform::autostart::{ElevatedTask, ElevatedTaskStatus};
@@ -296,10 +336,36 @@ fn probe_quit() -> QuitProbe {
     }
 }
 
+/// 核心在运行却没有管道时，退出命令最多发这么多次：它可能刚启动、管道还没建好，
+/// 也可能已在退出。每次自带约 1 秒的连接重试，合计略长于核心退出的最坏情形。
+const QUIT_SEND_ATTEMPTS: u32 = 25;
+
+/// 发退出命令，直到核心收到或确实不在运行。
+fn send_quit(
+    mut ask: impl FnMut() -> CoreReply,
+    core_alive: impl Fn() -> bool,
+    pause: impl Fn(),
+) -> CoreReply {
+    let mut last = String::new();
+    for _ in 0..QUIT_SEND_ATTEMPTS {
+        match ask() {
+            CoreReply::Offline(message) if core_alive() => last = message,
+            reply => return reply,
+        }
+        pause();
+    }
+    CoreReply::Failed(last)
+}
+
 /// 请核心退出。它要先验证访问密码时，一直等到它真的退出才返回；
 /// 用户取消则返回 [`ERR_AUTH_CANCELLED`]。核心本来就没在运行也算成功。
 fn request_quit() -> Result<(), String> {
-    match ask_core(&Command::Quit) {
+    let reply = send_quit(
+        || ask_core(&Command::Quit),
+        || SingleInstance::is_held(CORE_MUTEX_NAME),
+        || std::thread::sleep(QUIT_POLL),
+    );
+    match reply {
         CoreReply::Handled(Outcome::AuthRequired) => {
             let mut watch = QuitWatch::default();
             loop {
@@ -407,6 +473,101 @@ mod tests {
             })),
             CoreReply::Failed("忙".into())
         );
+    }
+
+    fn status_reply() -> Response {
+        Response::Status {
+            hidden: true,
+            elevated: true,
+            monitoring: true,
+            auto_hide_enabled: false,
+            active_deck: "a".into(),
+            config_rev: 3,
+            hidden_sets: Vec::new(),
+            auth_pending: false,
+        }
+    }
+
+    /// 依次给出这些应答（用完后重复最后一种错误），返回判断结果与问了几次。
+    fn status_after(
+        replies: Vec<std::io::Result<Response>>,
+        last: ErrorKind,
+        core_alive: bool,
+    ) -> (CoreStatus, u32) {
+        let mut replies = replies.into_iter();
+        let mut asked = 0;
+        let status = read_status(
+            || {
+                asked += 1;
+                replies.next().unwrap_or_else(|| Err(last.into()))
+            },
+            || core_alive,
+        );
+        (status, asked)
+    }
+
+    #[test]
+    fn the_core_is_offline_only_when_nothing_holds_its_mutex() {
+        let (status, asked) = status_after(vec![], ErrorKind::NotFound, false);
+        assert_eq!(status.running, Some(false));
+        assert_eq!(asked, 1, "确实没在运行时不拖延");
+
+        // 核心在启动、管道还没建好。
+        let (status, _) = status_after(vec![], ErrorKind::NotFound, true);
+        assert_eq!(status.running, None);
+    }
+
+    #[test]
+    fn a_pipe_gap_or_a_busy_pipe_is_retried() {
+        for kind in [ErrorKind::NotFound, ErrorKind::Other] {
+            let gaps = vec![Err(kind.into()), Err(kind.into()), Ok(status_reply())];
+            let (status, asked) = status_after(gaps, kind, true);
+            assert_eq!(status.running, Some(true), "{kind:?}");
+            assert_eq!((status.config_rev, asked), (3, 3));
+        }
+    }
+
+    #[test]
+    fn a_core_that_cannot_answer_is_not_reported_offline() {
+        let timed_out = Response::Error {
+            message: "超时".into(),
+        };
+        let (status, asked) = status_after(vec![Ok(timed_out)], ErrorKind::NotFound, true);
+        assert_eq!((status.running, asked), (None, 1));
+        for kind in [ErrorKind::PermissionDenied, ErrorKind::Other] {
+            let (status, _) = status_after(vec![], kind, true);
+            assert_eq!(status.running, None, "{kind:?}");
+        }
+    }
+
+    /// 快速切换用户：管道归另一个用户的核心，自己会话里的核心并没有在运行。
+    #[test]
+    fn another_users_core_does_not_count_as_ours() {
+        let (status, _) = status_after(vec![], ErrorKind::PermissionDenied, false);
+        assert_eq!(status.running, Some(false));
+    }
+
+    #[test]
+    fn a_quit_is_repeated_until_a_starting_core_hears_it() {
+        // 核心握着互斥体，管道过一会儿才建好。
+        let mut replies = [
+            CoreReply::Offline("x".into()),
+            CoreReply::Offline("x".into()),
+            CoreReply::Handled(Outcome::Done),
+        ]
+        .into_iter();
+        let reply = send_quit(|| replies.next().unwrap(), || true, || {});
+        assert_eq!(reply, CoreReply::Handled(Outcome::Done));
+
+        // 等着等着它自己退出了，或本来就没在运行。
+        let alive = std::cell::Cell::new(3);
+        let still_alive = || alive.replace(alive.get() - 1) > 0;
+        let reply = send_quit(|| CoreReply::Offline("x".into()), still_alive, || {});
+        assert!(matches!(reply, CoreReply::Offline(_)));
+
+        // 一直不应答：不能谎报已退出。
+        let reply = send_quit(|| CoreReply::Offline("x".into()), || true, || {});
+        assert_eq!(reply, CoreReply::Failed("x".into()));
     }
 
     #[test]

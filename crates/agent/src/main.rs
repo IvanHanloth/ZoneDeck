@@ -1,19 +1,20 @@
 // release 下以窗口子系统编译（无控制台），debug 保留控制台。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zonedeck_agent::{AgentOptions, StartupConfig, forward_open_settings, run};
+use zonedeck_common::ipc::{CORE_MUTEX_NAME, Command, PipeClient, Response};
 use zonedeck_common::paths;
 use zonedeck_platform::i18n::{self, Msg};
 use zonedeck_platform::logging;
 use zonedeck_platform::single_instance::SingleInstance;
 
-const MUTEX_NAME: &str = "ZoneDeck_SingleInstance_Mutex";
 /// 改名前的互斥体名，用于探测仍在运行的旧版核心。
 const LEGACY_MUTEX_NAME: &str = "BossKey_SingleInstance_Mutex";
-/// 提权重启时等待前一个实例退出的上限。
-const ELEVATED_HANDOVER_WAIT: Duration = Duration::from_secs(4);
+/// 提权重启时等待前一个实例退出的上限。须长过核心退出的最坏情形：
+/// 解冻与通知两条队列各有排空时限，加起来近 20 秒。
+const ELEVATED_HANDOVER_WAIT: Duration = Duration::from_secs(25);
 
 /// 旧版核心仍在运行时弹窗提醒。此时日志尚不可用，语言跟随系统。
 fn warn_legacy_core_running() {
@@ -64,7 +65,7 @@ fn run_admin_task_mode(args: &[String]) -> Option<i32> {
 }
 
 /// 「始终以管理员身份运行」开着而本实例是普通权限：触发提权任务，让管理员实例来接管。
-/// 返回是否已交接（调用方随即退出）。任务没注册或已过期时留在普通权限继续运行。
+/// 返回是否已交接（调用方随即退出）。管理员实例没起来、任务没注册或已过期时留在普通权限继续运行。
 fn hand_over_to_elevated() -> bool {
     use zonedeck_platform::autostart::{ElevatedTask, ElevatedTaskStatus};
     let Ok(task) = ElevatedTask::standard() else {
@@ -79,7 +80,7 @@ fn hand_over_to_elevated() -> bool {
                 true
             } else {
                 logging::warn(
-                    "已开启「始终以管理员身份运行」，但触发提权任务失败（可能被安全软件拦截），本次以普通权限运行",
+                    "已开启「始终以管理员身份运行」，但提权任务没能拉起管理员实例（可能被安全软件拦截），本次以普通权限运行",
                 );
                 false
             }
@@ -99,6 +100,52 @@ fn hand_over_to_elevated() -> bool {
     }
 }
 
+/// 正占着单实例的核心对让位请求的答复。
+enum YieldReply {
+    Accepted,
+    Declined,
+    /// 没问到：它可能还在启动、管道没建好，也可能正在退出。
+    NoAnswer,
+}
+
+/// 管理员实例来晚了：触发任务的普通权限核心已等不及、自己跑了起来。请它让位再接管。
+///
+/// 它不答应就放弃，返回 `None`：继续排队的话，用户过一会儿退出核心，本实例反而顶上去，
+/// 核心就关不掉了。
+fn take_over_late<T>(
+    mut acquire: impl FnMut() -> Option<T>,
+    mut ask: impl FnMut() -> YieldReply,
+    mut keep_waiting: impl FnMut() -> bool,
+) -> Option<T> {
+    let mut accepted = false;
+    loop {
+        if let Some(instance) = acquire() {
+            return Some(instance);
+        }
+        if !accepted {
+            match ask() {
+                YieldReply::Accepted => accepted = true,
+                YieldReply::Declined => return None,
+                YieldReply::NoAnswer => {}
+            }
+        }
+        if !keep_waiting() {
+            return None;
+        }
+    }
+}
+
+fn ask_core_to_yield() -> YieldReply {
+    match PipeClient::connect_default()
+        .fast()
+        .send(&Command::YieldToElevated)
+    {
+        Ok(Response::Yielding { accepted: true }) => YieldReply::Accepted,
+        Ok(Response::Yielding { accepted: false }) => YieldReply::Declined,
+        _ => YieldReply::NoAnswer,
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = run_admin_task_mode(&args) {
@@ -114,6 +161,14 @@ fn main() {
         warn_legacy_core_running();
         return;
     }
+
+    let elevated_restart = args
+        .iter()
+        .any(|a| a == zonedeck_platform::autostart::ELEVATED_ARG);
+    // 触发提权任务的一方正限时等着这一声，听到了才放心退出，所以赶在读配置之前。
+    let arrived_late = elevated_restart
+        && zonedeck_platform::process::elevation::is_elevated()
+        && !zonedeck_platform::autostart::announce_elevated_arrival();
 
     // 数据目录只定位一次，配置、日志、恢复文件共用。
     let located = paths::locate();
@@ -154,14 +209,26 @@ fn main() {
     let at_login = zonedeck_platform::autostart::launched_at_login(&args);
 
     // 提权重启时等待旧实例释放互斥后再接管。
-    let elevated_restart = args
-        .iter()
-        .any(|a| a == zonedeck_platform::autostart::ELEVATED_ARG);
-    let instance = if elevated_restart {
+    let instance = if arrived_late && startup.config.setting.always_admin {
+        let deadline = Instant::now() + ELEVATED_HANDOVER_WAIT;
+        let taken = take_over_late(
+            || Some(SingleInstance::acquire(CORE_MUTEX_NAME)).filter(|i| !i.already_running()),
+            ask_core_to_yield,
+            || {
+                std::thread::sleep(Duration::from_millis(100));
+                Instant::now() < deadline
+            },
+        );
+        let Some(instance) = taken else {
+            logging::warn("管理员实例启动较晚，已有核心在运行且没有让位，本次启动退出");
+            return;
+        };
+        instance
+    } else if elevated_restart {
         logging::debug("以管理员身份重启，等待前一个实例释放单实例互斥体");
-        SingleInstance::acquire_waiting(MUTEX_NAME, ELEVATED_HANDOVER_WAIT)
+        SingleInstance::acquire_waiting(CORE_MUTEX_NAME, ELEVATED_HANDOVER_WAIT)
     } else {
-        SingleInstance::acquire(MUTEX_NAME)
+        SingleInstance::acquire(CORE_MUTEX_NAME)
     };
     if instance.already_running() {
         if elevated_restart {
@@ -219,4 +286,45 @@ fn main() {
         println!("冒烟模式: {ms} 毫秒后自动退出");
     }
     run(options);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 第 `free_at` 次尝试时互斥体才空出来；返回 `(是否接管, 问了几次)`。
+    fn late(free_at: u32, replies: Vec<YieldReply>) -> (bool, u32) {
+        let (mut tries, mut asked, mut rounds) = (0, 0, 0);
+        let mut replies = replies.into_iter();
+        let taken = take_over_late(
+            || {
+                tries += 1;
+                (tries >= free_at).then_some(())
+            },
+            || {
+                asked += 1;
+                replies.next().unwrap_or(YieldReply::NoAnswer)
+            },
+            || {
+                rounds += 1;
+                rounds < 20
+            },
+        );
+        (taken.is_some(), asked)
+    }
+
+    #[test]
+    fn a_late_elevated_instance_asks_until_it_gets_an_answer() {
+        use YieldReply::*;
+        assert_eq!(late(1, vec![]), (true, 0), "没人占着就直接接管");
+        assert_eq!(late(6, vec![NoAnswer, NoAnswer, Accepted]), (true, 3));
+        assert_eq!(late(u32::MAX, vec![]), (false, 20), "一直没答复，到时放弃");
+    }
+
+    /// 对方不让位就走人，不在后面排队等着顶上去。
+    #[test]
+    fn a_refusal_ends_the_takeover_at_once() {
+        use YieldReply::*;
+        assert_eq!(late(3, vec![NoAnswer, Declined]), (false, 2));
+    }
 }

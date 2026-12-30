@@ -238,24 +238,66 @@ export async function setAlwaysAdmin(enabled) {
   }
 }
 
-/** 刷新核心状态；失败时视为核心离线。 */
-export async function refreshStatus() {
-  try {
-    app.status = await invoke("core_status");
-  } catch {
-    app.status = {
-      running: false,
-      hidden: false,
-      elevated: false,
-      monitoring: false,
-      auto_hide_enabled: false,
-      active_deck: "",
-      config_rev: 0,
-      hidden_sets: [],
-      auth_pending: false,
-    };
+/** 连着这么多次没问出状态才显示「没有响应」；核心刚启动或忙一下不算。 */
+const UNRESPONSIVE_AFTER = 3;
+let misses = 0;
+
+/**
+ * 换上刚问到的状态。没问出来（running 为 null，或查询本身失败）不等于核心没在运行：
+ * 留着上一次的状态，连着几次都这样才标记为无响应。
+ */
+function adoptStatus(status) {
+  if (typeof status?.running === "boolean") {
+    misses = 0;
+    app.status = { ...status, unresponsive: false };
+    return true;
   }
-  if (await syncConfigFromCore(app.status)) {
+  misses += 1;
+  app.status = {
+    ...app.status,
+    running: app.status?.running ? true : null,
+    unresponsive: misses >= UNRESPONSIVE_AFTER,
+  };
+  return false;
+}
+
+/** 正在进行的刷新，以及排在它后面的那一次。 */
+let refreshing = null;
+let queued = null;
+
+/**
+ * 刷新核心状态。核心一次只应答一个连接，同时来的多次请求不并发去问：
+ * 正在问的那次之后再问一次，由这些请求共用，读到的总是调用之后的状态。
+ */
+export function refreshStatus() {
+  if (!refreshing) {
+    refreshing = readStatus().finally(() => (refreshing = null));
+    return refreshing;
+  }
+  queued ??= refreshing
+    .catch(() => {})
+    .then(() => {
+      queued = null;
+      return refreshStatus();
+    });
+  return queued;
+}
+
+/** 第一次发现核心没在运行后，隔这么久再确认一次：它可能正在换成管理员实例。 */
+const ABSENT_CONFIRM_MS = 600;
+
+/** 打开界面时调用：核心确实没在运行才拉起它。 */
+export async function ensureCoreRunning() {
+  await refreshStatus();
+  if (app.status.running !== false) return;
+  await new Promise((resolve) => setTimeout(resolve, ABSENT_CONFIRM_MS));
+  await refreshStatus();
+  if (app.status.running === false) await startCore(false);
+}
+
+async function readStatus() {
+  const answered = adoptStatus(await invoke("core_status").catch(() => null));
+  if (answered && (await syncConfigFromCore(app.status))) {
     // 还在等密码：核心只是把启用工作区改了回去，并没有切换。
     if (!app.status.auth_pending) toast(t("state.deckSwitchedByCore"));
     refreshWindows().catch(() => {});

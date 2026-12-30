@@ -220,7 +220,27 @@ impl AgentState {
                 let gate = self.request(actions, Trigger::Ipc);
                 (gate.respond(|| Response::Ok), false)
             }
+            Command::YieldToElevated => {
+                let accepted = !zonedeck_platform::process::elevation::is_elevated()
+                    && !self.hiding_anything();
+                logging::info(if accepted {
+                    "管理员实例已就绪，本实例退出，由它接管"
+                } else {
+                    "管理员实例请求接管，但本实例还藏着窗口或已是管理员，不退出"
+                });
+                (Response::Yielding { accepted }, accepted)
+            }
         }
+    }
+
+    /// 任何一处还藏着东西：当前工作区、其他工作区或窗口组。
+    fn hiding_anything(&self) -> bool {
+        self.controller.is_hidden()
+            || self
+                .deck_stash
+                .values()
+                .chain(self.set_stash.values())
+                .any(|s| s.is_hiding())
     }
 
     /// 新配置要切去设了访问密码的工作区：先按住，返回等验证通过再做的动作。

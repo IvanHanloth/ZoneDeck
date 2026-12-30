@@ -412,6 +412,11 @@ impl Agent {
         self.join();
     }
 
+    /// 核心已答应自行退出，等它收尾。
+    pub fn wait_exit(mut self) {
+        self.join();
+    }
+
     fn join(&mut self) {
         let Some(thread) = self.thread.take() else {
             return;

@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
@@ -15,6 +16,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{BSTR, Interface, PCWSTR};
 
+use crate::single_instance::ArrivalSignal;
 use crate::wide::to_wide_null;
 
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -494,7 +496,7 @@ impl ElevatedTask {
             return ElevatedTaskStatus::Missing;
         }
         match registry_read(&self.marker_subkey, ELEVATED_MARKER_VALUE) {
-            Some(stored) if Path::new(stored.trim()) == self.exe_path => ElevatedTaskStatus::Ready,
+            Some(stored) if same_path(stored.trim(), &self.exe_path) => ElevatedTaskStatus::Ready,
             _ => ElevatedTaskStatus::Stale,
         }
     }
@@ -520,10 +522,32 @@ impl ElevatedTask {
         true
     }
 
-    /// 触发任务，以管理员身份拉起核心；普通权限即可调用。
+    /// 触发任务，以管理员身份拉起核心，等管理员实例报到才算成功；普通权限即可调用。
+    /// 任务受理了不等于核心起得来：可能被安全软件拦下，或任务属于另一个没登录的账户。
     pub fn run(&self) -> bool {
-        schtasks(&["/Run", "/TN", &self.task_name])
+        launch_and_confirm(ELEVATED_ARRIVAL_EVENT, ELEVATED_ARRIVAL_WAIT, || {
+            schtasks(&["/Run", "/TN", &self.task_name])
+        })
     }
+}
+
+/// 提权任务拉起的核心用来报到的事件名。
+const ELEVATED_ARRIVAL_EVENT: &str = "ZoneDeck_ElevatedArrival";
+/// 触发提权任务后等管理员实例报到的上限。
+const ELEVATED_ARRIVAL_WAIT: Duration = Duration::from_secs(8);
+
+/// 管理员实例启动后立即调用，告诉触发提权任务的一方自己已经起来了。
+/// 返回对方是否还在等；`false` 说明来晚了，或不是由任务拉起的。
+pub fn announce_elevated_arrival() -> bool {
+    ArrivalSignal::announce(ELEVATED_ARRIVAL_EVENT)
+}
+
+/// 拉起另一个进程并等它报到。信号先于拉起建好，对方起得再快也不会错过。
+fn launch_and_confirm(event: &str, timeout: Duration, launch: impl FnOnce() -> bool) -> bool {
+    let Some(signal) = ArrivalSignal::create(event) else {
+        return false;
+    };
+    launch() && signal.wait(timeout)
 }
 
 /// 提权任务的定义：没有触发器，只能按需触发；最高权限；允许并行实例——
@@ -843,6 +867,18 @@ mod tests {
     use super::*;
 
     const TEST_SUBKEY: &str = r"Software\ZoneDeckTest\Autostart";
+
+    #[test]
+    fn a_launch_only_counts_once_the_other_side_reports_in() {
+        let event = "ZoneDeck_UnitTest_Launch_c81e";
+        let short = Duration::from_millis(50);
+        assert!(!launch_and_confirm(event, short, || true), "受理了但没起来");
+        assert!(!launch_and_confirm(event, short, || false), "没能触发");
+        assert!(launch_and_confirm(event, short, || {
+            ArrivalSignal::announce(event);
+            true
+        }));
+    }
 
     #[test]
     fn legacy_signals_detect_and_clear_registry_and_marker() {
