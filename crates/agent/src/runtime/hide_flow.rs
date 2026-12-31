@@ -257,7 +257,8 @@ impl AgentState {
     pub(super) fn on_win_event(&mut self, event: u32, hwnd: i64) {
         match event {
             EVENT_OBJECT_DESTROY => {
-                if self.controller.forget_window(hwnd) {
+                let elsewhere = self.muted_in_drawers();
+                if self.controller.on_window_destroyed(hwnd, &elsewhere) {
                     self.persist_recovery();
                     self.sync_tray();
                 } else if self.forget_dormant_window(hwnd) {
@@ -272,10 +273,14 @@ impl AgentState {
             EVENT_OBJECT_SHOW => {
                 self.usage.mark_running();
                 let ours = self.controller.took_off_desktop(hwnd);
-                let outcome = self.controller.on_external_show(hwnd);
+                let elsewhere = self.muted_in_drawers();
+                let outcome = self.controller.on_external_show(hwnd, &elsewhere);
                 self.count_reappeared(ours, outcome);
                 match outcome {
                     ExternalShow::Released => {
+                        logging::debug(&format!(
+                            "窗口(hwnd={hwnd})被重新显示，移出隐藏记录，它的进程随之取消静音与冻结"
+                        ));
                         self.persist_recovery();
                         self.sync_tray();
                     }
@@ -285,7 +290,7 @@ impl AgentState {
                         ));
                         self.persist_recovery();
                     }
-                    ExternalShow::KeptMinimized => {}
+                    ExternalShow::KeptMinimized | ExternalShow::StillHidden => {}
                     // 不归当前工作区管的，可能寄存在被切走的工作区里。
                     ExternalShow::NotTracked => self.on_dormant_show(hwnd),
                 }

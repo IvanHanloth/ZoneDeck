@@ -6,6 +6,7 @@ use super::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use crate::ports::Frame;
 use zonedeck_common::{ProcessRule, WindowRule};
 
 fn win(title: &str, hwnd: i64, process: &str, path: &str) -> WindowInfo {
@@ -280,6 +281,7 @@ fn a_window_shown_by_someone_else_is_left_alone_on_restore() {
         top: 5,
         right: 405,
         bottom: 305,
+        ..Placement::default()
     };
     wm.set_placement(
         10,
@@ -288,6 +290,7 @@ fn a_window_shown_by_someone_else_is_left_alone_on_restore() {
             top: 100,
             right: 900,
             bottom: 700,
+            ..Placement::default()
         },
     );
     let mut controller = HideController::new(wm, MockEffects::default());
@@ -339,9 +342,12 @@ fn a_parked_window_is_not_mistaken_for_an_external_change() {
 
     // 程序自我显示 → 升级压制为最小化，此后它可见但屏幕上看不见。
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Rehidden);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Rehidden);
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::KeptMinimized);
+    assert_eq!(
+        controller.on_external_show(10, &[]),
+        ExternalShow::KeptMinimized
+    );
 
     let outcome = controller.show();
     assert_eq!(outcome.foreign, 0, "停在最小化不等于被外部恢复");
@@ -364,6 +370,7 @@ fn a_window_is_put_back_where_it_was() {
         top: 50,
         right: 900,
         bottom: 650,
+        ..Placement::default()
     };
     wm.set_placement(10, original);
     let mut controller = HideController::new(wm, MockEffects::default());
@@ -377,6 +384,7 @@ fn a_window_is_put_back_where_it_was() {
             top: 0,
             right: 300,
             bottom: 200,
+            ..Placement::default()
         },
     );
     controller.show();
@@ -386,6 +394,114 @@ fn a_window_is_put_back_where_it_was() {
         Some(original),
         "恢复时应摆回隐藏前的位置"
     );
+}
+
+/// 贴靠在副屏右半边的窗口：普通形态的矩形还停在主屏。
+fn snapped_on_second_screen() -> Placement {
+    Placement {
+        left: 100,
+        top: 100,
+        right: 900,
+        bottom: 700,
+        frame: Some(Frame {
+            left: 2880,
+            top: 0,
+            right: 3840,
+            bottom: 1040,
+        }),
+        work: Some(SECOND_SCREEN),
+    }
+}
+
+/// 副屏的工作区。
+const SECOND_SCREEN: Frame = Frame {
+    left: 1920,
+    top: 0,
+    right: 3840,
+    bottom: 1040,
+};
+
+/// 窗口没动，但那块屏幕的分辨率或任务栏变了：旧外框已不合适，须重新摆放。
+#[test]
+fn a_changed_screen_counts_as_moved() {
+    let mut controller = hiding_a_snapped_window();
+    let mut now = snapped_on_second_screen();
+    now.work = Some(Frame {
+        right: 3200,
+        ..SECOND_SCREEN
+    });
+    controller.wm.placements.borrow_mut().insert(10, now);
+    controller.show();
+    assert_eq!(*controller.wm.placed.borrow(), [10]);
+}
+
+/// 藏着一个贴靠窗口的控制器，隐藏之前的摆放动作已清零。
+fn hiding_a_snapped_window() -> HideController<MockWm, MockEffects> {
+    let mut config = Config {
+        window_rules: vec![wrule("微信", 10, "WeChat.exe", "C:\\WeChat.exe")],
+        ..Default::default()
+    };
+    let wm = MockWm::new(
+        vec![win_pid("微信", 10, "WeChat.exe", 500, "C:\\WeChat.exe")],
+        0,
+    );
+    wm.set_placement(10, snapped_on_second_screen());
+    let mut controller = HideController::new(wm, MockEffects::default());
+    do_hide(&mut controller, &mut config);
+    controller.wm.placed.borrow_mut().clear();
+    controller
+}
+
+/// 没被挪动过的窗口不去摆它：重摆一次就会让副屏上贴靠的窗口跳到主屏。
+#[test]
+fn an_unmoved_window_is_never_repositioned() {
+    let mut controller = hiding_a_snapped_window();
+    assert_eq!(controller.show().shown, 1);
+    assert!(controller.wm.placed.borrow().is_empty(), "热键恢复");
+
+    let mut controller = hiding_a_snapped_window();
+    let stash = controller.detach();
+    assert_eq!(controller.attach(stash).shown, 1);
+    assert!(controller.wm.placed.borrow().is_empty(), "切回工作区");
+
+    let mut controller = hiding_a_snapped_window();
+    assert_eq!(controller.hand_over(&[10], &[500]), 1);
+    assert!(
+        controller.wm.placed.borrow().is_empty(),
+        "交给目标工作区放出来"
+    );
+}
+
+/// 藏着期间真被挪走的，照记录摆回去。
+#[test]
+fn a_moved_snapped_window_is_put_back() {
+    let mut controller = hiding_a_snapped_window();
+    let mut moved = snapped_on_second_screen();
+    moved.frame = Some(Frame {
+        left: 0,
+        top: 0,
+        right: 960,
+        bottom: 1040,
+    });
+    controller.wm.placements.borrow_mut().insert(10, moved);
+    controller.show();
+    assert_eq!(*controller.wm.placed.borrow(), [10]);
+    assert_eq!(
+        controller.wm.placement(10),
+        Some(snapped_on_second_screen())
+    );
+}
+
+/// 旧版恢复文件没记实际外框、或窗口此刻最小化着：改比普通形态的矩形。
+#[test]
+fn without_a_frame_the_normal_rect_decides() {
+    let recorded: Placement =
+        serde_json::from_str(r#"{"left":100,"top":100,"right":900,"bottom":700}"#).unwrap();
+    assert_eq!(recorded.frame, None);
+    assert!(snapped_on_second_screen().same_spot(&recorded));
+    let mut moved = snapped_on_second_screen();
+    moved.left = 0;
+    assert!(!moved.same_spot(&recorded));
 }
 
 /// 取不到位置的窗口照常恢复显示，只是不动它的位置。
@@ -554,7 +670,7 @@ fn a_stashed_window_showing_itself_within_the_grace_period_is_rehidden() {
 
     controller.wm.show(10);
     assert_eq!(
-        controller.on_dormant_show(&mut stash, 10),
+        controller.on_dormant_show(&mut stash, 10, &[]),
         ExternalShow::Rehidden
     );
 
@@ -575,7 +691,7 @@ fn a_stashed_window_shown_after_the_grace_period_leaves_the_stash() {
 
     controller.wm.show(10);
     assert_eq!(
-        controller.on_dormant_show(&mut stash, 10),
+        controller.on_dormant_show(&mut stash, 10, &[]),
         ExternalShow::Released
     );
 
@@ -583,7 +699,7 @@ fn a_stashed_window_shown_after_the_grace_period_leaves_the_stash() {
     assert!(!stash.tracks_window(10), "抽屉里的记录须与实际一致");
     assert!(stash.tracks_window(20));
     assert_eq!(
-        controller.on_dormant_show(&mut stash, 30),
+        controller.on_dormant_show(&mut stash, 30, &[]),
         ExternalShow::NotTracked
     );
 }
@@ -594,10 +710,10 @@ fn a_destroyed_stashed_window_is_forgotten() {
     let mut controller = two_frozen_windows();
     let mut stash = controller.detach();
 
-    assert!(controller.forget_dormant_window(&mut stash, 20));
+    assert!(controller.on_dormant_destroyed(&mut stash, 20, &[]));
     assert!(!stash.tracks_window(20));
     assert!(stash.tracks_window(10));
-    assert!(!controller.forget_dormant_window(&mut stash, 20));
+    assert!(!controller.on_dormant_destroyed(&mut stash, 20, &[]));
 }
 
 #[test]
@@ -940,6 +1056,8 @@ struct MockWm {
     shape: RefCell<HashMap<i64, Restore>>,
     /// 各窗口普通形态的位置；没有记录即取不到位置。
     placements: RefCell<HashMap<i64, Placement>>,
+    /// 被摆过位置的窗口，按调用顺序。
+    placed: RefCell<Vec<i64>>,
     /// 按调用顺序记下的 minimize / restore 动作。
     moves: RefCell<Vec<String>>,
     /// 附属窗口的归属：`窗口 -> 它的 owner`。
@@ -961,6 +1079,7 @@ impl MockWm {
             paths: RefCell::new(HashMap::new()),
             shape: RefCell::new(HashMap::new()),
             placements: RefCell::new(HashMap::new()),
+            placed: RefCell::new(Vec::new()),
             moves: RefCell::new(Vec::new()),
             owners: RefCell::new(HashMap::new()),
             released: RefCell::new(Vec::new()),
@@ -1031,6 +1150,7 @@ impl WindowManager for MockWm {
     }
 
     fn set_placement(&self, hwnd: i64, placement: Placement) {
+        self.placed.borrow_mut().push(hwnd);
         self.placements.borrow_mut().insert(hwnd, placement);
     }
 
@@ -1431,14 +1551,17 @@ fn self_reshowing_window_is_parked_minimized_and_still_restores() {
 
     // 程序把窗口拉回来（非最小化）→ 升级压制。
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Rehidden);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Rehidden);
     assert!(!controller.wm.is_visible(10), "应被再次隐藏");
     assert_eq!(controller.wm.shape_of(10), Restore::Minimized, "应先最小化");
     assert!(controller.tracks_window(10), "跟踪不应丢");
 
     // 程序再 SW_SHOW：窗口以最小化形态现身，屏幕上看不见，继续跟踪。
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::KeptMinimized);
+    assert_eq!(
+        controller.on_external_show(10, &[]),
+        ExternalShow::KeptMinimized
+    );
     assert!(controller.tracks_window(10));
 
     // 下一轮 plan 的 prune 不得把停在最小化的记录当成已恢复剔掉。
@@ -1473,11 +1596,11 @@ fn parked_window_restored_for_real_is_released() {
     do_hide(&mut controller, &mut config);
 
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Rehidden);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Rehidden);
 
     // 用户 / 程序把它从最小化还原成正常形态。
     controller.wm.restore(10, Restore::Normal);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Released);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Released);
     assert!(!controller.tracks_window(10));
 }
 
@@ -1494,9 +1617,223 @@ fn external_show_after_the_grace_period_releases_the_window() {
 
     controller.backdate_recent_hides(REHIDE_GRACE + Duration::from_secs(1));
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Released);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Released);
     assert!(!controller.tracks_window(10));
     assert!(controller.wm.is_visible(10), "不得再去动窗口");
+}
+
+/// 静音、冻结、效率模式全开，藏起给定的窗口；`extra` 是作用范围展开带上的子进程。
+fn hide_with_effects(
+    windows: Vec<WindowInfo>,
+    extra: &[u32],
+) -> HideController<MockWm, MockEffects> {
+    let mut setting = Config::default().setting;
+    setting.mute_after_hide = true;
+    setting.freeze_after_hide = true;
+    setting.efficiency_after_hide = true;
+    setting.send_before_hide = true;
+    setting.resume_media_after_show = true;
+    let targets: Vec<Target> = windows.iter().map(Target::from_window).collect();
+    let mut pids: Vec<u32> = targets.iter().map(|t| t.pid).collect();
+    pids.extend(extra);
+    let mut controller = HideController::new(MockWm::new(windows, 0), MockEffects::default());
+    controller.apply_hide(&setting, &targets, &pids);
+    controller.backdate_recent_hides(REHIDE_GRACE + Duration::from_secs(1));
+    controller
+}
+
+/// 浏览器自己把窗口叫回来：声音与运行状态一并还给它，隐藏状态随之结束，
+/// 下一次按切换键是隐藏而不是一次空显示。
+#[test]
+fn a_released_window_takes_its_process_effects_with_it() {
+    let edge = win_pid("Edge", 10, "msedge.exe", 500, "C:\\msedge.exe");
+    let mut controller = hide_with_effects(vec![edge], &[501]);
+    assert!(controller.is_hidden());
+
+    controller.wm.show(10);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Released);
+
+    assert!(!controller.is_hidden(), "不该再算作隐藏中");
+    assert!(controller.snapshot().is_empty());
+    assert!(controller.effects.mutes.borrow().contains(&(500, false)));
+    assert_eq!(*controller.effects.resumes.borrow(), [500, 501]);
+    assert_eq!(*controller.effects.eco_off.borrow(), [500, 501]);
+    // 已经放掉的不得在之后的恢复里再来一遍，媒体也不替它续播。
+    controller.show();
+    assert_eq!(controller.effects.resumes.borrow().len(), 2);
+    assert!(controller.effects.resumed_media.borrow().is_empty());
+}
+
+/// 同一进程还有窗口藏着：静音等照旧，直到最后一个也回来。
+#[test]
+fn effects_stay_while_the_process_still_has_a_hidden_window() {
+    let mut controller = hide_with_effects(
+        vec![
+            win_pid("Edge 1", 10, "msedge.exe", 500, "C:\\msedge.exe"),
+            win_pid("Edge 2", 11, "msedge.exe", 500, "C:\\msedge.exe"),
+        ],
+        &[],
+    );
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+    assert!(controller.is_hidden());
+    assert!(!controller.effects.mutes.borrow().contains(&(500, false)));
+
+    controller.wm.show(11);
+    controller.on_external_show(11, &[]);
+    assert!(!controller.is_hidden());
+    assert!(controller.effects.mutes.borrow().contains(&(500, false)));
+}
+
+/// 别的进程仍藏着时只放掉回来的那个；只剩不可见窗口的进程也算仍藏着。
+#[test]
+fn other_hidden_processes_keep_their_effects() {
+    let edge = win_pid("Edge", 10, "msedge.exe", 500, "C:\\msedge.exe");
+    let music = win_pid("音乐", 20, "music.exe", 600, "C:\\music.exe");
+    let mut controller = hide_with_effects(vec![edge, music], &[]);
+    // 音乐退到托盘：它的记录改为「本来就不可见」。
+    for t in controller.hidden.iter_mut().filter(|t| t.hwnd == 20) {
+        t.restore = Restore::Skip;
+    }
+
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+
+    assert_eq!(*controller.effects.resumes.borrow(), [500]);
+    let muted: Vec<u32> = controller.snapshot().muted.iter().map(|r| r.pid).collect();
+    assert_eq!(muted, [600], "托盘里的播放器不得突然出声");
+    assert!(controller.is_hidden());
+}
+
+/// 静音按映像生效：同一程序的另一个实例还藏着时，不得因为这个回来就让它出声。
+#[test]
+fn another_hidden_instance_of_the_same_program_stays_muted() {
+    let mut controller = hide_with_effects(
+        vec![
+            win_pid("甲", 10, "player.exe", 500, "C:\\player.exe"),
+            win_pid("乙", 20, "player.exe", 600, "C:\\player.exe"),
+        ],
+        &[],
+    );
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+    assert!(controller.effects.mutes.borrow().iter().all(|(_, on)| *on));
+    assert_eq!(*controller.effects.resumes.borrow(), [500], "解冻不受影响");
+
+    controller.wm.show(20);
+    controller.on_external_show(20, &[]);
+    assert!(controller.snapshot().is_empty(), "都回来之后一并取消");
+    assert!(controller.effects.mutes.borrow().contains(&(600, false)));
+}
+
+/// 事件送达时窗口又看不见了：还没回来，继续跟踪；真正露面的那次再撤销。
+#[test]
+fn a_window_that_only_flashed_is_still_tracked() {
+    let edge = win_pid("Edge", 10, "msedge.exe", 500, "C:\\msedge.exe");
+    let mut controller = hide_with_effects(vec![edge], &[]);
+    assert_eq!(
+        controller.on_external_show(10, &[]),
+        ExternalShow::StillHidden
+    );
+    assert!(controller.tracks_window(10));
+    assert!(controller.effects.mutes.borrow().iter().all(|(_, on)| *on));
+
+    controller.wm.show(10);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Released);
+    assert!(!controller.is_hidden());
+}
+
+/// 只剩不可见窗口的进程，与回来的窗口同属一个程序时随它一起放掉；
+/// 同一程序的两个实例先后回来也不得互相挡住。
+#[test]
+fn idle_processes_of_the_same_program_are_released_together() {
+    let player = |title: &str, hwnd, pid| win_pid(title, hwnd, "p.exe", pid, "C:\\p.exe");
+    let mut controller = hide_with_effects(
+        vec![
+            player("甲", 10, 500),
+            player("甲的后台窗口", 11, 500),
+            player("乙", 20, 600),
+            player("乙的后台窗口", 21, 600),
+            player("辅助进程", 31, 700),
+        ],
+        &[],
+    );
+    for t in controller.hidden.iter_mut().filter(|t| t.hwnd % 10 == 1) {
+        t.restore = Restore::Skip;
+    }
+
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+    assert!(controller.is_hidden(), "乙还藏着");
+    assert!(controller.effects.mutes.borrow().iter().all(|(_, on)| *on));
+
+    controller.wm.show(20);
+    controller.on_external_show(20, &[]);
+    assert!(!controller.is_hidden());
+    assert!(controller.effects.mutes.borrow().iter().any(|(_, on)| !on));
+}
+
+/// 播放器藏着期间关掉了窗口、只留托盘：别的程序回来不得让它突然出声；它退出后不再碍事。
+#[test]
+fn a_program_left_in_the_tray_stays_muted_until_it_exits() {
+    let edge = |hwnd, pid| win_pid("Edge", hwnd, "msedge.exe", pid, "C:\\msedge.exe");
+    let music = win_pid("音乐", 20, "music.exe", 600, "C:\\music.exe");
+    let mut controller = hide_with_effects(vec![edge(10, 500), music], &[]);
+    controller.wm.destroy(20);
+    controller.on_window_destroyed(20, &[]);
+    assert_eq!(controller.live_muted_paths(&controller.muted).len(), 2);
+
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+    assert!(controller.effects.mutes.borrow().contains(&(500, false)));
+    assert!(!controller.effects.mutes.borrow().contains(&(600, false)));
+    assert_eq!(*controller.effects.resumes.borrow(), [500]);
+
+    controller.wm.start_overrides.borrow_mut().insert(600, 0);
+    assert!(controller.live_muted_paths(&controller.muted).is_empty());
+}
+
+/// 同一程序还寄存在别的工作区里：不得让它跟着出声，但这边不再算隐藏中。
+#[test]
+fn a_program_muted_in_another_drawer_stays_silent() {
+    let edge = win_pid("Edge", 10, "msedge.exe", 500, "C:\\msedge.exe");
+    let mut controller = hide_with_effects(vec![edge], &[]);
+    controller.wm.show(10);
+    controller.on_external_show(10, &["c:\\MSEDGE.exe".to_string()]);
+    assert!(controller.effects.mutes.borrow().iter().all(|(_, on)| *on));
+    assert!(!controller.is_hidden());
+}
+
+/// 一个窗口先回来，另一个藏着的随后被关掉：回来的那个此时恢复声音。
+#[test]
+fn closing_the_last_hidden_window_gives_the_returned_one_its_sound_back() {
+    let edge = |hwnd| win_pid("Edge", hwnd, "msedge.exe", 500, "C:\\msedge.exe");
+    let mut controller = hide_with_effects(vec![edge(10), edge(11)], &[]);
+    controller.wm.show(10);
+    controller.on_external_show(10, &[]);
+    controller.wm.destroy(11);
+    assert!(controller.on_window_destroyed(11, &[]));
+    assert!(!controller.is_hidden());
+    assert!(controller.effects.mutes.borrow().contains(&(500, false)));
+
+    // 桌面上没有它的窗口（退到了托盘）：静音照旧。
+    let mut controller = hide_with_effects(vec![edge(10)], &[]);
+    controller.wm.destroy(10);
+    assert!(controller.on_window_destroyed(10, &[]));
+    assert!(controller.effects.mutes.borrow().iter().all(|(_, on)| *on));
+}
+
+/// 寄存在抽屉里的同样处理。
+#[test]
+fn a_released_stashed_window_takes_its_process_effects_with_it() {
+    let edge = win_pid("Edge", 10, "msedge.exe", 500, "C:\\msedge.exe");
+    let mut controller = hide_with_effects(vec![edge], &[]);
+    let mut stash = controller.detach();
+    controller.wm.show(10);
+    controller.on_dormant_show(&mut stash, 10, &[]);
+    assert!(!stash.is_hiding());
+    assert!(stash.is_empty());
+    assert!(controller.effects.mutes.borrow().contains(&(500, false)));
 }
 
 /// 升级前窗口是最大化的，恢复时应回到最大化。
@@ -1520,7 +1857,7 @@ fn parked_maximized_window_comes_back_maximized() {
 
     controller.wm.set_shape(10, Restore::Maximized);
     controller.wm.show(10);
-    assert_eq!(controller.on_external_show(10), ExternalShow::Rehidden);
+    assert_eq!(controller.on_external_show(10, &[]), ExternalShow::Rehidden);
 
     let outcome = controller.show();
     assert_eq!(outcome.shown, 1);
@@ -2196,8 +2533,11 @@ fn forget_window_removes_record_and_update_title_syncs_it() {
     );
     assert_eq!(controller.snapshot().hidden[0].title, "微信 - 新会话");
 
-    assert!(!controller.forget_window(99), "未记录的句柄无事发生");
-    assert!(controller.forget_window(10));
+    assert!(
+        !controller.on_window_destroyed(99, &[]),
+        "未记录的句柄无事发生"
+    );
+    assert!(controller.on_window_destroyed(10, &[]));
     assert!(!controller.is_hidden(), "记录移除后不再处于隐藏态");
 }
 

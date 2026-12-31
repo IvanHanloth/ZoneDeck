@@ -27,7 +27,7 @@ pub struct Target {
     /// 恢复时该怎么对待这个窗口，见 [`Restore`]。
     #[serde(default)]
     pub restore: Restore,
-    /// 隐藏前的普通形态位置；恢复时照它摆回去。
+    /// 隐藏前的位置；藏着期间被挪动过的，恢复时照它摆回去。
     /// `None` 表示没取到（或是旧版恢复文件），此时只恢复显示形态、不动位置。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<Placement>,
@@ -395,6 +395,23 @@ fn still_where_we_left_it<W: WindowManager>(wm: &W, parked: &HashSet<i64>, t: &T
         || (parked.contains(&t.hwnd) && wm.restore_mode(t.hwnd) == Restore::Minimized)
 }
 
+/// 藏着期间被挪动过的窗口摆回记录的位置；须在显示之前调用，否则会看到窗口跳一下。
+///
+/// 没挪动过的一律不碰：贴靠与最大化的窗口实际不在普通形态的位置上，照记录重摆一次
+/// 反而会把它们搬走，副屏上的可能就此跑到主屏。
+fn put_back_if_moved<W: WindowManager>(wm: &W, t: &Target) {
+    let Some(recorded) = t.placement else {
+        return;
+    };
+    if wm
+        .placement(t.hwnd)
+        .is_some_and(|now| now.same_spot(&recorded))
+    {
+        return;
+    }
+    wm.set_placement(t.hwnd, recorded);
+}
+
 /// [`HideController::adopt_from`] 的执行结果。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AdoptOutcome {
@@ -433,10 +450,17 @@ pub enum ExternalShow {
     NotTracked,
     /// 窗口以最小化形态现身，屏幕上仍不可见；继续跟踪。
     KeptMinimized,
+    /// 显示过一下，处理时又看不见了；继续跟踪。
+    StillHidden,
     /// 宽限期内被自我显示，已升级为「最小化 + 隐藏」再压一次。
     Rehidden,
     /// 视为被外部真恢复，已放弃跟踪。
     Released,
+}
+
+/// 两个映像路径是否同一个程序；有一边查不到就不算。
+fn same_image(a: &str, b: &str) -> bool {
+    !a.is_empty() && a.to_lowercase() == b.to_lowercase()
 }
 
 /// 记录里有这个窗口，且它不是本来就不可见或声明忽略隐藏的。
@@ -654,7 +678,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
     }
 
     /// 移除句柄对应的隐藏记录，返回是否有记录被移除。
-    pub fn forget_window(&mut self, hwnd: i64) -> bool {
+    fn forget_window(&mut self, hwnd: i64) -> bool {
         let before = self.hidden.len();
         self.hidden.retain(|t| t.hwnd != hwnd);
         self.recent_hides.remove(&hwnd);
@@ -666,8 +690,13 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
     ///
     /// 部分悬浮窗（桌面歌词等）被 `SW_HIDE` 后会在毫秒级自我显示。宽限期内升级为
     /// 「最小化 + 隐藏」再压一次：这类窗口通常只 `SW_SHOW` 不还原，最小化后便在
-    /// 屏幕上保持不可见。升级后仍被还原、或超出宽限期的，视为真被外部恢复，放弃跟踪。
-    pub fn on_external_show(&mut self, hwnd: i64) -> ExternalShow {
+    /// 屏幕上保持不可见。升级后仍被还原、或超出宽限期的，视为真被外部恢复，放弃跟踪，
+    /// 它的进程随之解冻、取消静音，见 [`Self::lift_effects`]。
+    ///
+    /// `muted_elsewhere` 是其他隐藏记录（别的工作区、窗口组）里静音着的映像路径
+    /// （见 [`Self::live_muted_paths`]），
+    /// 不得因为这个窗口回来就让它们出声。
+    pub fn on_external_show(&mut self, hwnd: i64, muted_elsewhere: &[String]) -> ExternalShow {
         if !self.tracks_window(hwnd) {
             return ExternalShow::NotTracked;
         }
@@ -699,8 +728,128 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             self.wm.hide(hwnd);
             return ExternalShow::Rehidden;
         }
+        // 事件是异步送达的：显示一下又藏了回去的，此刻并没有回来，记录留着。
+        if !self.wm.is_visible(hwnd) {
+            return ExternalShow::StillHidden;
+        }
+        let back = self.hidden.iter().find(|t| t.hwnd == hwnd).cloned();
         self.forget_window(hwnd);
+        if let Some(t) = back {
+            self.lift_effects(t.pid, &t.process_path, muted_elsewhere);
+        }
         ExternalShow::Released
+    }
+
+    /// 隐藏记录里的窗口已销毁：移出记录，返回是否有记录被移除。
+    ///
+    /// 它可能是这个程序最后一个藏着的窗口，而程序另有窗口早已回到桌面、只因它还藏着才没恢复
+    /// 声音；这时一并撤销。桌面上没有窗口的（退到托盘了）照旧。`muted_elsewhere` 见
+    /// [`Self::on_external_show`]。
+    pub fn on_window_destroyed(&mut self, hwnd: i64, muted_elsewhere: &[String]) -> bool {
+        let Some(gone) = self.hidden.iter().find(|t| t.hwnd == hwnd).cloned() else {
+            return false;
+        };
+        self.forget_window(hwnd);
+        if self.frozen.is_empty() && self.muted.is_empty() && self.efficiency.is_empty() {
+            return true;
+        }
+        let on_desktop = self.wm.enumerate().iter().any(|w| {
+            w.visible
+                && !self.tracks_window(w.hwnd)
+                && (w.pid == gone.pid || same_image(&w.path, &gone.process_path))
+        });
+        if on_desktop {
+            self.lift_effects(gone.pid, &gone.process_path, muted_elsewhere);
+        }
+        true
+    }
+
+    /// 进程 `pid`（映像 `image`）的窗口回到桌面、已移出记录之后，撤销它身上的冻结、静音与
+    /// 效率模式。不撤的话窗口回来了却仍没有声音，而且 [`Self::is_hidden`] 一直为真，
+    /// 用户下一次按切换键只会得到一次空显示。
+    ///
+    /// 它还有别的窗口藏着时不撤。同一程序里没有窗口藏着的其他进程随它一起撤。
+    /// 作用范围展开带上的子进程没有窗口记录，分不清归谁，等记录里再没有别的程序
+    /// 需要保持隐藏时一并撤掉。
+    fn lift_effects(&mut self, pid: u32, image: &str, muted_elsewhere: &[String]) {
+        let hiding: HashSet<u32> = self
+            .hidden
+            .iter()
+            .filter(|t| t.restore != Restore::Skip)
+            .map(|t| t.pid)
+            .collect();
+        if pid == 0 || hiding.contains(&pid) {
+            return;
+        }
+        let kin: HashSet<u32> = self
+            .hidden
+            .iter()
+            .map(|t| (t.pid, &t.process_path))
+            .chain(self.muted.iter().map(|r| (r.pid, &r.path)))
+            .filter(|(p, path)| !hiding.contains(p) && same_image(path, image))
+            .map(|(p, _)| p)
+            .chain([pid])
+            .collect();
+        let affected: HashSet<u32> = self
+            .frozen
+            .iter()
+            .chain(&self.efficiency)
+            .map(|r| r.pid)
+            .chain(self.muted.iter().map(|r| r.pid))
+            .collect();
+        // 静音从不展开作用范围，每条都知道归谁：别的程序的一律留着，进程已退出的除外。
+        let kept_muted: HashSet<u32> = self
+            .muted
+            .iter()
+            .filter(|r| !kin.contains(&r.pid) && self.same_process(r.pid, r.created_at))
+            .map(|r| r.pid)
+            .collect();
+        // 只剩不可见窗口、或窗口已全关掉只留托盘的程序（播放器等）同样在藏着。
+        let others_remain = !kept_muted.is_empty()
+            || self.hidden.iter().any(|t| {
+                !kin.contains(&t.pid) && (hiding.contains(&t.pid) || affected.contains(&t.pid))
+            });
+        let lifts = |p: u32| kin.contains(&p) || !others_remain;
+
+        let (thaw, keep): (Vec<ProcRecord>, Vec<ProcRecord>) = std::mem::take(&mut self.frozen)
+            .into_iter()
+            .partition(|r| lifts(r.pid));
+        self.frozen = keep;
+        for r in &thaw {
+            if self.proc_alive(r) {
+                self.effects.resume(r.pid, self.used_enhanced);
+            }
+        }
+        let (unmute, keep): (Vec<MuteRecord>, Vec<MuteRecord>) = std::mem::take(&mut self.muted)
+            .into_iter()
+            .partition(|r| !kept_muted.contains(&r.pid));
+        self.muted = keep;
+        for r in &unmute {
+            // 静音按映像生效：同一程序还有别的实例藏着时，取消一个就全都出声了。
+            // 只销掉这条记录，等那个实例恢复时一并取消。
+            let shared = self
+                .muted
+                .iter()
+                .map(|m| &m.path)
+                .chain(muted_elsewhere)
+                .any(|path| same_image(path, &r.path));
+            if !shared {
+                self.effects.unmute(r.pid, &r.path);
+            }
+        }
+        // 排在解冻之后：先让进程跑起来，再把它的调度待遇还回去。
+        let (restore_eco, keep): (Vec<ProcRecord>, Vec<ProcRecord>) =
+            std::mem::take(&mut self.efficiency)
+                .into_iter()
+                .partition(|r| lifts(r.pid));
+        self.efficiency = keep;
+        for r in &restore_eco {
+            if self.proc_alive(r) {
+                self.effects.clear_efficiency(r.pid);
+            }
+        }
+        // 用户已经自己接手了这个窗口，日后恢复别的窗口时不该再替它按播放。
+        self.paused.retain(|p| !lifts(p.pid));
     }
 
     /// 同步隐藏记录里的窗口标题；`NO_TITLE` 不参与。返回是否有记录被更新。
@@ -767,7 +916,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             } else {
                 Restore::Show
             };
-            // 位置要在动它之前取，最小化之后 rcNormalPosition 就说明不了问题了。
+            // 位置要在动它之前取，最小化之后就取不到实际外框了。
             if t.restore != Restore::Skip && t.placement.is_none() {
                 t.placement = self.wm.placement(t.hwnd);
             }
@@ -1016,11 +1165,21 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
     /// 进程记录是否仍指向当初那个进程（PID 会被系统回收复用，须比对创建时刻）。
     fn proc_alive(&self, r: &ProcRecord) -> bool {
-        let now = self.wm.process_start_time(r.pid);
-        if now == 0 {
-            return false;
-        }
-        r.created_at == 0 || now == r.created_at
+        self.same_process(r.pid, r.created_at)
+    }
+
+    fn same_process(&self, pid: u32, created_at: i64) -> bool {
+        let now = self.wm.process_start_time(pid);
+        now != 0 && (created_at == 0 || now == created_at)
+    }
+
+    /// 这些静音记录里，进程仍在运行的那些的映像路径。
+    pub fn live_muted_paths(&self, muted: &[MuteRecord]) -> Vec<String> {
+        muted
+            .iter()
+            .filter(|r| self.same_process(r.pid, r.created_at))
+            .map(|r| r.path.clone())
+            .collect()
     }
 
     /// 恢复全部隐藏窗口并撤销副作用；失效记录与 [`Restore::Skip`] 记录跳过，
@@ -1057,10 +1216,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
                     outcome.foreign += 1;
                     continue;
                 }
-                // 先摆回位置再显示：显示出来之后再挪会看到窗口跳一下。
-                if let Some(p) = t.placement {
-                    self.wm.set_placement(t.hwnd, p);
-                }
+                put_back_if_moved(&self.wm, t);
                 self.wm.restore(t.hwnd, t.restore);
                 outcome.shown += 1;
             } else {
@@ -1259,19 +1415,29 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
 
     /// 寄存记录里的窗口被外部重新显示：规则与 [`Self::on_external_show`] 相同——
     /// 以最小化现身的继续跟踪，宽限期内自我显示的压回去，其余视为被真恢复、移出寄存记录。
-    pub fn on_dormant_show(&mut self, state: &mut DormantState, hwnd: i64) -> ExternalShow {
+    pub fn on_dormant_show(
+        &mut self,
+        state: &mut DormantState,
+        hwnd: i64,
+        muted_elsewhere: &[String],
+    ) -> ExternalShow {
         if !state.tracks_window(hwnd) {
             return ExternalShow::NotTracked;
         }
-        self.with_dormant(state, |c| c.on_external_show(hwnd))
+        self.with_dormant(state, |c| c.on_external_show(hwnd, muted_elsewhere))
     }
 
-    /// 窗口已销毁，从寄存记录里移除；返回是否有记录被移除。
-    pub fn forget_dormant_window(&mut self, state: &mut DormantState, hwnd: i64) -> bool {
+    /// 寄存记录里的窗口已销毁，规则与 [`Self::on_window_destroyed`] 相同。
+    pub fn on_dormant_destroyed(
+        &mut self,
+        state: &mut DormantState,
+        hwnd: i64,
+        muted_elsewhere: &[String],
+    ) -> bool {
         if !state.tracks_window(hwnd) {
             return false;
         }
-        self.with_dormant(state, |c| c.forget_window(hwnd))
+        self.with_dormant(state, |c| c.on_window_destroyed(hwnd, muted_elsewhere))
     }
 
     /// 被本程序藏起来的窗口（不含 [`Restore::Skip`]）。它们隐藏前是可见的，
@@ -1316,9 +1482,7 @@ impl<W: WindowManager, E: Effects> HideController<W, E> {
             if !ours {
                 continue;
             }
-            if let Some(p) = t.placement {
-                self.wm.set_placement(t.hwnd, p);
-            }
+            put_back_if_moved(&self.wm, t);
             self.wm.restore(t.hwnd, t.restore);
             shown += 1;
         }

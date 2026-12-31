@@ -43,7 +43,7 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
   async function elevate() {
     elevating = true;
     try {
-      if (app.status.running) await restartCore(true);
+      if (app.status.running || app.status.unresponsive) await restartCore(true);
       else await startCore(true);
     } finally {
       elevating = false;
@@ -201,7 +201,7 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
     {#snippet control()}
       <strong>
         {app.status.running === null
-          ? t("status.detecting")
+          ? t(app.status.unresponsive ? "status.coreUnresponsive" : "status.detecting")
           : !app.status.running
             ? t("status.coreStopped")
             : t(app.status.elevated ? "options.privilegeAdmin" : "options.privilegeUser")}
@@ -211,7 +211,7 @@ import {openInspector} from "../../lib/stores/windows.svelte.js";
         onclick={elevate}
         disabled={elevating || (app.status.running === true && app.status.elevated)}
       >
-        {t(app.status.running ? "options.restartAsAdmin" : "options.startAsAdmin")}
+        {t(app.status.running || app.status.unresponsive ? "options.restartAsAdmin" : "options.startAsAdmin")}
       </button>
     {/snippet}
   </SettingsCard>

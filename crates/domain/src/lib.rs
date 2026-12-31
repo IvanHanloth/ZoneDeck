@@ -13,4 +13,4 @@ pub mod stats;
 pub mod usage;
 
 pub use hide::{HideController, HidePlan, Target};
-pub use ports::{Effects, PauseTarget, Placement, Restore, WindowManager};
+pub use ports::{Effects, Frame, PauseTarget, Placement, Restore, WindowManager};

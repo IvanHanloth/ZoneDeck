@@ -12,6 +12,7 @@ The settings window (`config.exe`) and the resident core (`ZoneDeck.exe`) commun
 - Pipe name: `\\.\pipe\zonedeck`.
 - Encoding: **one JSON object per line**, separated by `\n`. The client sends one `Command`, and the server replies with one `Response`.
 - The client is wrapped as `PipeClient`. It retries by default (25 times, 40 ms apart); `.fast()` selects **fail-fast** mode (a single attempt), for cases that should not block, such as status polling.
+- The pipe is briefly missing between two connections, and does not exist yet while the core is starting, so a failed connection does not mean the core is not running. When the settings window checks the status, it treats the core as not running only if it cannot connect to the pipe and nothing holds the single-instance mutex (`CORE_MUTEX_NAME`).
 - Only the current user can access the pipe. When the core runs as administrator, a settings window with standard privileges can still connect.
 - Commands are executed by the core's message loop. If there is no result within 3 seconds, the reply is `Error`.
 
@@ -51,6 +52,7 @@ Serialized with `#[serde(tag = "cmd", rename_all = "snake_case")]`.
 | `OpenSettings` | `{"cmd":"open_settings"}` | Open the settings window. When `ZoneDeck.exe` is started while the core is already running, the new process sends this command and exits |
 | `ResetPowerStats` | `{"cmd":"reset_power_stats"}` | Reset the power stats to zero. While the core is running this must go through it; otherwise the old values in its memory would be written back over the file |
 | `Quit` | `{"cmd":"quit"}` | Quit the core. All hidden windows are restored first |
+| `YieldToElevated` | `{"cmd":"yield_to_elevated"}` | Give way to an administrator instance that started late: accepts and exits if it runs with standard privileges and is not hiding anything; replies with `Yielding` |
 
 ## Response (core → settings window)
 
@@ -64,6 +66,7 @@ Serialized with `#[serde(tag = "type", rename_all = "snake_case")]`.
 | `Status` | See [`Status` fields](#status-fields) | Aggregated state |
 | `AuthRequired` | `{"type":"auth_required"}` | The action has not run yet; the core is waiting for the user to enter an access password. See [Access password](#access-password) |
 | `HiddenSets` | `{"type":"hidden_sets","ids":["set-1"]}` | The window groups that are currently hidden |
+| `Yielding` | `{"type":"yielding","accepted":true}` | Whether the core agrees to give way |
 | `TemporaryWindows` | See [`TemporaryWindows` fields](#temporarywindows-fields) | Each workspace's temporary windows |
 | `Error` | `{"type":"error","message":".."}` | Error message |
 

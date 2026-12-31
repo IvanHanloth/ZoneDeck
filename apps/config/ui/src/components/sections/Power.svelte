@@ -39,7 +39,9 @@ import {openProgramDir, refreshPssuspend} from "../../lib/stores/windows.svelte.
   // 增强冻结的前置条件；任一不满足即置灰。
   const enhancedBlocked = $derived.by(() => {
     const reasons = [];
-    if (!app.status.running) reasons.push(t("power.blockedCoreStopped"));
+    if (app.status.running === false) reasons.push(t("power.blockedCoreStopped"));
+    else if (app.status.running === null)
+      reasons.push(t(app.status.unresponsive ? "status.coreUnresponsive" : "status.detecting"));
     else if (!app.status.elevated) reasons.push(t("power.blockedNeedAdmin"));
     if (!app.pssuspend) reasons.push(t("power.blockedNoPssuspend"));
     return reasons;

@@ -10,6 +10,8 @@
 import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js";
 
   const running = $derived(app.status.running);
+  // 核心在运行但问不出状态：如实说明，仍留着重启与退出。
+  const unresponsive = $derived(!!app.status.unresponsive);
 
   // 显示核心回报的真实监控状态。
   const monitoring = $derived(app.status.monitoring);
@@ -23,12 +25,14 @@ import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js"
   );
 
   const statusText = $derived(
-    running === null
-      ? t("status.detecting")
-      : t(running ? "status.coreRunning" : "status.coreStopped"),
+    unresponsive
+      ? t("status.coreUnresponsive")
+      : running === null
+        ? t("status.detecting")
+        : t(running ? "status.coreRunning" : "status.coreStopped"),
   );
   const statusClass = $derived(
-    running === null ? "pending" : running ? "online" : "offline",
+    unresponsive ? "unresponsive" : running === null ? "pending" : running ? "online" : "offline",
   );
 </script>
 
@@ -60,7 +64,7 @@ import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js"
       >
         <IconShield width="14" height="14" />
       </button>
-    {:else if running}
+    {:else if running || unresponsive}
       {#if !app.status.elevated}
         <button
           class="act info"
@@ -173,6 +177,12 @@ import {quitCore, restartCore, startCore} from "../../lib/stores/core.svelte.js"
   }
   .status.online .dot {
     background: var(--ok);
+  }
+  .status.unresponsive {
+    color: var(--warn);
+  }
+  .status.unresponsive .dot {
+    background: var(--warn);
   }
   .status.offline {
     color: var(--danger);

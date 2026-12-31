@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 
 pub const PIPE_NAME: &str = r"\\.\pipe\zonedeck";
 
+/// 核心的单实例互斥体：核心从启动握到退出。管道在两次连接之间会短暂不存在，
+/// 核心刚启动时也还没建好，它在不在运行以这个互斥体为准。
+pub const CORE_MUTEX_NAME: &str = "ZoneDeck_SingleInstance_Mutex";
+
 /// 监控停用的看门狗时长：超过这么久没收到心跳，核心自动恢复监控。
 pub const SUSPEND_TIMEOUT_MS: u32 = 15_000;
 /// 配置程序重发停用心跳的建议间隔，须显著小于 `SUSPEND_TIMEOUT_MS`。
@@ -55,6 +59,9 @@ pub enum Command {
     /// 把能效统计清零。核心在运行时必须走这里，否则它内存里的旧值会覆盖回文件。
     ResetPowerStats,
     Quit,
+    /// 来晚的管理员实例请普通权限的核心让位；回 [`Response::Yielding`]。
+    /// 与 `Quit` 不同：任何地方还藏着东西就不答应，不会放出窗口，也不索要密码。
+    YieldToElevated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +101,10 @@ pub enum Response {
     /// 切换窗口组之后，此刻处于隐藏状态的窗口组 id。
     HiddenSets {
         ids: Vec<String>,
+    },
+    /// 是否答应让位；答应了随即退出。
+    Yielding {
+        accepted: bool,
     },
     /// 临时归入各工作区的窗口，只列有临时窗口的工作区，按配置里的次序。
     TemporaryWindows {
@@ -239,6 +250,7 @@ mod tests {
             Command::AdoptWindows { hwnds: vec![42] },
             Command::ResetPowerStats,
             Command::Quit,
+            Command::YieldToElevated,
         ];
         for c in cases {
             let line = c.to_line().unwrap();
@@ -267,6 +279,7 @@ mod tests {
     fn response_round_trip_all_variants() {
         let cases = [
             Response::Ok,
+            Response::Yielding { accepted: true },
             Response::State { hidden: true },
             Response::State { hidden: false },
             Response::Elevated { elevated: true },

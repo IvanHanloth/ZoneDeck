@@ -1,21 +1,25 @@
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect,
+};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowPlacement, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindow, IsWindowVisible, IsZoomed, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED,
-    SW_SHOWMINNOACTIVE, SetWindowPlacement, ShowWindow, WINDOWPLACEMENT, WS_EX_APPWINDOW,
+    GetWindowPlacement, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SW_HIDE, SW_RESTORE,
+    SW_SHOW, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+    SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT, WS_EX_APPWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 use zonedeck_common::{NO_TITLE, WindowInfo};
 
 use crate::ui::guard_prompt::is_guard_prompt;
-use zonedeck_domain::ports::{Placement, Restore, WindowManager};
+use zonedeck_domain::ports::{Frame, Placement, Restore, WindowManager};
 
 const PATH_BUF_LEN: usize = 1024;
 
@@ -150,6 +154,108 @@ fn is_listable_window(ex_style: u32, has_owner: bool) -> bool {
 /// 再发形态命令即可。只改可见性的两个命令不受影响。
 fn needs_show_before_restore(how: Restore, visible: bool) -> bool {
     !visible && matches!(how, Restore::Normal | Restore::Maximized)
+}
+
+/// 窗口的实际外框；最小化着的外框没有意义，返回 `None`。
+fn window_frame(hwnd: HWND) -> Option<Frame> {
+    let mut r = RECT::default();
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        GetWindowRect(hwnd, &mut r).ok()?;
+    }
+    Some(frame_from(r))
+}
+
+fn frame_from(r: RECT) -> Frame {
+    Frame {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
+}
+
+/// 外框所在显示器的 `(整屏, 工作区)`。一台都不沾（显示器拔掉了）时，
+/// `nearest` 为真取最近的一台，否则返回 `None`。
+fn screen_of(frame: Frame, nearest: bool) -> Option<(Frame, Frame)> {
+    let rect = RECT {
+        left: frame.left,
+        top: frame.top,
+        right: frame.right,
+        bottom: frame.bottom,
+    };
+    let fallback = if nearest {
+        MONITOR_DEFAULTTONEAREST
+    } else {
+        MONITOR_DEFAULTTONULL
+    };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let monitor = MonitorFromRect(&rect, fallback);
+        (!monitor.is_invalid() && GetMonitorInfoW(monitor, &mut info).as_bool())
+            .then(|| (frame_from(info.rcMonitor), frame_from(info.rcWork)))
+    }
+}
+
+/// 记录时窗口是不是就在普通形态的位置上，即既没贴靠也没最大化。
+///
+/// 普通形态的矩形是工作区坐标，与屏幕坐标差着任务栏占去的左、上边距；
+/// 工具窗口例外，两者一致。
+fn frame_is_normal_spot(frame: Frame, placement: &Placement) -> bool {
+    let shifted_by = |dx: i32, dy: i32| {
+        frame.left == placement.left + dx
+            && frame.top == placement.top + dy
+            && frame.right == placement.right + dx
+            && frame.bottom == placement.bottom + dy
+    };
+    shifted_by(0, 0)
+        || screen_of(frame, false)
+            .is_some_and(|(all, work)| shifted_by(work.left - all.left, work.top - all.top))
+}
+
+/// 贴靠或最大化的窗口该摆回的外框；说不准时返回 `None`，交给系统按普通形态安排。
+///
+/// 屏幕与记录时一致就用原来的外框。变过的：最大化的按窗口如今该在的那块屏幕重新铺满
+/// （旧尺寸会超出或填不满），贴靠的放弃。
+fn frame_to_put_back(frame: Frame, recorded_work: Option<Frame>, maximized: bool) -> Option<Frame> {
+    if recorded_work.is_some() && screen_of(frame, false).map(|(_, work)| work) == recorded_work {
+        return Some(frame);
+    }
+    let old = recorded_work.filter(|_| maximized)?;
+    let (_, new) = screen_of(frame, true)?;
+    // 最大化的外框比工作区略大一圈（边框藏在屏外），这一圈照旧。
+    Some(Frame {
+        left: new.left + (frame.left - old.left),
+        top: new.top + (frame.top - old.top),
+        right: new.right + (frame.right - old.right),
+        bottom: new.bottom + (frame.bottom - old.bottom),
+    })
+}
+
+/// 把窗口搬到指定外框，不显示、不激活、不动前后次序。
+fn move_to_frame(hwnd: HWND, frame: Frame) {
+    // 跨到缩放不同的显示器时，窗口会按新缩放自行改一次大小，须再摆一遍。
+    for _ in 0..2 {
+        unsafe {
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                frame.left,
+                frame.top,
+                frame.right - frame.left,
+                frame.bottom - frame.top,
+                SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE,
+            );
+        }
+        if window_frame(hwnd) == Some(frame) {
+            break;
+        }
+    }
 }
 
 /// 把 `roots` 展开为归属于它们的全部附属窗口，不含 `roots` 自身。
@@ -303,11 +409,16 @@ impl WindowManager for WindowsWindowManager {
         };
         unsafe { GetWindowPlacement(hwnd_from(hwnd), &mut wp).ok()? };
         let r = wp.rcNormalPosition;
+        let frame = window_frame(hwnd_from(hwnd));
         let p = Placement {
             left: r.left,
             top: r.top,
             right: r.right,
             bottom: r.bottom,
+            frame,
+            work: frame
+                .and_then(|f| screen_of(f, false))
+                .map(|(_, work)| work),
         };
         p.is_valid().then_some(p)
     }
@@ -320,11 +431,28 @@ impl WindowManager for WindowsWindowManager {
             length: size_of::<WINDOWPLACEMENT>() as u32,
             ..Default::default()
         };
+        let h = hwnd_from(hwnd);
+        let minimized = unsafe { IsIconic(h).as_bool() };
+        // 贴靠与最大化的窗口照实际外框摆：改普通形态的矩形会让它们脱离原来的位置。
+        if !minimized
+            && let Some(frame) = placement.frame
+            && !frame_is_normal_spot(frame, &placement)
+            && let Some(frame) =
+                frame_to_put_back(frame, placement.work, unsafe { IsZoomed(h).as_bool() })
+        {
+            move_to_frame(h, frame);
+            return;
+        }
         unsafe {
-            // 先读回来：只改普通形态的矩形，showCmd 等字段维持原样，
-            // 免得把最大化 / 最小化状态一并按记录改掉。
-            if GetWindowPlacement(hwnd_from(hwnd), &mut wp).is_err() {
+            // 先读回来：只改普通形态的矩形，免得把最大化 / 最小化状态一并按记录改掉。
+            if GetWindowPlacement(h, &mut wp).is_err() {
                 return;
+            }
+            // 读回来的 showCmd 从不是「隐藏」，原样写回会把窗口提前显示出来，还可能激活它。
+            if !IsWindowVisible(h).as_bool() {
+                wp.showCmd = SW_HIDE.0 as u32;
+            } else if minimized {
+                wp.showCmd = SW_SHOWMINNOACTIVE.0 as u32;
             }
             wp.rcNormalPosition = RECT {
                 left: placement.left,
@@ -332,7 +460,13 @@ impl WindowManager for WindowsWindowManager {
                 right: placement.right,
                 bottom: placement.bottom,
             };
-            let _ = SetWindowPlacement(hwnd_from(hwnd), &wp);
+            // 与 [`move_to_frame`] 同理：跨到缩放不同的显示器时位置对了、大小却变了，须再摆一遍。
+            for _ in 0..2 {
+                let _ = SetWindowPlacement(h, &wp);
+                if window_frame(h) == placement.frame {
+                    break;
+                }
+            }
         }
     }
 
@@ -682,10 +816,42 @@ mod tests {
 
     /// 创建一个测试窗口并交给 `body`，收尾销毁。
     fn with_test_window(title: windows::core::PCWSTR, body: impl FnOnce(i64)) {
+        with_window_of_class(w!("Static"), title, body);
+    }
+
+    unsafe extern "system" fn default_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: windows::Win32::Foundation::WPARAM,
+        lparam: LPARAM,
+    ) -> windows::Win32::Foundation::LRESULT {
+        unsafe {
+            windows::Win32::UI::WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+    }
+
+    /// 与 [`with_test_window`] 相同，但边框照常响应鼠标：`Static` 类的窗口贴靠不了。
+    fn with_snappable_window(title: windows::core::PCWSTR, body: impl FnOnce(i64)) {
+        use windows::Win32::UI::WindowsAndMessaging::{RegisterClassW, WNDCLASSW};
+        let class = w!("ZoneDeckSnappableTestWindow");
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(default_proc),
+            lpszClassName: class,
+            ..Default::default()
+        };
+        unsafe { RegisterClassW(&wc) };
+        with_window_of_class(class, title, body);
+    }
+
+    fn with_window_of_class(
+        class: windows::core::PCWSTR,
+        title: windows::core::PCWSTR,
+        body: impl FnOnce(i64),
+    ) {
         unsafe {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
-                w!("Static"),
+                class,
                 title,
                 WS_OVERLAPPEDWINDOW,
                 CW_USEDEFAULT,
@@ -757,6 +923,222 @@ mod tests {
                 wm.restore_mode(id),
                 Restore::Minimized,
                 "本就最小化的窗口不该被还原大小"
+            );
+        });
+    }
+
+    fn frame_of(id: i64) -> Frame {
+        window_frame(hwnd_from(id)).expect("应能取到外框")
+    }
+
+    fn move_window(id: i64, left: i32, top: i32, width: i32, height: i32) {
+        unsafe {
+            SetWindowPos(
+                hwnd_from(id),
+                None,
+                left,
+                top,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+            .expect("移动测试窗口失败");
+        }
+    }
+
+    /// 双击上边框让系统把窗口竖向铺满，得到一个真正贴靠着的窗口。
+    fn snap_vertically(id: i64) {
+        use windows::Win32::Foundation::WPARAM;
+        use windows::Win32::UI::WindowsAndMessaging::{HTTOP, SendMessageW, WM_NCLBUTTONDBLCLK};
+        let f = frame_of(id);
+        let point = ((f.top + 2) << 16) | ((f.left + 100) & 0xFFFF);
+        unsafe {
+            SendMessageW(
+                hwnd_from(id),
+                WM_NCLBUTTONDBLCLK,
+                Some(WPARAM(HTTOP as usize)),
+                Some(LPARAM(point as isize)),
+            );
+        }
+    }
+
+    /// 藏起来再恢复，期间没被挪动：控制器据 `same_spot` 不去摆它，窗口须留在原地。
+    #[test]
+    fn a_snapped_or_maximized_window_counts_as_unmoved_while_hidden() {
+        with_snappable_window(w!("ZoneDeckSnapTestWindow"), |id| {
+            let wm = WindowsWindowManager;
+            wm.show(id);
+            move_window(id, 200, 200, 400, 300);
+            snap_vertically(id);
+            for shape in ["贴靠", "最大化"] {
+                if shape == "最大化" {
+                    unsafe {
+                        let _ = ShowWindow(hwnd_from(id), SW_SHOWMAXIMIZED);
+                    }
+                }
+                let before = wm.placement(id).unwrap();
+                assert!(
+                    !frame_is_normal_spot(before.frame.unwrap(), &before),
+                    "没能进入{shape}"
+                );
+                wm.hide(id);
+                assert!(wm.placement(id).unwrap().same_spot(&before), "{shape}");
+                wm.restore(id, Restore::Show);
+                assert_eq!(Some(frame_of(id)), before.frame, "{shape}");
+            }
+        });
+    }
+
+    /// 跨到缩放不同的显示器时，窗口一挪过去就按新缩放改大小；摆回来的仍须是原来的大小。
+    #[test]
+    fn a_window_that_rescales_itself_still_gets_its_size_back() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            DefWindowProcW, RegisterClassW, WM_WINDOWPOSCHANGED, WNDCLASSW,
+        };
+        thread_local!(static RESCALE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+        /// 单屏上没有真的缩放变化，由窗口在下一次被挪动时自己放大一次来代替。
+        unsafe extern "system" fn rescaling_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: windows::Win32::Foundation::WPARAM,
+            lparam: LPARAM,
+        ) -> windows::Win32::Foundation::LRESULT {
+            if msg == WM_WINDOWPOSCHANGED && RESCALE.replace(false) {
+                move_window(hwnd_to_i64(hwnd), 200, 200, 600, 450);
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+
+        let class = w!("ZoneDeckRescalingTestWindow");
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(rescaling_proc),
+            lpszClassName: class,
+            ..Default::default()
+        };
+        unsafe { RegisterClassW(&wc) };
+        with_window_of_class(class, w!("ZoneDeckRescalingTest"), |id| {
+            let wm = WindowsWindowManager;
+            wm.show(id);
+            move_window(id, 200, 200, 400, 300);
+            let before = wm.placement(id).unwrap();
+            wm.hide(id);
+            move_window(id, 500, 400, 400, 300);
+
+            RESCALE.set(true);
+            wm.set_placement(id, before);
+            assert!(!RESCALE.get(), "窗口应已自行改过一次大小");
+            assert_eq!(Some(frame_of(id)), before.frame);
+            assert!(!wm.is_visible(id), "不提前显示");
+        });
+    }
+
+    /// 藏着期间真被挪走的，摆回实际外框而不是普通形态的位置，且不提前显示。
+    #[test]
+    fn a_moved_window_goes_back_to_its_real_frame_without_showing() {
+        with_test_window(w!("ZoneDeckMovedTestWindow"), |id| {
+            let wm = WindowsWindowManager;
+            wm.show(id);
+            move_window(id, 200, 200, 400, 300);
+
+            // 普通窗口。
+            let normal = wm.placement(id).unwrap();
+            wm.hide(id);
+            move_window(id, 20, 30, 250, 180);
+            assert!(!wm.placement(id).unwrap().same_spot(&normal));
+            wm.set_placement(id, normal);
+            assert!(!wm.is_visible(id), "摆位置不得把窗口显示出来");
+            assert_eq!(Some(frame_of(id)), normal.frame);
+
+            // 最大化窗口：普通形态的矩形与实际外框不同。
+            unsafe {
+                let _ = ShowWindow(hwnd_from(id), SW_SHOWMAXIMIZED);
+            }
+            let maximized = wm.placement(id).unwrap();
+            assert!(!frame_is_normal_spot(maximized.frame.unwrap(), &maximized));
+            wm.hide(id);
+            move_window(id, 60, 60, 500, 400);
+            wm.set_placement(id, maximized);
+            assert!(!wm.is_visible(id));
+            assert_eq!(Some(frame_of(id)), maximized.frame);
+            assert_eq!(wm.restore_mode(id), Restore::Maximized, "仍是最大化");
+        });
+    }
+
+    /// 屏幕变过：最大化的按现在的屏幕铺满，不留在旧尺寸；最小化着的只改记录，不提前显示。
+    #[test]
+    fn a_maximized_window_refills_a_changed_screen() {
+        with_test_window(w!("ZoneDeckResizedScreenTestWindow"), |id| {
+            let wm = WindowsWindowManager;
+            unsafe {
+                let _ = ShowWindow(hwnd_from(id), SW_SHOWMAXIMIZED);
+            }
+            let proper = wm.placement(id).unwrap();
+            wm.hide(id);
+            // 假装记录时屏幕小一圈，窗口也还是那时的尺寸。
+            let shrink = |f: Frame| Frame {
+                right: f.right - 300,
+                bottom: f.bottom - 200,
+                ..f
+            };
+            let recorded = Placement {
+                frame: proper.frame.map(shrink),
+                work: proper.work.map(shrink),
+                ..proper
+            };
+            let f = recorded.frame.unwrap();
+            move_window(id, f.left, f.top, f.right - f.left, f.bottom - f.top);
+            assert!(!wm.placement(id).unwrap().same_spot(&recorded));
+            wm.set_placement(id, recorded);
+            assert!(!wm.is_visible(id));
+            assert_eq!(Some(frame_of(id)), proper.frame);
+        });
+    }
+
+    #[test]
+    fn repositioning_a_minimized_hidden_window_does_not_show_it() {
+        with_test_window(w!("ZoneDeckMinimizedMoveTestWindow"), |id| {
+            let wm = WindowsWindowManager;
+            wm.minimize(id);
+            wm.hide(id);
+            let target = Placement {
+                left: 50,
+                top: 60,
+                right: 450,
+                bottom: 360,
+                ..Placement::default()
+            };
+            wm.set_placement(id, target);
+            assert!(!wm.is_visible(id));
+            assert_eq!(wm.restore_mode(id), Restore::Minimized);
+            assert!(wm.placement(id).unwrap().same_spot(&target));
+        });
+    }
+
+    /// 贴靠时那台显示器已经不在：不往看不见的地方摆，交给系统按普通形态安排。
+    #[test]
+    fn a_window_is_not_moved_onto_a_missing_monitor() {
+        with_test_window(w!("ZoneDeckLostMonitorTestWindow"), |id| {
+            let wm = WindowsWindowManager;
+            move_window(id, 200, 200, 400, 300);
+            let gone = Frame {
+                left: 90_000,
+                top: 90_000,
+                right: 90_800,
+                bottom: 90_600,
+            };
+            let recorded = Placement {
+                left: 10,
+                top: 10,
+                right: 300,
+                bottom: 300,
+                frame: Some(gone),
+                work: Some(gone),
+            };
+            wm.set_placement(id, recorded);
+            assert!(
+                screen_of(frame_of(id), false).is_some(),
+                "须落在看得见的地方"
             );
         });
     }
